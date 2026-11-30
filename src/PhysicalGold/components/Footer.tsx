@@ -1,7 +1,8 @@
 import React from "react";
-import { Facebook, Instagram, Twitter, Mail, Phone, MapPin } from "lucide-react";
+import { Facebook, Instagram, Twitter, Mail, Phone, PhoneCall, MapPin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Logo from "../../assets/oxygoldlogo-wk.png";
+import AppStoreBadge from "../../components/AppStoreBadge";
 import "../styles.css";
 
 const Footer: React.FC = () => {
@@ -9,8 +10,8 @@ const Footer: React.FC = () => {
 
   return (
     <footer style={{ backgroundColor: "hsl(20, 30%, 10%)", color: "hsl(30, 15%, 70%)" }}>
-      <div className="max-w-7xl mx-auto px-4 md:px-4 lg:px-4 sm:px-4 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
+      <div className="max-w-7xl mx-auto px-4 md:px-4 lg:px-4 sm:px-4 py-8 sm:py-9">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-7 mb-6">
           {/* Brand */}
           <div>
             <div className="mb-4">
@@ -25,19 +26,24 @@ const Footer: React.FC = () => {
               Your trusted destination for authentic 22K hallmarked gold jewellery.
               Crafted with precision, delivered with care.
             </p>
-            {/* Google Play Store */}
-            <a
-              href="https://play.google.com/store/apps/details?id=com.oxygold.ai&hl=en_IN"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-5 inline-block transition-transform duration-200 hover:scale-105"
-            >
-              <img
-                src="https://s2.rdbuz.com/web/images/homeV2/appinstall/playStore.svg"
-                alt="Get it on Google Play"
-                className="w-28 sm:w-32 h-auto"
-              />
-            </a>
+            {/* App Store & Google Play Badges */}
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <a
+                href="https://play.google.com/store/apps/details?id=com.oxygold.ai&hl=en_IN"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Download OXYGOLD App on Google Play Store"
+                className="inline-block transition-transform duration-200 hover:scale-105"
+              >
+                <img
+                  src="https://s2.rdbuz.com/web/images/homeV2/appinstall/playStore.svg"
+                  alt="Get it on Google Play"
+                  className="w-28 sm:w-32 h-auto"
+                />
+              </a>
+
+              <AppStoreBadge />
+            </div>
           </div>
 
           {/* Quick Links */}
@@ -82,27 +88,28 @@ const Footer: React.FC = () => {
                 <span>AI Research Center, Entrance D, SE02 Concourse, Miyapur Metro Station, Hyderabad, Telangana 500049</span>
               </li>
               {/* Highlighted Toll Free Number */}
-              <li className="pt-1">
+              <li className="pt-0.5">
                 <a
                   href="tel:04041897778"
-                  className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full shadow-md transition-all duration-300 hover:scale-[1.02] text-decoration-none group max-w-full"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full shadow-sm transition-all duration-300 hover:scale-[1.02] text-decoration-none group max-w-full"
                   style={{
                     background: "linear-gradient(135deg, #FDE68A 0%, #F5D36C 50%, #E8B949 100%)",
                     color: "#2A1202",
                   }}
                   title="Click to call Toll Free: 040 4189 7778"
                 >
-                  <span className="text-xs font-bold tracking-wide whitespace-nowrap">
+                  <PhoneCall size={13} className="text-[#2A1202] group-hover:scale-110 transition-transform flex-shrink-0" />
+                  <span className="text-[11px] sm:text-xs font-bold tracking-wide whitespace-nowrap">
                     Toll Free: 040 4189 7778
                   </span>
                   <span
-                    className="text-[10px] px-2 py-0.5 rounded-full font-semibold border border-black/10 whitespace-nowrap"
+                    className="text-[9px] sm:text-[10px] px-1.5 py-[1px] rounded-full font-semibold border border-black/10 whitespace-nowrap"
                     style={{
                       background: "rgba(42, 18, 2, 0.1)",
                       color: "#2A1202",
                     }}
                   >
-                    24/7 · 365 Days
+                    24/7
                   </span>
                 </a>
               </li>
@@ -123,7 +130,7 @@ const Footer: React.FC = () => {
         </div>
 
         {/* Bottom Bar */}
-        <div className="pt-6 flex flex-col md:flex-row justify-between items-center gap-4 text-sm" style={{ borderTop: "1px solid hsl(20, 20%, 20%)" }}>
+        <div className="pt-5 flex flex-col md:flex-row justify-between items-center gap-4 text-sm" style={{ borderTop: "1px solid hsl(20, 20%, 20%)" }}>
          
          
 
