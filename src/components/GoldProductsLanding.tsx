@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { ProductVariant, resolveS3ImageUrl } from "../PhysicalGold/physicalGoldData";
 import { fetchGoldSilverRateBreakdown, fetchProductVariants, GoldSilverRateBreakdown } from "../PhysicalGold/physicalGoldService";
+import comingsoon from "../assets/coimng soon (1).png";
+import comingsoonWide from "../assets/comingsoon-wide (2).png";
 
 interface Product {
   id: number;
@@ -228,6 +230,7 @@ export default function GoldProductsLanding() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
+  const [promoBannerFailed, setPromoBannerFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
 
@@ -561,6 +564,22 @@ export default function GoldProductsLanding() {
       <div className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:52px_52px]" />
 
       <div className="relative mx-auto w-full max-w-8xl sm:px-4 px-2 pb-6 pt-4  sm:pb-10 sm:pt-8  lg:pb-8 lg:pt-6">
+        {!promoBannerFailed && (
+          <div className="mx-auto mb-5 w-full max-w-8xl overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-7 sm:rounded-2xl">
+            <picture className="block w-full">
+              <source media="(min-width: 768px)" srcSet={comingsoonWide} />
+              <img
+                src={comingsoon}
+                alt="OXYGOLD.AI Jewellery Promotion Banner"
+                loading="eager"
+                decoding="async"
+                onError={() => setPromoBannerFailed(true)}
+                className="block aspect-[4/1] w-full rounded-xl object-fit sm:rounded-2xl md:aspect-[30/5]"
+              />
+            </picture>
+          </div>
+        )}
+
         <header className="mx-auto max-w-3xl text-center">
           <h1
             id="gold-products-title"

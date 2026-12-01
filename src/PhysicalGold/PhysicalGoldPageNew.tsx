@@ -1,19 +1,21 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { 
-  CheckCircle2, 
+  
   ChevronRight, 
   Loader2, 
   Package, 
   Search, 
   ShoppingCart, 
   SlidersHorizontal, 
-  Sparkles, 
+  
   Tag, 
   X, 
-  Zap 
+ 
 } from "lucide-react";
 import { FaBagShopping } from "react-icons/fa6";
+import comingsoon from "../assets/coimng soon (1).png";
+import comingsoonWide from "../assets/comingsoon-wide.png";
 import { useCart, isPhysicalGoldUserLoggedIn, ProfileIncompleteError } from "./CartContext";
 import FilterSidebar from "./components/FilterSidebar";
 import CategoryGrid from "./components/CategoryGrid";
@@ -653,6 +655,7 @@ const PhysicalGoldPageNew: React.FC = () => {
   const { categories, setSelectedCategoryId: setLayoutSelectedCategoryId } = useOutletContext<{ categories: Category[], selectedCategoryId?: string, setSelectedCategoryId: (id: string | undefined) => void }>();
   const [loadError, setLoadError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
+  const [promoBannerFailed, setPromoBannerFailed] = useState(false);
 
   const [categoriesReady, setCategoriesReady] = useState(false);
   const [subCategories, setSubCategories] = useState<SubCategory[]>([]);
@@ -937,6 +940,21 @@ const PhysicalGoldPageNew: React.FC = () => {
           <CategoryGrid categories={categories} onCategoryClick={handleCategoryClick} selectedCategoryId={selectedCategoryId} />
         ) : (
           <>
+            {/* {!promoBannerFailed && (
+              <div className="mb-3 w-full max-w-7xl overflow-hidden rounded-xl border border-[#E8E2D8] bg-white shadow-[0_2px_12px_rgba(17,24,39,0.05)] sm:rounded-2xl">
+                <picture className="block w-full">
+                  <source media="(min-width: 768px)" srcSet={comingsoonWide} />
+                  <img
+                    src={comingsoon}
+                    alt="OXYGOLD.AI Jewellery Promotion Banner"
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setPromoBannerFailed(true)}
+                    className="block h-auto w-full rounded-xl object-cover sm:rounded-2xl"
+                  />
+                </picture>
+              </div>
+            )} */}
             <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-[#8A8A8A]">
               <button onClick={handleLogoClick} className="min-h-8 font-medium hover:text-[#C29B27] transition-colors">Home</button>
               <span className="text-[#D1C7BB]">›</span>
