@@ -564,7 +564,7 @@ export default function GoldProductsLanding() {
       <div className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:52px_52px]" />
 
       <div className="relative mx-auto w-full max-w-8xl sm:px-4 px-2 pb-6 pt-4  sm:pb-10 sm:pt-8  lg:pb-8 lg:pt-6">
-        {!promoBannerFailed && (
+        {/* {!promoBannerFailed && (
           <div className="mx-auto mb-5 w-full max-w-8xl overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-7 sm:rounded-2xl">
             <picture className="block w-full">
               <source media="(min-width: 768px)" srcSet={comingsoonWide} />
@@ -574,11 +574,32 @@ export default function GoldProductsLanding() {
                 loading="eager"
                 decoding="async"
                 onError={() => setPromoBannerFailed(true)}
-                className="block aspect-[4/1] w-full rounded-xl object-fit sm:rounded-2xl md:aspect-[30/5]"
+                // className="block aspect-[4/1] w-full rounded-xl object-fit sm:rounded-2xl md:aspect-[30/5]"
+                className="block h-auto w-full object-contain sm:rounded-2xl md:aspect-[30/5]"
               />
             </picture>
           </div>
-        )}
+        )} */}
+
+{!promoBannerFailed && (
+  <div className="mx-auto mb-5 w-full max-w-[650px] overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-7 sm:rounded-2xl">
+    <picture className="block w-full">
+      <source
+        media="(min-width: 768px)"
+        srcSet={comingsoonWide}
+      />
+
+      <img
+        src={comingsoon}
+        alt="OXYGOLD.AI Jewellery Promotion Banner"
+        loading="eager"
+        decoding="async"
+        onError={() => setPromoBannerFailed(true)}
+        className="!block !w-full !h-auto !max-h-none !aspect-auto object-contain"
+      />
+    </picture>
+  </div>
+)}
 
         <header className="mx-auto max-w-3xl text-center">
           <h1
