@@ -27,7 +27,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import "highlight.js/styles/github-dark.css";
 import "katex/dist/katex.min.css";
-import OxyGoldLogo from "../assets/oxygoldlogo.png";
+import OxyGoldLogo from "../assets/oxygoldlogo.webp";
 import { API_BASE_URL } from "../Config";
 
 // ─────────────────────────────────────────────

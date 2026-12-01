@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { partnerAdminLogin } from "../services/partnerAdminService";
 import { Lock, Mail, Eye, EyeOff, ShieldCheck, ArrowRight, Loader2, AlertCircle } from "lucide-react";
-import oxygoldLogo from "../../assets/oxygoldlogo-bk.png";
+import oxygoldLogo from "../../assets/oxygoldlogo-bk.webp";
 
 export const PartnerAdminLogin: React.FC = () => {
   const navigate = useNavigate();

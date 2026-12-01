@@ -57,8 +57,8 @@ export default function IBJAPartnerSection() {
                   alt="IBJA Platinum Partner - OXYGOLD.AI"
                   loading="lazy"
                   decoding="async"
-                  width={480}
-                  height={480}
+                  width={800}
+                  height={633}
                   className="w-full h-auto object-contain rounded-xl drop-shadow-[0_10px_25px_rgba(0,0,0,0.5)] transition-transform duration-500 group-hover:scale-[1.02]"
                 />
               </div>

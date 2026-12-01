@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { PhysicalGoldProduct, firstProductImageUrl } from "./physicalGoldData";
 import { fetchWishlistService, addToWishlistService, removeFromWishlistService, fetchProductImageURLs, fetchProductVariants, fetchMainCategories } from "./physicalGoldService";
 
@@ -89,9 +90,16 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
     }
   }, []);
 
+  const location = useLocation();
+  const hasAutoFetchedRef = useRef(false);
+
   useEffect(() => {
+    if (!location.pathname.startsWith("/physical-gold") || hasAutoFetchedRef.current) {
+      return;
+    }
+    hasAutoFetchedRef.current = true;
     refreshWishlist();
-  }, [refreshWishlist]);
+  }, [location.pathname, refreshWishlist]);
 
   const addToWishlist = async (product: PhysicalGoldProduct, variantId?: string): Promise<{ success: boolean; message: string }> => {
     const userId = GET_USER_ID();

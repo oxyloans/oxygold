@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Logo from "../assets/oxygoldlogo-wk.webp";
 import SubscribeLivePrice from "../components/SubscribeLivePrice";
-import { IoMdMenu } from "react-icons/io";
+import TokenManager from "../utils/tokenManager";
 type LinkItem = { label: string; targetId: string };
 
 type Props = {
@@ -24,10 +24,30 @@ const NAV_LINKS: LinkItem[] = [
 const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
   const [scrolled, setScrolled] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(() => TokenManager.getInstance().isLoggedIn());
   const sidebarRef = useRef<HTMLDivElement>(null);
 
   const navigate = useNavigate();
   const location = useLocation();
+
+  const syncAuthState = useCallback(() => {
+    setIsLoggedIn(TokenManager.getInstance().isLoggedIn());
+  }, []);
+
+  useEffect(() => {
+    syncAuthState();
+  }, [location.pathname, syncAuthState]);
+
+  useEffect(() => {
+    window.addEventListener("focus", syncAuthState);
+    window.addEventListener("pageshow", syncAuthState);
+    window.addEventListener("storage", syncAuthState);
+    return () => {
+      window.removeEventListener("focus", syncAuthState);
+      window.removeEventListener("pageshow", syncAuthState);
+      window.removeEventListener("storage", syncAuthState);
+    };
+  }, [syncAuthState]);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 10);
@@ -63,13 +83,16 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
     setSidebarOpen(false);
     
     if (targetId === "buy-silver" || targetId === "buy-gold") {
-      window.location.href = "/login";
+      if (isLoggedIn) {
+        navigate("/physical-gold");
+      } else {
+        window.location.href = "/login";
+      }
       return;
     }
 
     if (targetId === "login") {
-      
-      navigate("/login");
+      navigate(isLoggedIn ? "/physical-gold" : "/login");
       return;
     }
     // "Our Certifications" → dedicated /certificates page
@@ -141,7 +164,11 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
                   <line x1="16" y1="2" x2="2" y2="16" stroke="rgba(255,255,255,0.92)" strokeWidth="2.2" strokeLinecap="round" />
                 </svg>
               ) : (
-                <IoMdMenu size={22} color="rgba(255,255,255,0.92)" />
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <line x1="2.5" y1="5" x2="17.5" y2="5" stroke="rgba(255,255,255,0.92)" strokeWidth="2.2" strokeLinecap="round" />
+                  <line x1="2.5" y1="10" x2="17.5" y2="10" stroke="rgba(255,255,255,0.92)" strokeWidth="2.2" strokeLinecap="round" />
+                  <line x1="2.5" y1="15" x2="17.5" y2="15" stroke="rgba(255,255,255,0.92)" strokeWidth="2.2" strokeLinecap="round" />
+                </svg>
               )}
             </button>
 
@@ -152,7 +179,7 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
               aria-label="Go to top"
               style={{ display: "flex", alignItems: "center", background: "transparent", border: "none", cursor: "pointer", padding: 0, flexShrink: 0 }}
             >
-              <img src={Logo} alt="OxyGold Logo" width={180} height={64}
+              <img src={Logo} alt="OxyGold Logo" width={210} height={64}
                className="h-14 md:h-16 w-auto object-contain cursor-pointer"
                />
             </button>
@@ -214,7 +241,7 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
                   lineHeight: 1,
                 }}
               >
-                Login
+                {isLoggedIn ? "Dashboard" : "Login"}
               </button>
             </div>
 
@@ -339,7 +366,7 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
             }}
             className="og-sidebar-login"
           >
-            Login
+            {isLoggedIn ? "Dashboard" : "Login"}
           </button>
         </div>
       </div>
@@ -368,7 +395,7 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
         }
         .og-header-brand { margin-right: 0; }
         .og-login-btn { display: flex !important; }
-        @media (max-width: 980px) {
+        @media (max-width: 1023px) {
           .og-header-row {
             gap: 8px;
             width: 100%;
@@ -380,16 +407,16 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
             margin-right: 0;
           }
           .og-header-brand img {
-            width: min(42vw, 160px) !important;
+            width: min(40vw, 154px) !important;
             height: auto !important;
           }
           .og-header-actions {
             margin-left: 0;
-            gap: 8px;
+            gap: 6px;
           }
           .og-login-btn {
-            height: 38px !important;
-            min-height: 38px !important;
+            height: 36px !important;
+            min-height: 36px !important;
             padding: 0 12px !important;
             font-size: 12px !important;
             min-width: 64px !important;
@@ -408,11 +435,11 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
           }
         }
         @media (max-width: 400px) {
-          .og-header-brand img { width: 120px !important; }
-          .og-header-row { padding: 0 2px; }
+          .og-header-brand img { width: 112px !important; }
+          .og-header-row { padding: 0 2px; gap: 6px !important; }
           .og-login-btn {
-            height: 36px !important;
-            min-height: 36px !important;
+            height: 34px !important;
+            min-height: 34px !important;
             padding: 0 10px !important;
             font-size: 11px !important;
             min-width: 58px !important;

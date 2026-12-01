@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as adminService from '../services/adminService';
-import adminGoldBg from '../../assets/admin_gold_bg.png';
+import adminGoldBg from '../../assets/admin_gold_bg.webp';
 
 const AdminLogin = () => {
   const navigate = useNavigate();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   ChevronLeft,
@@ -70,6 +70,93 @@ const API_URL =
   import.meta.env.VITE_OXYGOLD_CATEGORIES_API_URL?.trim() ||
   "https://meta.oxyloans.com/api/oxygold-api/admin/categories/categories-with-products";
 
+let productsCache: Product[] | null = null;
+let productsInFlight: Promise<Product[]> | null = null;
+
+const sharedVariantCache = new Map<number, ProductVariant>();
+const sharedBreakupCache = new Map<number, GoldSilverRateBreakdown>();
+const sharedDetailInFlight = new Map<number, Promise<{ variant?: ProductVariant; breakup?: GoldSilverRateBreakdown }>>();
+
+function mapCategoryResponseToProducts(data: unknown): Product[] {
+  if (!Array.isArray(data)) {
+    throw new Error("Invalid products response received.");
+  }
+
+  const categoryData = data as CategoryResponse[];
+  return categoryData
+    .filter((item) => item.status === "ACTIVE")
+    .flatMap((parentCategory) =>
+      (parentCategory.products ?? [])
+        .filter((product) => !product.status || product.status === "ACTIVE")
+        .map<Product>((product) => {
+          const primaryEmbedded = pickPrimaryVariant(
+            product.variants ??
+              product.listVariantResponse ??
+              product.productVariants ??
+              product.variantResponses
+          );
+          const rawWeight = primaryEmbedded?.weight ?? product.weight;
+          const rawMrp = primaryEmbedded?.mrp ?? product.mrp;
+
+          return {
+            id: product.id,
+            name: product.name,
+            description: product.description?.trim() ?? "",
+            categoryId: parentCategory.id,
+            categoryName: parentCategory.name,
+            frontViewurl: resolveS3ImageUrl(product.image) || null,
+            status: product.status ?? "ACTIVE",
+            price: Number(primaryEmbedded?.price ?? product.price) || 0,
+            mrp: rawMrp != null ? Number(rawMrp) : null,
+            size: String(primaryEmbedded?.size ?? product.size ?? "").trim(),
+            purity: String(primaryEmbedded?.purity ?? product.purity ?? "").trim(),
+            weight: rawWeight != null && rawWeight !== "" ? Number(rawWeight) : null,
+            variantId: primaryEmbedded?.id ?? null,
+          };
+        })
+    );
+}
+
+async function fetchCategoriesWithProductsCached(apiKey: string, force = false): Promise<Product[]> {
+  if (!force && productsCache) {
+    return productsCache;
+  }
+  if (!force && productsInFlight) {
+    return productsInFlight;
+  }
+
+  productsInFlight = (async () => {
+    const response = await fetch(API_URL, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "X-API-KEY": apiKey,
+      },
+    });
+
+    if (!response.ok) {
+      throw new Error(`Unable to load products (${response.status}).`);
+    }
+
+    const data: unknown = await response.json();
+    const mapped = mapCategoryResponseToProducts(data);
+    productsCache = mapped;
+    return mapped;
+  })().finally(() => {
+    productsInFlight = null;
+  });
+
+  return productsInFlight;
+}
+
+// Start prefetching landing products immediately if on home page
+if (typeof window !== "undefined" && window.location.pathname === "/") {
+  const initialApiKey = import.meta.env.VITE_OXYGOLD_API_KEY?.trim();
+  if (initialApiKey) {
+    void fetchCategoriesWithProductsCached(initialApiKey).catch(() => undefined);
+  }
+}
+
 const currency = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -98,7 +185,15 @@ function pickPrimaryVariant<
   );
 }
 
-function ProductImage({ product }: { product: Product }) {
+function ProductImage({
+  product,
+  isPriority = false,
+  isEager = false,
+}: {
+  product: Product;
+  isPriority?: boolean;
+  isEager?: boolean;
+}) {
   const [failed, setFailed] = useState(false);
 
   if (!product.frontViewurl || failed) {
@@ -113,7 +208,11 @@ function ProductImage({ product }: { product: Product }) {
     <img
       src={product.frontViewurl}
       alt={product.name}
-      loading="lazy"
+      width={320}
+      height={320}
+      loading={isEager ? "eager" : "lazy"}
+      decoding={isPriority ? "sync" : "async"}
+      {...(isPriority ? ({ fetchpriority: "high" } as Record<string, string>) : {})}
       onError={() => setFailed(true)}
       className="h-full w-full object-contain p-3 transition duration-500 group-hover:scale-105 sm:p-5 lg:p-6"
     />
@@ -191,7 +290,7 @@ export default function GoldProductsLanding() {
   }, [breakupCache, fetchBreakupForProduct]);
 
   useEffect(() => {
-    const controller = new AbortController();
+    let cancelled = false;
 
     async function loadProducts() {
       const apiKey = import.meta.env.VITE_OXYGOLD_API_KEY?.trim();
@@ -204,76 +303,28 @@ export default function GoldProductsLanding() {
         return;
       }
 
-      setLoading(true);
+      if (!productsCache || retryKey > 0) {
+        setLoading(true);
+      }
       setError("");
       fetchingRef.current.clear();
-      setVariantSettled({});
-      setBreakupSettled({});
 
       try {
-        const response = await fetch(API_URL, {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            "X-API-KEY": apiKey,
-          },
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          throw new Error(`Unable to load products (${response.status}).`);
+        const mappedProducts = await fetchCategoriesWithProductsCached(
+          apiKey,
+          retryKey > 0
+        );
+        if (!cancelled) {
+          setProducts(mappedProducts);
         }
-
-        const data: unknown = await response.json();
-
-        if (!Array.isArray(data)) {
-          throw new Error("Invalid products response received.");
-        }
-
-        const categoryData = data as CategoryResponse[];
-
-        const mappedProducts = categoryData
-          .filter((item) => item.status === "ACTIVE")
-          .flatMap((parentCategory) =>
-            (parentCategory.products ?? [])
-              .filter((product) => !product.status || product.status === "ACTIVE")
-              .map<Product>((product) => {
-                const primaryEmbedded = pickPrimaryVariant(
-                  product.variants ??
-                    product.listVariantResponse ??
-                    product.productVariants ??
-                    product.variantResponses
-                );
-                const rawWeight = primaryEmbedded?.weight ?? product.weight;
-                const rawMrp = primaryEmbedded?.mrp ?? product.mrp;
-
-                return {
-                  id: product.id,
-                  name: product.name,
-                  description: product.description?.trim() ?? "",
-                  categoryId: parentCategory.id,
-                  categoryName: parentCategory.name,
-                  frontViewurl: resolveS3ImageUrl(product.image) || null,
-                  status: product.status ?? "ACTIVE",
-                  price: Number(primaryEmbedded?.price ?? product.price) || 0,
-                  mrp: rawMrp != null ? Number(rawMrp) : null,
-                  size: String(primaryEmbedded?.size ?? product.size ?? "").trim(),
-                  purity: String(primaryEmbedded?.purity ?? product.purity ?? "").trim(),
-                  weight: rawWeight != null && rawWeight !== "" ? Number(rawWeight) : null,
-                  variantId: primaryEmbedded?.id ?? null,
-                };
-              })
-          );
-
-        setProducts(mappedProducts);
       } catch (reason) {
-        if ((reason as Error).name !== "AbortError") {
+        if (!cancelled) {
           setError(
             (reason as Error).message || "Unable to load products."
           );
         }
       } finally {
-        if (!controller.signal.aborted) {
+        if (!cancelled) {
           setLoading(false);
         }
       }
@@ -281,7 +332,9 @@ export default function GoldProductsLanding() {
 
     loadProducts();
 
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+    };
   }, [retryKey]);
 
   useEffect(() => {
@@ -329,41 +382,69 @@ export default function GoldProductsLanding() {
       }
     };
 
-    const inFlightIds = new Set<number>();
+    const fetchProductDetailsDeduped = (product: Product) => {
+      const existing = sharedDetailInFlight.get(product.id);
+      if (existing) return existing;
+
+      const promise = (async () => {
+        let primaryVariant = sharedVariantCache.get(product.id);
+        let targetVariantId: string | number =
+          product.variantId || primaryVariant?.id || product.id;
+
+        if (!product.variantId && !primaryVariant) {
+          const { variants } = await fetchProductVariants(String(product.id), {
+            includeImages: false,
+          });
+          primaryVariant = pickPrimaryVariant(variants);
+          if (primaryVariant) {
+            sharedVariantCache.set(product.id, primaryVariant);
+            targetVariantId = primaryVariant.id;
+          }
+        }
+
+        let breakup = sharedBreakupCache.get(product.id);
+        if (!breakup) {
+          const fetchedBreakup = await fetchGoldSilverRateBreakdown(targetVariantId);
+          if (fetchedBreakup) {
+            sharedBreakupCache.set(product.id, fetchedBreakup);
+            breakup = fetchedBreakup;
+          }
+        }
+
+        return { variant: primaryVariant, breakup };
+      })().finally(() => {
+        sharedDetailInFlight.delete(product.id);
+      });
+
+      sharedDetailInFlight.set(product.id, promise);
+      return promise;
+    };
 
     const tasks = products
       .filter((product) => !fetchingRef.current.has(product.id))
       .map(async (product) => {
         fetchingRef.current.add(product.id);
-        inFlightIds.add(product.id);
         try {
-          let targetVariantId: string | number = product.variantId || product.id;
-
-          if (!product.variantId) {
-            const { variants } = await fetchProductVariants(String(product.id), {
-              includeImages: false,
-            });
-            if (cancelled) return;
-            const primaryVariant = pickPrimaryVariant(variants);
-            if (primaryVariant) {
-              pendingVariants[product.id] = primaryVariant;
-              targetVariantId = primaryVariant.id;
-            }
+          const cachedVariant = sharedVariantCache.get(product.id);
+          const cachedBreakup = sharedBreakupCache.get(product.id);
+          if ((product.variantId || cachedVariant) && cachedBreakup) {
+            if (cachedVariant) pendingVariants[product.id] = cachedVariant;
+            pendingBreakups[product.id] = cachedBreakup;
             pendingVariantDone[product.id] = true;
-            scheduleFlush();
-          }
-
-          const breakup = await fetchGoldSilverRateBreakdown(targetVariantId);
-          if (!cancelled) {
-            if (breakup) {
-              pendingBreakups[product.id] = breakup;
-            }
             pendingBreakupDone[product.id] = true;
             scheduleFlush();
-            inFlightIds.delete(product.id);
+            return;
+          }
+
+          const { variant, breakup } = await fetchProductDetailsDeduped(product);
+          if (!cancelled) {
+            if (variant) pendingVariants[product.id] = variant;
+            if (breakup) pendingBreakups[product.id] = breakup;
+            pendingVariantDone[product.id] = true;
+            pendingBreakupDone[product.id] = true;
+            scheduleFlush();
           }
         } catch (err) {
-          inFlightIds.delete(product.id);
           fetchingRef.current.delete(product.id);
           if (!cancelled) {
             pendingVariantDone[product.id] = true;
@@ -380,7 +461,6 @@ export default function GoldProductsLanding() {
 
     return () => {
       cancelled = true;
-      inFlightIds.forEach((id) => fetchingRef.current.delete(id));
       if (flushTimer !== null) {
         window.clearTimeout(flushTimer);
       }
@@ -562,7 +642,7 @@ export default function GoldProductsLanding() {
                 type="button"
                 onClick={() => setQuery("")}
                 aria-label="Clear search"
-                className="text-white/50 hover:text-white"
+                className="inline-flex min-h-[28px] min-w-[28px] items-center justify-center text-white/50 hover:text-white"
               >
                 <X size={16} />
               </button>
@@ -572,7 +652,7 @@ export default function GoldProductsLanding() {
 
         {loading && (
           <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5 xl:grid-cols-5">
-            {Array.from({ length: 10 }).map((_, index) => (
+            {Array.from({ length: 6 }).map((_, index) => (
               <div
                 key={index}
                 className="flex w-full flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.06] sm:rounded-2xl"
@@ -598,7 +678,7 @@ export default function GoldProductsLanding() {
         )}
 
         {!loading && error && (
-          <div className="mt-6 rounded-2xl border border-red-300/20 bg-red-400/[0.06] p-6 text-center backdrop-blur-md sm:mt-8 sm:p-8">
+          <div className="mt-6 flex min-h-[680px] flex-col items-center justify-center rounded-2xl border border-red-300/20 bg-red-400/[0.06] p-6 text-center backdrop-blur-md sm:mt-8 sm:p-8">
             <p className="text-sm font-semibold text-red-200">
               {error}
             </p>
@@ -653,7 +733,7 @@ export default function GoldProductsLanding() {
                       : "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5 xl:grid-cols-5"
                 }
               >
-                {filteredProducts.map((product) => {
+                {filteredProducts.map((product, index) => {
                   const activeVariant = variantCache[product.id];
                   const displayPrice =
                     activeVariant?.price != null && Number(activeVariant.price) > 0
@@ -685,18 +765,7 @@ export default function GoldProductsLanding() {
                   return (
                   <article
                     key={product.id}
-                    role="link"
-                    tabIndex={0}
                     onClick={() => openProduct(product)}
-                    onKeyDown={(event) => {
-                      if (
-                        event.key === "Enter" ||
-                        event.key === " "
-                      ) {
-                        event.preventDefault();
-                        openProduct(product);
-                      }
-                    }}
                     className={`
                         group
                         flex
@@ -714,9 +783,6 @@ export default function GoldProductsLanding() {
                         hover:-translate-y-1
                         hover:border-[#D4AF37]/45
                         hover:shadow-[0_14px_34px_rgba(8,2,24,.25)]
-                        focus:outline-none
-                        focus:ring-2
-                        focus:ring-[#F5D36C]
                         sm:rounded-2xl
                         relative
                         ${hoveredProductId === product.id ? "z-30" : "z-0 hover:z-20"}
@@ -737,12 +803,16 @@ export default function GoldProductsLanding() {
                         }`}
                     >
                       {hasMrpDiscount && mrpDiscountPct > 0 && (
-                        <span className="absolute left-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
-                          <Tag size={10} />
+                        <span className="absolute left-2 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-800 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white shadow-sm">
+                          <Tag size={10} aria-hidden="true" />
                           {mrpDiscountPct}% OFF
                         </span>
                       )}
-                      <ProductImage product={product} />
+                      <ProductImage
+                        product={product}
+                        isPriority={index === 0}
+                        isEager={index < 5}
+                      />
                     </div>
 
                     <div
@@ -757,7 +827,17 @@ export default function GoldProductsLanding() {
                             : "line-clamp-2 min-h-9 text-xs leading-[1.15rem] sm:min-h-10 sm:text-base sm:leading-5"
                           }`}
                       >
-                        {product.name}
+                        <Link
+                          to={`/physical-gold/product/${product.id}`}
+                          state={{
+                            categoryId: product.categoryId,
+                            categoryName: product.categoryName,
+                          }}
+                          onClick={(event) => event.stopPropagation()}
+                          className="text-inherit no-underline hover:text-[#F5D36C] focus:outline-none focus-visible:underline"
+                        >
+                          {product.name}
+                        </Link>
                       </h2>
 
                       {useFeaturedCards && product.description && (
@@ -767,29 +847,33 @@ export default function GoldProductsLanding() {
                       )}
 
                       {(displayPurity || (displayWeight != null && displayWeight > 0)) ? (
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-2 sm:gap-1.5">
+                        <div className="mt-1.5 flex flex-nowrap items-center gap-1 sm:mt-2 sm:flex-wrap sm:gap-1.5">
                           {displayPurity && (
-                            <span className="rounded-md border border-[#D4AF37]/30 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-white/80 whitespace-nowrap sm:text-[11px]">
-                              Purity: <span className="text-[#F5D36C]">{displayPurity}</span>
+                            <span className="min-w-0 truncate rounded-md border border-[#D4AF37]/30 bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-semibold text-white/80 whitespace-nowrap sm:text-[11px]">
+                              <span className="hidden min-[380px]:inline">Purity: </span>
+                              <span className="min-[380px]:hidden">Pur: </span>
+                              <span className="text-[#F5D36C]">{displayPurity}</span>
                             </span>
                           )}
                           {displayWeight != null && displayWeight > 0 && (
-                            <span className="rounded-md border border-[#D4AF37]/30 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-semibold text-white/80 whitespace-nowrap sm:text-[11px]">
-                              Weight: <span className="text-[#F5D36C]">{formatWeight(displayWeight)}g</span>
+                            <span className="min-w-0 truncate rounded-md border border-[#D4AF37]/30 bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-semibold text-white/80 whitespace-nowrap sm:text-[11px]">
+                              <span className="hidden min-[380px]:inline">Weight: </span>
+                              <span className="min-[380px]:hidden">Wt: </span>
+                              <span className="text-[#F5D36C]">{formatWeight(displayWeight)}g</span>
                             </span>
                           )}
                         </div>
                       ) : isVariantPending ? (
                         <div
                           aria-hidden="true"
-                          className="mt-1.5 flex flex-wrap items-center gap-1 sm:mt-2 sm:gap-1.5"
+                          className="mt-1.5 flex flex-nowrap items-center gap-1 sm:mt-2 sm:flex-wrap sm:gap-1.5"
                         >
-                          <span className="h-[22px] w-16 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
-                          <span className="h-[22px] w-16 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
+                          <span className="h-[22px] w-14 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
+                          <span className="h-[22px] w-14 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
                         </div>
                       ) : null}
 
-                      <div className="relative mt-2 sm:mt-2.5 flex items-center justify-between gap-1.5">
+                      <div className="relative mt-2 flex min-h-[28px] items-center justify-between gap-1.5 sm:mt-2.5 sm:min-h-[30px]">
                         <div className="flex min-w-0 flex-wrap items-baseline gap-1.5">
                           {isVariantPending && displayPrice <= 0 ? (
                             <span
@@ -831,10 +915,10 @@ export default function GoldProductsLanding() {
                                   handleMouseEnterBreakup(product);
                                 }
                               }}
-                              className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#F5D36C]/90 hover:text-[#F5D36C] bg-white/[0.08] hover:bg-white/[0.16] border border-[#D4AF37]/35 px-2 py-0.5 rounded-full transition cursor-pointer whitespace-nowrap"
+                              className="inline-flex min-h-[28px] sm:min-h-[30px] items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#F5D36C]/90 hover:text-[#F5D36C] bg-white/[0.08] hover:bg-white/[0.16] border border-[#D4AF37]/35 px-2.5 py-1 rounded-full transition cursor-pointer whitespace-nowrap"
                               title="View Offer"
                             >
-                              <Info size={11} className="shrink-0 text-[#F5D36C]" />
+                              <Info size={11} className="shrink-0 text-[#F5D36C]" aria-hidden="true" />
                               <span>View Offer</span>
                             </button>
 
@@ -846,16 +930,17 @@ export default function GoldProductsLanding() {
                               >
                                 <div className="flex items-center justify-between border-b border-white/15 pb-2 mb-2">
                                   <div className="flex items-center gap-1.5">
-                                    <Tag size={12} className="text-[#F5D36C]" />
+                                    <Tag size={12} className="text-[#F5D36C]" aria-hidden="true" />
                                     <span className="text-[12px] font-bold text-[#F5D36C]">View Offer</span>
                                   </div>
                                   <button
                                     type="button"
+                                    aria-label="Close offer details"
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       setHoveredProductId(null);
                                     }}
-                                    className="cursor-pointer text-white/50 hover:text-white rounded-full p-0.5"
+                                    className="inline-flex min-h-[24px] min-w-[24px] items-center justify-center cursor-pointer text-white/50 hover:text-white rounded-full p-1"
                                   >
                                     <X size={12} />
                                   </button>
@@ -902,7 +987,7 @@ export default function GoldProductsLanding() {
                         ) : isBreakupPending ? (
                           <span
                             aria-hidden="true"
-                            className="ml-auto h-[22px] w-[74px] shrink-0 animate-pulse rounded-full border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20"
+                            className="ml-auto h-[28px] w-[74px] shrink-0 animate-pulse rounded-full border border-[#D4AF37]/20 bg-white/[0.08] sm:h-[30px] sm:w-20"
                           />
                         ) : null}
                       </div>

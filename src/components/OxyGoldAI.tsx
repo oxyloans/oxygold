@@ -1,3 +1,4 @@
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Coins,
   Boxes,
@@ -9,26 +10,64 @@ import {
   Wallet,
   Landmark,
   Scale,
-  CheckCircle2,
 } from "lucide-react";
 import heroImage from "../assets/hero.webp";
-import BuyGoldCoins from "./BuyGoldCoins";
-import OxyGoldFooter from "./OxyGoldFooter";
-import GoldRatesDashboard from "./GoldRatesDashboard";
-import AIBookSection from "./AIBookSection";
-import DesignGoldOrnaments from "./DesignGoldOrnaments";
 import LandingHeader from "../pages/LandingpageHeader";
-import IBJAPartnerSection from "./Ibjapage";
-import OxyEcosystem from "./OxyPlatforms";
-import TrackTrace from "./TracknTrace";
-import OurTeam from "./OurTeam";
-import LeaseGold from "./LeaseGold";
-
 import SectionHeader from "./ui/SectionHeader";
 import ModuleCard from "./ui/ModuleCard";
 import GoldRatesTickerStrip from "./ui/GoldRatesTickerStrip";
-import BuySilverSection from "./BuySilverSection";
 import GoldProductsLanding from "./GoldProductsLanding";
+
+const OxyGoldFooter = lazy(() => import("./OxyGoldFooter"));
+const GoldRatesDashboard = lazy(() => import("./GoldRatesDashboard"));
+const AIBookSection = lazy(() => import("./AIBookSection"));
+const DesignGoldOrnaments = lazy(() => import("./DesignGoldOrnaments"));
+const IBJAPartnerSection = lazy(() => import("./Ibjapage"));
+const OxyEcosystem = lazy(() => import("./OxyPlatforms"));
+const TrackTrace = lazy(() => import("./TracknTrace"));
+const OurTeam = lazy(() => import("./OurTeam"));
+const LeaseGold = lazy(() => import("./LeaseGold"));
+
+function LazySection({
+  children,
+  minHeight = 280,
+}: {
+  children: ReactNode;
+  minHeight?: number;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (visible) return;
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "150px 0px" }
+    );
+
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  return (
+    <div ref={containerRef} style={visible ? undefined : { minHeight }}>
+      {visible ? (
+        <Suspense fallback={<div style={{ minHeight }} />}>{children}</Suspense>
+      ) : null}
+    </div>
+  );
+}
 
 type AssetMap = {
   logo: string;
@@ -166,10 +205,10 @@ export default function OxyGoldLandingPage({ assets }: Props) {
       }}
     >
       {/* Header */}
-      <LandingHeader offsetPx={106} />
+      <LandingHeader offsetPx={112} />
 
       {/* Gold Rates Ticker */}
-      <GoldRatesTickerStrip fixed top={72} height={34} />
+      <GoldRatesTickerStrip fixed top={72} height={40} />
 
       {/* Main Content */}
       <main className="relative z-10 space-y-10 sm:space-y-14 lg:space-y-20">
@@ -435,8 +474,7 @@ export default function OxyGoldLandingPage({ assets }: Props) {
                   alt="OXYGOLD.AI Digital Gold and Bullion Ecosystem"
                   width={800}
                   height={631}
-                  fetchPriority="high"
-                  loading="eager"
+                  loading="lazy"
                   decoding="async"
                   className="
                     w-full
@@ -454,23 +492,19 @@ export default function OxyGoldLandingPage({ assets }: Props) {
 
             {/* Track & Trace */}
             <section className="scroll-mt-28">
-              <TrackTrace />
+              <LazySection minHeight={640}>
+                <TrackTrace />
+              </LazySection>
             </section>
-
-            {/* Buy Silver Coins */}
-            {/* <section
-              id="buy-silver-coins"
-              className="-mx-4 w-[calc(100%+2rem)] scroll-mt-28 sm:-mx-6 sm:w-[calc(100%+3rem)] lg:-mx-8 lg:w-[calc(100%+4rem)]"
-            >
-              <BuySilverSection />
-            </section> */}
 
             {/* AI Book */}
             <section
               id="ai-book"
               className="py-0"
             >
-              <AIBookSection />
+              <LazySection minHeight={560}>
+                <AIBookSection />
+              </LazySection>
             </section>
 
             {/* Live Gold Rate */}
@@ -478,7 +512,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               id="live-rate"
               className="py-0"
             >
-              <GoldRatesDashboard />
+              <LazySection minHeight={640}>
+                <GoldRatesDashboard />
+              </LazySection>
             </section>
 
             {/* IBJA Partner */}
@@ -486,7 +522,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               id="ibja-partner"
               className="py-0"
             >
-              <IBJAPartnerSection />
+              <LazySection minHeight={560}>
+                <IBJAPartnerSection />
+              </LazySection>
             </section>
 
             {/* Design Jewellery */}
@@ -494,7 +532,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               id="design-jewellery"
               className="py-0"
             >
-              <DesignGoldOrnaments />
+              <LazySection minHeight={560}>
+                <DesignGoldOrnaments />
+              </LazySection>
             </section>
 
             {/* Lease Gold */}
@@ -502,7 +542,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               id="lease-gold"
               className="py-0"
             >
-              <LeaseGold />
+              <LazySection minHeight={640}>
+                <LeaseGold />
+              </LazySection>
             </section>
 
             {/* Leadership Team */}
@@ -510,7 +552,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               id="leadership"
               className="py-0"
             >
-              <OurTeam />
+              <LazySection minHeight={580}>
+                <OurTeam />
+              </LazySection>
             </section>
 
             {/* Main Content Sections */}
@@ -707,7 +751,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               id="platforms"
               className="scroll-mt-[106px] py-0"
             >
-              <OxyEcosystem />
+              <LazySection minHeight={180}>
+                <OxyEcosystem />
+              </LazySection>
             </section>
 
           </div>
@@ -726,7 +772,9 @@ export default function OxyGoldLandingPage({ assets }: Props) {
           lg:mt-20
         "
       >
-        <OxyGoldFooter />
+        <LazySection minHeight={360}>
+          <OxyGoldFooter />
+        </LazySection>
       </section>
     </div>
   );

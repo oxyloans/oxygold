@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /partner/
+Disallow: /partner-admin/
+Disallow: /delivery-boy/
+Disallow: /api-test
+Disallow: /hiddenlogin
+Disallow: /payment-processing
+Disallow: /sell-processing

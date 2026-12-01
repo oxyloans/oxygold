@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loginOrRegister } from './physicalGoldService';
-import adminGoldBg from '../assets/admin_gold_bg.png';
+import adminGoldBg from '../assets/admin_gold_bg.webp';
 
 const Login = () => {
   const navigate = useNavigate();

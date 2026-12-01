@@ -11,7 +11,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { clearPartnerAdminData } from "../services/partnerAdminService";
-import oxygoldLogo from "../../assets/oxygoldlogo-bk.png";
+import oxygoldLogo from "../../assets/oxygoldlogo-bk.webp";
 
 export const PartnerAdminLayout: React.FC = () => {
   const navigate = useNavigate();

@@ -1,0 +1,25 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "OXYGOLD.AI",
+    "identifier": "did:web:oxygold.ai"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:oxygold.ai:storefront:physical-gold",
+      "displayName": "OXYGOLD.AI Physical Gold & Silver Storefront",
+      "type": "text/html",
+      "url": "https://oxygold.ai/physical-gold",
+      "description": "Public catalog for certified 22KT 916 gold coins and 999 silver coins with live price breakups.",
+      "tags": ["gold", "silver", "coins", "bullion"]
+    },
+    {
+      "identifier": "urn:air:oxygold.ai:leasing:gold-silver",
+      "displayName": "OXYGOLD.AI Gold & Silver Leasing",
+      "type": "text/html",
+      "url": "https://oxygold.ai/lease-gold",
+      "description": "Information about gold and silver leasing plans, steps to participate, sample TDS certificate, and FAQs.",
+      "tags": ["leasing", "gold", "silver"]
+    }
+  ]
+}

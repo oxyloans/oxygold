@@ -1,0 +1,18 @@
+# OXYGOLD.AI
+
+> OXYGOLD.AI is India's Digital Gold Bank — a platform for buying, selling, leasing, and verifying BIS-hallmarked 22K/24K gold and 999 silver coins, digital gold, and bullion with live IBJA benchmark rates.
+
+## Core Pages
+
+- [Home & Gold/Silver Coins](https://oxygold.ai/): Browse live gold rates, 22KT 916 gold coins, 999 silver coins, Track & Trace gold provenance, and IBJA Platinum Partner details.
+- [Physical Gold Storefront](https://oxygold.ai/physical-gold): Full catalog of certified gold and silver coins with live price breakups and doorstep delivery.
+- [Lease Gold & Silver](https://oxygold.ai/lease-gold): Program overview, participation steps, sample TDS certificate, and FAQs for gold and silver leasing.
+- [BIS & Compliance Certificates](https://oxygold.ai/certificates): View BIS hallmarking, IBJA partnership, and compliance documentation.
+- [Digital Gold Overview](https://oxygold.ai/oxygold-ai): Digital gold buy/sell flows, SIPs, and ecosystem features.
+
+## Policies
+
+- [Privacy Policy](https://oxygold.ai/physical-gold/privacy-policy): Data protection and privacy terms.
+- [Terms & Conditions](https://oxygold.ai/physical-gold/terms-conditions): Platform terms of service.
+- [Shipping Policy](https://oxygold.ai/physical-gold/shipping-policy): Insured physical bullion delivery terms.
+- [FAQ](https://oxygold.ai/physical-gold/faq): Frequently asked questions on purity, pricing, and delivery.

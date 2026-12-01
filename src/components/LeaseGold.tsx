@@ -96,7 +96,15 @@ export default function LeaseGold() {
                     preload="metadata"
                     aria-label="Lease Gold and Silver overview video"
                     className="block aspect-[9/16] w-full bg-black object-contain"
-                  />
+                  >
+                    <track
+                      kind="captions"
+                      src="/captions/lease-gold.vtt"
+                      srcLang="en"
+                      label="English"
+                      default
+                    />
+                  </video>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 px-2 pt-2.5 pb-1">
@@ -361,6 +369,13 @@ export default function LeaseGold() {
               preload="metadata"
               className="block aspect-[9/16] max-h-[75dvh] w-full rounded-xl bg-black object-contain"
             >
+              <track
+                kind="captions"
+                src="/captions/lease-gold.vtt"
+                srcLang="en"
+                label="English"
+                default
+              />
               Your browser does not support video playback.
             </video>
           </div>

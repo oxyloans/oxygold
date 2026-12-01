@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect, useRef } from 'react';
 
 interface GoldPriceContextType {
   buyPrice: number;
@@ -6,6 +6,7 @@ interface GoldPriceContextType {
   loading: boolean;
   error: string | null;
   lastUpdated: string | null;
+  ensureStarted?: () => void;
 }
 
 let BASE_URL = ''; // This will be set from Config
@@ -32,6 +33,12 @@ export const GoldPriceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
+  const intervalRef = useRef<number | null>(null);
+
+  const ensureStarted = useCallback(() => {
+    setStarted(true);
+  }, []);
 
   const fetchWithTimeout = (url: string, timeout: number = API_TIMEOUT): Promise<Response> => {
     return new Promise((resolve, reject) => {
@@ -115,18 +122,25 @@ export const GoldPriceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   useEffect(() => {
-    // Initial fetch
+    if (!started) return;
+
+    // Initial fetch only once a page consumes useGoldPrice()
     fetchPrices();
 
     // Set up interval for periodic updates
-    const interval = setInterval(fetchPrices, REFRESH_INTERVAL);
+    intervalRef.current = window.setInterval(fetchPrices, REFRESH_INTERVAL);
 
     // Cleanup
-    return () => clearInterval(interval);
-  }, []);
+    return () => {
+      if (intervalRef.current !== null) {
+        window.clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
+    };
+  }, [started]);
 
   return (
-    <GoldPriceContext.Provider value={{ buyPrice, sellPrice, loading, error, lastUpdated }}>
+    <GoldPriceContext.Provider value={{ buyPrice, sellPrice, loading, error, lastUpdated, ensureStarted }}>
       {children}
     </GoldPriceContext.Provider>
   );
@@ -137,5 +151,9 @@ export const useGoldPrice = (): GoldPriceContextType => {
   if (!context) {
     throw new Error('useGoldPrice must be used within GoldPriceProvider');
   }
+  const { ensureStarted } = context;
+  useEffect(() => {
+    ensureStarted?.();
+  }, [ensureStarted]);
   return context;
 };

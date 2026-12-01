@@ -1,11 +1,6 @@
 import React from "react";
 import Logo from "../assets/oxygoldlogo-wk.webp";
-import { PhoneCall, ArrowUp } from "lucide-react";
-import {
-  EnvironmentOutlined,
-  PhoneOutlined,
-  MailOutlined,
-} from "@ant-design/icons";
+import { PhoneCall, ArrowUp, MapPin, Phone, Mail } from "lucide-react";
 import AppStoreBadge from "./AppStoreBadge";
 
 type LinkItem = { label: string; href: string };
@@ -73,7 +68,7 @@ export default function OxyGoldFooter({
             <img  
               src={Logo} 
               alt="OxyGold Logo" 
-              width={180}
+              width={210}
               height={64}
               className="h-14 md:h-16 w-auto object-contain cursor-pointer"
             />
@@ -113,55 +108,51 @@ export default function OxyGoldFooter({
 
             <div className="flex flex-col gap-3 mt-4 text-gray-300/90 text-sm sm:text-base leading-relaxed pt-1">
               <div className="flex gap-2.5 items-start">
-                <EnvironmentOutlined className="mt-1 text-amber-400 text-base flex-shrink-0" />
+                <MapPin size={16} className="mt-1 text-amber-400 flex-shrink-0" aria-hidden="true" />
                 <p className="m-0 leading-relaxed">{address1}</p>
               </div>
               <div className="flex gap-2.5 items-start">
-                <EnvironmentOutlined className="mt-1 text-amber-400 text-base flex-shrink-0" />
+                <MapPin size={16} className="mt-1 text-amber-400 flex-shrink-0" aria-hidden="true" />
                 <p className="m-0 leading-relaxed text-gray-400 text-xs sm:text-sm">{address2}</p>
               </div>
-            </div>
-
-            {/* Toll Free Pill Button */}
-            <div className="pt-1.5 flex flex-wrap items-center gap-2 sm:gap-2.5">
-              <a
-                href="tel:04041897778"
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full shadow-sm transition-all duration-300 hover:scale-[1.02] text-decoration-none group max-w-full"
-                style={{
-                  background: 'linear-gradient(135deg, #FDE68A 0%, #F5D36C 50%, #E8B949 100%)',
-                  color: '#2A1202',
-                }}
-                title="Click to call Toll Free: 040 4189 7778"
-              >
-                <PhoneCall size={13} className="text-[#2A1202] group-hover:scale-110 transition-transform flex-shrink-0" />
-                <span className="text-[11px] sm:text-xs font-bold tracking-wide whitespace-nowrap">
-                  Toll Free: 040 4189 7778
-                </span>
-                <span
-                  className="text-[9px] sm:text-[10px] px-1.5 py-[1px] rounded-full font-semibold border border-black/10 whitespace-nowrap"
-                  style={{
-                    background: 'rgba(42, 18, 2, 0.1)',
-                    color: '#2A1202',
-                  }}
+              <div className="flex gap-2.5 items-center">
+                <PhoneCall size={15} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
+                <a
+                  href="tel:04041897778"
+                  className="inline-flex flex-wrap items-center gap-x-1.5 text-sm text-gray-200 hover:text-amber-300 transition-colors"
+                  title="Click to call Toll Free: 040 4189 7778"
                 >
-                  24/7
+                  <span className="font-medium">Toll Free: 040 4189 7778</span>
+                  <span className="text-xs font-medium text-amber-400">(24/7)</span>
+                </a>
+              </div>
+              <div className="flex gap-2.5 items-center">
+                <Phone size={15} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
+                <span className="text-sm text-gray-300/90">
+                  Mobile Number:{" "}
+                  {phones.map((p, idx) => (
+                    <React.Fragment key={p}>
+                      {idx > 0 && " , "}
+                      <a
+                        href={`tel:${p.replace(/\s+/g, "")}`}
+                        className="hover:text-amber-300 transition-colors"
+                      >
+                        {p}
+                      </a>
+                    </React.Fragment>
+                  ))}
                 </span>
-              </a>
-
-              {/* Email Glass Pill Button */}
-              <a
-                href={`mailto:${email}`}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border border-white/20 bg-white/5 hover:bg-white/10 backdrop-blur-md text-gray-200 hover:text-white transition-all duration-300 text-[11px] sm:text-xs group text-decoration-none shadow-sm max-w-full"
-                title="Email Us"
-              >
-                <MailOutlined className="text-amber-400 group-hover:scale-110 transition-transform text-xs flex-shrink-0" />
-                <span className="font-medium truncate">{email}</span>
-              </a>
-            </div>
-
-            <div className="pt-1 flex items-center gap-2 text-xs text-gray-400">
-              <PhoneOutlined className="text-amber-400 flex-shrink-0" />
-              <span>Mobile Number: {phones.join(" , ")}</span>
+              </div>
+              <div className="flex gap-2.5 items-center">
+                <Mail size={15} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
+                <a
+                  href={`mailto:${email}`}
+                  className="text-sm text-gray-300/90 hover:text-amber-300 transition-colors truncate"
+                  title="Email Us"
+                >
+                  {email}
+                </a>
+              </div>
             </div>
           </div>
         </div>

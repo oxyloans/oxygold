@@ -12,6 +12,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import Header from './components/Header';
 import Footer from './components/Footer';
 import TollFreeHelplineBadge from './components/TollFreeHelplineBadge';
+import OxyGoldAI from './components/OxyGoldAI';
 
 declare global {
   interface Window {
@@ -56,7 +57,6 @@ const BankAccount = lazy(() => import('./pages/BankAccount'));
 const TermsConditions = lazy(() => import('./pages/TermsConditions'));
 const Portfolio = lazy(() => import('./pages/Portfolio'));
 const FAQ = lazy(() => import('./pages/FAQ'));
-const OxyGoldAI = lazy(() => import('./components/OxyGoldAI'));
 const VideoCreationPage = lazy(() => import('./AIVideosImages/VideoCreation'));
 const ImageCreation = lazy(() => import('./AIVideosImages/imagecreation'));
 const RealtimeVoice = lazy(() => import('./RealtimeVoice/components/RealTimeMainscreen'));

@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle, ShieldCheck, Smartphone } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { hiddenLogin } from './physicalGoldService';
-import adminGoldBg from '../assets/admin_gold_bg.png';
+import adminGoldBg from '../assets/admin_gold_bg.webp';
 
 const HIDDEN_LOGIN_PASSWORD = 'admin0306';
 type FieldErrors = { mobileNumber?: string; password?: string };

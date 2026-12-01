@@ -124,12 +124,14 @@ const OxyEcosystem: React.FC = () => {
               <img
                 src={item.src}
                 alt={`${item.name} logo`}
+                width={180}
+                height={80}
                 loading="lazy"
+                decoding="async"
                 draggable={false}
                 className="
                   h-12
-                  w-auto
-                  max-w-[150px]
+                  w-[150px]
                   object-contain
                   opacity-80
                   transition-all
@@ -137,11 +139,11 @@ const OxyEcosystem: React.FC = () => {
                   hover:opacity-100
                   hover:scale-105
                   sm:h-16
-                  sm:max-w-[180px]
+                  sm:w-[180px]
                   md:h-20
-                  md:max-w-[210px]
+                  md:w-[210px]
                   lg:h-24
-                  lg:max-w-[240px]
+                  lg:w-[240px]
                 "
               />
             </a>

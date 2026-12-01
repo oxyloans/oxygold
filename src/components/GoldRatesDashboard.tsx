@@ -19,7 +19,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import SubscribeLivePrice from "./SubscribeLivePrice";
-import { API_BASE_URL } from "../Config";
+import { fetchGoldRatesBundle } from "../services/goldRatesService";
 
 type ShopRate = {
   id: string;
@@ -39,12 +39,6 @@ type IbjaRate = {
   fetchDate: string;
   source: string;
 };
-
-const API_SHOPS = `${API_BASE_URL}/product-service/all-different-gold-rates`;
-const API_IBJA = `${API_BASE_URL}/oxybrick-service/getIbjGoldRates`;
-
-const HARDCODE_FALLBACK_TOKEN =
-  "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI4N2ZmMWE2My1jY2MyLTQ4MjQtOGQwMy1mMWEyYmVmODMzYjQiLCJpYXQiOjE3NzA4ODIyNjIsImV4cCI6MTc3MTc0NjI2Mn0.G-tBfedu0p0tsi9XVk6FQLT9xDqmpp4_Zkz0eT-lbad6_1OAXfUrrIMQ3d4vdEtkAbFjSr6GVlPOxvolAuoF0w";
 
 const safeNum = (v: any) => {
   if (v === null || v === undefined) return null;
@@ -154,51 +148,25 @@ export default function GoldRatesDashboard() {
   useEffect(() => {
     let alive = true;
 
-    const getToken = () => {
-      const s = sessionStorage.getItem("accessToken");
-      if (s && s.trim()) return s.trim();
-
-      const envTok = (import.meta as any)?.env?.VITE_OXY_ACCESS_TOKEN;
-      if (typeof envTok === "string" && envTok.trim()) return envTok.trim();
-
-      if (HARDCODE_FALLBACK_TOKEN && HARDCODE_FALLBACK_TOKEN.trim())
-        return HARDCODE_FALLBACK_TOKEN.trim();
-
-      return "";
-    };
-
     (async () => {
       try {
         setLoading(true);
         setErr(null);
 
-        const token = getToken();
-        const headers: Record<string, string> = {
-          Accept: "application/json",
-        };
+        const bundle = await fetchGoldRatesBundle(false);
 
-        if (token) headers.Authorization = `Bearer ${token}`;
-
-        const [shopsRes, ibjaRes] = await Promise.all([
-          fetch(API_SHOPS, { headers }),
-          fetch(API_IBJA, { headers }),
-        ]);
-
-        if (!shopsRes.ok || !ibjaRes.ok) {
-          const sMsg = !shopsRes.ok
-            ? `Shops API failed (${shopsRes.status})`
+        if (!bundle.shopsOk || !bundle.ibjaOk) {
+          const sMsg = !bundle.shopsOk
+            ? `Shops API failed (${bundle.shopsStatus})`
             : "";
-          const iMsg = !ibjaRes.ok ? `IBJA API failed (${ibjaRes.status})` : "";
+          const iMsg = !bundle.ibjaOk ? `IBJA API failed (${bundle.ibjaStatus})` : "";
           throw new Error([sMsg, iMsg].filter(Boolean).join(" • "));
         }
 
-        const shopsJson = await shopsRes.json().catch(() => []);
-        const ibjaJson = await ibjaRes.json().catch(() => []);
-
         if (!alive) return;
 
-        setShops(Array.isArray(shopsJson) ? shopsJson : []);
-        setIbja(Array.isArray(ibjaJson) ? ibjaJson : []);
+        setShops(Array.isArray(bundle.shops) ? bundle.shops : []);
+        setIbja(Array.isArray(bundle.ibja) ? bundle.ibja : []);
       } catch (e: any) {
         if (!alive) return;
         setErr(e?.message || "Unable to fetch live rates");

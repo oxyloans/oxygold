@@ -718,8 +718,8 @@ export default function LeaseGoldLanding() {
         Skip to main content
       </a>
 
-      <LandingHeader offsetPx={106} />
-      <GoldRatesTickerStrip fixed top={72} height={34} />
+      <LandingHeader offsetPx={112} />
+      <GoldRatesTickerStrip fixed top={72} height={40} />
 
       <main className="relative z-10 pt-[124px] pb-14 sm:pt-[132px] sm:pb-16 lg:pt-[140px] lg:pb-20">
         <div className="mx-auto flex w-full max-w-7xl flex-col gap-12 px-3 sm:gap-16 sm:px-6 lg:gap-20">

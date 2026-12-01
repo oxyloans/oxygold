@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { AlertCircle, Eye, EyeOff, LoaderCircle, LockKeyhole, Truck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import adminGoldBg from '../../assets/admin_gold_bg.png';
+import adminGoldBg from '../../assets/admin_gold_bg.webp';
 import { deliveryBoyLogin, saveDeliveryBoySession } from '../services/deliveryBoyService';
 
 const DeliveryBoyLogin: React.FC = () => {

@@ -5,7 +5,7 @@ import { GoldPriceProvider } from './context/GoldPriceContext';
 import { PurchaseProvider } from './context/PurchaseContext';
 import { CartProvider } from './PhysicalGold/CartContext';
 import { WishlistProvider } from './PhysicalGold/WishlistContext';
-import oxygoldLogo from './assets/oxygoldlogo-wk.png';
+import oxygoldLogo from './assets/oxygoldlogo-wk.webp';
 import ErrorBoundary from './components/ErrorBoundary';
 
 // Eagerly loaded (critical path)

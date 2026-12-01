@@ -4,7 +4,7 @@ import { ShoppingCart, User, Heart, Menu, X, ChevronDown, ChevronUp, LogOut } fr
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../CartContext";
 import { useWishlist } from "../WishlistContext";
-import oxygoldLogo from "../../assets/oxygoldlogo-bk.png";
+import oxygoldLogo from "../../assets/oxygoldlogo-bk.webp";
 import Toast from "./Toast";
 import TokenManager from "../../utils/tokenManager";
 import { logout } from "../physicalGoldService";
@@ -250,7 +250,7 @@ const Header: React.FC<HeaderProps> = ({
                     : "text-[#27272A] hover:text-primary"
                     }`}
                 >
-                  All
+                  All jewellery
                   <span
                     className={`absolute bottom-0 left-0 h-[3px] rounded-t bg-primary transition-all duration-300 ${selectedCategoryId === ALL_CATEGORY_ID || selectedCategoryId === "all" ? "w-full" : "w-0"
                       }`}

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import Radha from "./assets/radha.png";
-import OxyLogo from "./assets/oxygoldlogo.png";
+import Radha from "./assets/radha.webp";
+import OxyLogo from "./assets/oxygoldlogo.webp";
 /*
  * Replace only the values in this object when the HUID, certified weight,
  * certificate number and product serial number are finalized.

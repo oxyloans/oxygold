@@ -11,7 +11,7 @@ import {
   Download,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import OxyGoldLogo from "../assets/oxygoldlogo.png";
+import OxyGoldLogo from "../assets/oxygoldlogo.webp";
 import { API_BASE_URL } from "../Config";
 
 interface ChatMessage {

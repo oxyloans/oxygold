@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { PhysicalGoldProduct, ProductVariant, firstProductImageUrl, resolveS3ImageUrl } from "./physicalGoldData";
 import {
     AddItemToCart,
@@ -174,9 +175,16 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
     }, []);
 
+    const location = useLocation();
+    const hasAutoFetchedRef = useRef(false);
+
     useEffect(() => {
+        if (!location.pathname.startsWith("/physical-gold") || hasAutoFetchedRef.current) {
+            return;
+        }
+        hasAutoFetchedRef.current = true;
         refreshCart();
-    }, [refreshCart]);
+    }, [location.pathname, refreshCart]);
 
     const calculateOptimisticTotals = useCallback((items: CartItem[], currentDeliveryFee: number = 0) => {
         let itemsCount = 0;

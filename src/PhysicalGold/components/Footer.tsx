@@ -1,7 +1,7 @@
 import React from "react";
 import { Facebook, Instagram, Twitter, Mail, Phone, PhoneCall, MapPin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import Logo from "../../assets/oxygoldlogo-wk.png";
+import Logo from "../../assets/oxygoldlogo-wk.webp";
 import AppStoreBadge from "../../components/AppStoreBadge";
 import "../styles.css";
 
@@ -87,29 +87,20 @@ const Footer: React.FC = () => {
                 <MapPin size={16} className="mt-0.5 flex-shrink-0" style={{ color: "hsl(38, 80%, 55%)" }} />
                 <span>AI Research Center, Entrance D, SE02 Concourse, Miyapur Metro Station, Hyderabad, Telangana 500049</span>
               </li>
-              {/* Highlighted Toll Free Number */}
-              <li className="pt-0.5">
+              {/* Toll Free Helpline */}
+              <li className="flex items-center gap-2">
+                <PhoneCall size={16} className="flex-shrink-0" style={{ color: "hsl(38, 80%, 55%)" }} />
                 <a
                   href="tel:04041897778"
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full shadow-sm transition-all duration-300 hover:scale-[1.02] text-decoration-none group max-w-full"
-                  style={{
-                    background: "linear-gradient(135deg, #FDE68A 0%, #F5D36C 50%, #E8B949 100%)",
-                    color: "#2A1202",
-                  }}
+                  className="group inline-flex flex-wrap items-center gap-x-1.5 transition-colors hover:text-[#C29B27]"
+                  style={{ color: "hsl(30, 15%, 70%)" }}
                   title="Click to call Toll Free: 040 4189 7778"
                 >
-                  <PhoneCall size={13} className="text-[#2A1202] group-hover:scale-110 transition-transform flex-shrink-0" />
-                  <span className="text-[11px] sm:text-xs font-bold tracking-wide whitespace-nowrap">
+                  <span className="font-medium transition-colors group-hover:text-[#C29B27]">
                     Toll Free: 040 4189 7778
                   </span>
-                  <span
-                    className="text-[9px] sm:text-[10px] px-1.5 py-[1px] rounded-full font-semibold border border-black/10 whitespace-nowrap"
-                    style={{
-                      background: "rgba(42, 18, 2, 0.1)",
-                      color: "#2A1202",
-                    }}
-                  >
-                    24/7
+                  <span className="text-xs font-medium" style={{ color: "hsl(38, 80%, 55%)" }}>
+                    (24/7)
                   </span>
                 </a>
               </li>
