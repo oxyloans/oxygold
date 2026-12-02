@@ -17,6 +17,7 @@ import {
   PackageCheck,
   X,
   Zap,
+  Coins,
 } from "lucide-react";
 import { logout } from "../../services/adminService";
 
@@ -89,6 +90,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
       title: "Delivery Pricing",
       icon: <Truck size={18} />,
       path: "/admin/delivery-pricing",
+    },
+    {
+      title: "Metal Fees",
+      icon: <Coins size={18} />,
+      path: "/admin/metal-fees",
     },
     {
       title: "Reviews & Ratings",

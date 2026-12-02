@@ -13,26 +13,32 @@
     <link rel="preconnect" href="https://meta.oxyloans.com" crossorigin />
     <link rel="preconnect" href="https://oxyloansv1.s3.ap-south-1.amazonaws.com" crossorigin />
     <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
+    <link rel="preload" as="image" href="/comingsoon-mobile.jpg" media="(max-width: 767px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="/comingsoon-wide.jpg" media="(min-width: 768px)" fetchpriority="high" />
 
-    <!-- Google tag (gtag.js) - deferred until page load/idle -->
+    <!-- Google tag (gtag.js) - deferred until user interaction or post-load idle -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-2XHEP551PX', { send_page_view: false });
-      window.addEventListener('load', function () {
-        var loadGtag = function () {
+      (function () {
+        var loaded = false;
+        function loadGtag() {
+          if (loaded) return;
+          loaded = true;
           var s = document.createElement('script');
           s.async = true;
           s.src = 'https://www.googletagmanager.com/gtag/js?id=G-2XHEP551PX';
           document.head.appendChild(s);
-        };
-        if ('requestIdleCallback' in window) {
-          requestIdleCallback(loadGtag, { timeout: 2000 });
-        } else {
-          setTimeout(loadGtag, 1500);
         }
-      });
+        ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) {
+          window.addEventListener(ev, loadGtag, { once: true, passive: true });
+        });
+        window.addEventListener('load', function () {
+          setTimeout(loadGtag, 7500);
+        });
+      })();
     </script>
   </head>
   <body>

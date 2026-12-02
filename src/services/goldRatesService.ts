@@ -59,14 +59,15 @@ export async function fetchGoldRatesBundle(force = false): Promise<GoldRatesBund
   const publicHeaders: Record<string, string> = { Accept: "application/json" };
 
   inFlightPromise = (async () => {
-    const [shopsRes, ibjaInitial] = await Promise.all([
+    const [shopsInitial, ibjaInitial] = await Promise.all([
       fetchJsonSafe(API_SHOPS, authHeaders),
       fetchJsonSafe(API_IBJA, authHeaders),
     ]);
 
-    const ibjaRes = ibjaInitial.ok
-      ? ibjaInitial
-      : await fetchJsonSafe(API_IBJA, publicHeaders);
+    const [shopsRes, ibjaRes] = await Promise.all([
+      shopsInitial.ok ? Promise.resolve(shopsInitial) : fetchJsonSafe(API_SHOPS, publicHeaders),
+      ibjaInitial.ok ? Promise.resolve(ibjaInitial) : fetchJsonSafe(API_IBJA, publicHeaders),
+    ]);
 
     const bundle: GoldRatesBundle = {
       shops: Array.isArray(shopsRes.json) ? shopsRes.json : [],

@@ -1,21 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { 
-  
+  ChevronLeft,
   ChevronRight, 
   Loader2, 
   Package, 
   Search, 
   ShoppingCart, 
   SlidersHorizontal, 
-  
   Tag, 
   X, 
- 
 } from "lucide-react";
 import { FaBagShopping } from "react-icons/fa6";
-import comingsoon from "../assets/coimng soon (1).png";
-import comingsoonWide from "../assets/comingsoon-wide.png";
 import { useCart, isPhysicalGoldUserLoggedIn, ProfileIncompleteError } from "./CartContext";
 import FilterSidebar from "./components/FilterSidebar";
 import CategoryGrid from "./components/CategoryGrid";
@@ -380,6 +376,12 @@ const CompactProductCard: React.FC<{
           </h3>
         </div>
 
+        {selected && (
+          <div className="flex flex-wrap gap-1">
+            <span className="rounded-md border border-[#E8E2D8] bg-[#F9F7F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B6B6B]">{selected.purity}</span>
+            <span className="rounded-md border border-[#E8E2D8] bg-[#F9F7F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B6B6B]">{selected.weight}g</span>
+          </div>
+        )}
         {/* Price & View Offer row */}
         <div className="flex flex-wrap items-center justify-between gap-1 w-full min-w-0">
           <div className="flex flex-wrap items-baseline gap-1 min-w-0">
@@ -435,12 +437,6 @@ const CompactProductCard: React.FC<{
           </div>
         </div>
 
-        {selected && (
-          <div className="flex flex-wrap gap-1">
-            <span className="rounded-md border border-[#E8E2D8] bg-[#F9F7F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B6B6B]">{selected.purity}</span>
-            <span className="rounded-md border border-[#E8E2D8] bg-[#F9F7F4] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B6B6B]">{selected.weight}g</span>
-          </div>
-        )}
 
         {options.length > 1 && (
           <select
@@ -655,7 +651,6 @@ const PhysicalGoldPageNew: React.FC = () => {
   const { categories, setSelectedCategoryId: setLayoutSelectedCategoryId } = useOutletContext<{ categories: Category[], selectedCategoryId?: string, setSelectedCategoryId: (id: string | undefined) => void }>();
   const [loadError, setLoadError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
-  const [promoBannerFailed, setPromoBannerFailed] = useState(false);
 
   const [categoriesReady, setCategoriesReady] = useState(false);
   const [subCategories, setSubCategories] = useState<SubCategory[]>([]);
@@ -668,9 +663,69 @@ const PhysicalGoldPageNew: React.FC = () => {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const [searchInput, setSearchInput] = useState("");
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [facets, setFacets] = useState<React.ComponentProps<typeof FilterSidebar>["facets"]>(null);
   const filterDialogRef = useRef<HTMLDialogElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const subTabsRef = useRef<HTMLDivElement>(null);
+  const [canScrollSubLeft, setCanScrollSubLeft] = useState(false);
+  const [canScrollSubRight, setCanScrollSubRight] = useState(false);
+
+  const updateSubTabArrows = useCallback(() => {
+    const el = subTabsRef.current;
+    if (!el) return;
+    setCanScrollSubLeft(el.scrollLeft > 4);
+    setCanScrollSubRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  const scrollSubTabs = useCallback((direction: "left" | "right") => {
+    const el = subTabsRef.current;
+    if (!el) return;
+    const step = Math.max(200, Math.round(el.clientWidth * 0.65));
+    el.scrollBy({
+      left: direction === "left" ? -step : step,
+      behavior: "smooth",
+    });
+  }, []);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(updateSubTabArrows);
+    window.addEventListener("resize", updateSubTabArrows);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", updateSubTabArrows);
+    };
+  }, [subCategories, showProducts, updateSubTabArrows]);
+
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setSearchModalOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
+    if (!searchModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const focusTimer = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 30);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSearchModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [searchModalOpen]);
 
   useEffect(() => {
     const dialog = filterDialogRef.current;
@@ -967,75 +1022,152 @@ const PhysicalGoldPageNew: React.FC = () => {
               )}
             </nav>
             <h1 className="mb-2 text-2xl font-bold tracking-tight text-[#1A1A1A]">{categoryName}</h1>
-            <div className="mb-2 flex w-full min-w-0 flex-col gap-3 md:flex-row md:items-center">
-            <div
-              className="flex w-full min-w-0 max-w-full flex-nowrap gap-2 overflow-x-auto overflow-y-hidden py-1 touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden md:flex-1"
-              aria-label="Subcategories"
-            >
-              <button type="button" aria-pressed={!selectedSubCategoryId}
-                onClick={() => {
-                  if (isAll) {
-                    navigate("/physical-gold");
-                  } else {
-                    navigate(`/physical-gold/category/${encodeURIComponent(selectedCategoryId)}`);
-                  }
-                }}
-                className={`shrink-0 touch-manipulation rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition-all ${
-                  !selectedSubCategoryId
-                    ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
-                    : "border-[#E8E2D8] text-[#6B6B6B] hover:border-[#C29B27]/50 hover:text-[#C29B27]"
-                }`}>
-                All
-              </button>
-              {subCategories.map(sub => (
-                <button type="button" key={sub.id}
-                  onClick={() => handleSubCategoryNavigation(sub.id)}
-                  aria-pressed={selectedSubCategoryId === sub.id}
-                  className={`flex max-w-[220px] shrink-0 touch-manipulation items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] transition-all focus-visible:ring-2 focus-visible:ring-[#C29B27] ${
-                    selectedSubCategoryId === sub.id
-                      ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
-                      : "border-[#E8E2D8] bg-white text-[#6B6B6B] hover:border-[#C29B27]/50 hover:text-[#C29B27]"
-                  }`}>
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#F9F7F4] border border-[#E8E2D8]">
-                    <ProductImage urls={collectImageURLs(sub)} alt={sub.name} className="p-1 object-contain" />
-                  </span>
-                  <span className="line-clamp-2 text-left font-semibold leading-4">{sub.name}</span>
+            <div className="mb-3 flex w-full min-w-0 flex-col gap-2.5 md:flex-row md:items-center md:gap-3">
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <button
+                  type="button"
+                  onClick={() => scrollSubTabs("left")}
+                  disabled={!canScrollSubLeft}
+                  aria-label="Previous subcategories"
+                  aria-hidden={!canScrollSubLeft}
+                  tabIndex={canScrollSubLeft ? 0 : -1}
+                  className={`absolute left-0 top-0 bottom-0 z-10 flex w-9 items-center justify-start bg-gradient-to-r from-white via-white/95 to-transparent pl-0.5 pr-3 text-[#4A4A4A] transition-all duration-200 hover:text-[#C29B27] active:scale-90 focus:outline-none ${
+                    canScrollSubLeft
+                      ? "opacity-100"
+                      : "pointer-events-none opacity-0"
+                  }`}
+                >
+                  <ChevronLeft className="h-5 w-5 stroke-[2.2]" />
                 </button>
-              ))}
-            </div>
 
-                    <div className="flex w-full min-w-0 gap-2 md:w-90 md:shrink-0">
-                      <div className="relative min-w-0 flex-1">
-                        <Search aria-hidden="true" className="absolute left-3 top-3.5 h-4 w-4 text-[#8A8A8A]" />
-                        <input
-                          aria-label="Search products"
-                          type="search"
-                          placeholder="Search products…"
-                          value={searchInput}
-                          onChange={handleSearchChange}
-                          className="h-11 w-full rounded-xl border border-[#E8E2D8] bg-white pl-9 pr-3 text-[13px] text-[#1A1A1A] placeholder:text-[#8A8A8A] outline-none transition focus:border-[#C29B27] focus:ring-1 focus:ring-[#C29B27]/30"
-                        />
-                      </div>
+                <div
+                  ref={subTabsRef}
+                  onScroll={updateSubTabArrows}
+                  className={`flex min-w-0 flex-1 flex-nowrap gap-2 overflow-x-auto overflow-y-hidden py-1 scroll-smooth touch-pan-x overscroll-x-contain [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden transition-[padding] duration-200 ${
+                    canScrollSubLeft ? "pl-7" : "pl-0"
+                  } ${canScrollSubRight ? "pr-7" : "pr-0"}`}
+                  aria-label="Subcategories"
+                >
+                  <button type="button" aria-pressed={!selectedSubCategoryId}
+                    onClick={() => {
+                      if (isAll) {
+                        navigate("/physical-gold");
+                      } else {
+                        navigate(`/physical-gold/category/${encodeURIComponent(selectedCategoryId)}`);
+                      }
+                    }}
+                    className={`shrink-0 touch-manipulation rounded-xl border px-4 py-2.5 text-[13px] font-semibold transition-all ${
+                      !selectedSubCategoryId
+                        ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
+                        : "border-[#E8E2D8] text-[#6B6B6B] hover:border-[#C29B27]/50 hover:text-[#C29B27]"
+                    }`}>
+                    All
+                  </button>
+                  {subCategories.map(sub => (
+                    <button type="button" key={sub.id}
+                      onClick={() => handleSubCategoryNavigation(sub.id)}
+                      aria-pressed={selectedSubCategoryId === sub.id}
+                      className={`flex max-w-[220px] shrink-0 touch-manipulation items-center gap-2.5 rounded-xl border px-3 py-2 text-[13px] transition-all focus-visible:ring-2 focus-visible:ring-[#C29B27] ${
+                        selectedSubCategoryId === sub.id
+                          ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
+                          : "border-[#E8E2D8] bg-white text-[#6B6B6B] hover:border-[#C29B27]/50 hover:text-[#C29B27]"
+                      }`}>
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#F9F7F4] border border-[#E8E2D8]">
+                        <ProductImage urls={collectImageURLs(sub)} alt={sub.name} className="p-1 object-contain" />
+                      </span>
+                      <span className="line-clamp-2 text-left font-semibold leading-4">{sub.name}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => scrollSubTabs("right")}
+                  disabled={!canScrollSubRight}
+                  aria-label="Next subcategories"
+                  aria-hidden={!canScrollSubRight}
+                  tabIndex={canScrollSubRight ? 0 : -1}
+                  className={`absolute right-0 top-0 bottom-0 z-10 flex w-9 items-center justify-end bg-gradient-to-l from-white via-white/95 to-transparent pr-0.5 pl-3 text-[#4A4A4A] transition-all duration-200 hover:text-[#C29B27] active:scale-90 focus:outline-none ${
+                    canScrollSubRight
+                      ? "opacity-100"
+                      : "pointer-events-none opacity-0"
+                  }`}
+                >
+                  <ChevronRight className="h-5 w-5 stroke-[2.2]" />
+                </button>
+              </div>
+
+              <div className="flex w-full min-w-0 items-center justify-between gap-2 md:w-auto md:shrink-0 md:justify-end">
+                <div className="flex min-w-0 items-center gap-2">
+                  {searchInput.trim() ? (
+                    <span className="inline-flex max-w-[200px] sm:max-w-[240px] items-center gap-1.5 rounded-full border border-[#C29B27]/40 bg-amber-50 px-2.5 py-1 text-xs font-medium text-[#8B6914]">
+                      <Search className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate">"{searchInput.trim()}"</span>
                       <button
                         type="button"
-                        aria-expanded={mobileFilterOpen}
-                        aria-controls="collection-filters"
-                        onClick={() => setMobileFilterOpen(open => !open)}
-                        className={`relative flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-semibold transition ${
-                          mobileFilterOpen
-                            ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
-                            : "border-[#E8E2D8] bg-white text-[#6B6B6B] hover:border-[#C29B27]/60 hover:text-[#C29B27]"
-                        }`}
+                        onClick={() => {
+                          setSearchInput("");
+                          setFilters(prev => ({ ...prev, q: "", page: 0 }));
+                        }}
+                        aria-label="Clear search query"
+                        className="shrink-0 rounded-full p-0.5 hover:bg-amber-100"
                       >
-                        <SlidersHorizontal className="h-4 w-4" />
-                        Filters
-                        {activeCount > 0 && (
-                          <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#C29B27] text-[9px] font-bold text-white">
-                            {activeCount}
-                          </span>
-                        )}
+                        <X className="h-3 w-3" />
                       </button>
-                    </div>
+                    </span>
+                  ) : (
+                    !loadingProds && (
+                      <span className="text-xs font-medium text-[#8A8A8A] md:hidden">
+                        {totalElements} {totalElements === 1 ? "item" : "items"}
+                      </span>
+                    )
+                  )}
+                </div>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Search products"
+                    aria-expanded={searchModalOpen}
+                    aria-controls="product-search-modal"
+                    onClick={() => setSearchModalOpen(true)}
+                    className={`relative flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-xl border transition ${
+                      searchModalOpen || searchInput.trim()
+                        ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
+                        : "border-[#E8E2D8] bg-white text-[#6B6B6B] hover:border-[#C29B27]/60 hover:text-[#C29B27]"
+                    }`}
+                    title="Search products (Ctrl+K)"
+                  >
+                    <Search className="h-4 w-4" />
+                    {searchInput.trim() && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#C29B27]"
+                      />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-expanded={mobileFilterOpen}
+                    aria-controls="collection-filters"
+                    onClick={() => setMobileFilterOpen(open => !open)}
+                    className={`relative flex h-10 sm:h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 sm:px-3.5 text-[13px] font-semibold transition ${
+                      mobileFilterOpen
+                        ? "border-[#C29B27] bg-amber-50 text-[#8B6914]"
+                        : "border-[#E8E2D8] bg-white text-[#6B6B6B] hover:border-[#C29B27]/60 hover:text-[#C29B27]"
+                    }`}
+                  >
+                    <SlidersHorizontal className="h-4 w-4" />
+                    Filters
+                    {activeCount > 0 && (
+                      <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#C29B27] text-[9px] font-bold text-white">
+                        {activeCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+              </div>
             </div>
 
             {loadError && <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -1117,6 +1249,166 @@ const PhysicalGoldPageNew: React.FC = () => {
           </>
         )}
       </div>
+      {/* Search Modal — keyboard-safe top sheet on mobile, centered dialog on tablet/desktop */}
+      {searchModalOpen && (
+        <div
+          id="product-search-modal"
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 backdrop-blur-[2px] p-3 pt-14 sm:items-center sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="search-modal-title"
+          onClick={() => setSearchModalOpen(false)}
+        >
+          <div
+            className="relative flex w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl max-h-[82dvh]"
+            onClick={e => e.stopPropagation()}
+          >
+            <header className="flex shrink-0 items-center justify-between border-b border-[#E8E2D8] bg-[#FDFAF4] px-4 py-3.5 sm:px-5 sm:py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#C29B27]/10">
+                  <Search className="h-4 w-4 text-[#C29B27]" />
+                </div>
+                <h2 id="search-modal-title" className="text-[15px] font-bold text-[#1A1A1A]">Search Jewellery</h2>
+              </div>
+              <div className="flex items-center gap-2">
+                {/* <span className="hidden rounded-md border border-[#E8E2D8] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#8A8A8A] sm:inline-block">
+                  ESC
+                </span> */}
+                <button
+                  type="button"
+                  aria-label="Close search"
+                  onClick={() => setSearchModalOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E8E2D8] bg-white text-[#6B6B6B] hover:bg-[#F5F0E8] transition-colors"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </header>
+
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setFilters(prev => (prev.q === searchInput ? prev : { ...prev, q: searchInput, page: 0 }));
+                setSearchModalOpen(false);
+              }}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
+                <div className="relative">
+                  <Search aria-hidden="true" className="absolute left-3.5 top-3.5 h-4 w-4 text-[#8A8A8A]" />
+                  <input
+                    ref={searchInputRef}
+                    aria-label="Search products"
+                    type="text"
+                    inputMode="search"
+                    enterKeyHint="search"
+                    placeholder="Search gold coins, silver coins, 22KT, 999…"
+                    value={searchInput}
+                    onChange={handleSearchChange}
+                    className="h-11 w-full rounded-xl border border-[#E8E2D8] bg-white pl-10 pr-10 text-sm text-[#1A1A1A] placeholder:text-[#8A8A8A] outline-none transition focus:border-[#C29B27] focus:ring-2 focus:ring-[#C29B27]/20"
+                  />
+                  {searchInput && (
+                    <button
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setSearchInput("");
+                        setFilters(prev => ({ ...prev, q: "", page: 0 }));
+                        searchInputRef.current?.focus();
+                      }}
+                      className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-lg text-[#8A8A8A] hover:bg-[#F5F0E8] hover:text-[#1A1A1A]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Live matching results preview */}
+                {searchInput.trim() && (
+                  <div className="border-t border-[#E8E2D8] pt-3">
+                    <div className="mb-2 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[#1A1A1A]">
+                        {loadingProds
+                          ? "Searching…"
+                          : `${totalElements} ${totalElements === 1 ? "result" : "results"}`}
+                      </span>
+                      {loadingProds && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#C29B27]" />}
+                    </div>
+
+                    {!loadingProds && products.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {products.slice(0, 4).map(product => (
+                          <button
+                            key={product.id}
+                            type="button"
+                            onClick={() => {
+                              setSearchModalOpen(false);
+                              navigate(`/physical-gold/product/${product.id}`, {
+                                state: {
+                                  categoryId: selectedCategoryId,
+                                  categoryName,
+                                  subCategoryId: String(product.subCategoryId || selectedSubCategoryId || ""),
+                                  subCategoryName: product.subCategoryName || (selectedSubCategoryId ? subCategoryName : ""),
+                                },
+                              });
+                            }}
+                            className="flex w-full items-center gap-3 rounded-xl border border-[#E8E2D8]/80 bg-[#FDFCF9] p-2 text-left transition hover:border-[#C29B27] hover:bg-amber-50/40"
+                          >
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#E8E2D8] bg-white">
+                              <ProductImage urls={product.imageCandidates || (product.imageUrl ? [product.imageUrl] : [])} alt={product.productName} className="p-1 object-contain" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-semibold text-[#1A1A1A]">
+                                {product.productName}
+                              </span>
+                              <span className="block text-[11px] font-bold text-[#8B6914]">
+                                {displayPrice(product.discountedPrice ?? product.priceRange)}
+                              </span>
+                            </span>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-[#8A8A8A]" />
+                          </button>
+                        ))}
+                      </div>
+                    ) : !loadingProds ? (
+                      <p className="rounded-xl bg-[#FAF8F5] px-3 py-3 text-center text-xs text-[#6B6B6B]">
+                        No matching jewellery found for "{searchInput.trim()}".
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+
+              <footer className="flex shrink-0 items-center justify-end gap-2.5 border-t border-[#E8E2D8] bg-[#FDFAF4] px-4 py-3.5 sm:px-5">
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchInput("");
+                      setFilters(prev => ({ ...prev, q: "", page: 0 }));
+                      setSearchModalOpen(false);
+                    }}
+                    className="h-11 rounded-xl border border-[#E8E2D8] bg-white px-4 text-[13px] font-semibold text-[#6B6B6B] hover:bg-[#F5F0E8] transition-colors"
+                  >
+                    Clear
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="flex h-11 flex-1 sm:flex-initial sm:min-w-[150px] items-center justify-center gap-2 rounded-xl bg-[#C29B27] px-5 text-[13px] font-bold text-white shadow-sm hover:bg-[#A88820] transition-colors active:scale-[0.98]"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>
+                    {searchInput.trim() && !loadingProds
+                      ? `Show Results (${totalElements})`
+                      : "Show Results"}
+                  </span>
+                </button>
+              </footer>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Filter Modal — bottom sheet on mobile, centered modal on tablet/desktop */}
       {/* Filter Modal — div-based, controlled by mobileFilterOpen state */}
       {mobileFilterOpen && (

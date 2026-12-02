@@ -39,6 +39,7 @@ interface CartContextType {
     totalGstCharges: number;
     totalMakingCharges: number;
     totalPayableAmount: number;
+    totalHandlingCharges:number;
     totalCartItemWeight: number;
     deliveryFee: number;
     deliveryDistanceKm: number | null;
@@ -84,6 +85,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const [cartSubtotal, setCartSubtotal] = useState(0);
     const [totalGstCharges, setTotalGstCharges] = useState(0);
     const [totalMakingCharges, setTotalMakingCharges] = useState(0);
+const [totalHandlingCharges, setTotalHandlingCharges] = useState(0);    
     const [totalPayableAmount, setTotalPayableAmount] = useState(0);
     const [totalCartItemWeight, setTotalCartItemWeight] = useState(0);
     const [deliveryFee, setDeliveryFee] = useState(0);
@@ -140,6 +142,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 setCartSubtotal(data.totalCartValue || 0);
                 setTotalGstCharges(data.totalGstCharges || 0);
                 setTotalMakingCharges(data.totalMakingCharges || 0);
+           setTotalHandlingCharges(data.totalHandlingCharges || 0);     
                 setTotalPayableAmount(data.totalPayableAmount || 0);
                 setTotalCartItemWeight(data.totalCartItemWeight || 0);
                 setDeliveryFee(data.deliveryFee || 0);
@@ -156,6 +159,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setCartSubtotal(0);
             setTotalGstCharges(0);
             setTotalMakingCharges(0);
+       setTotalHandlingCharges(0);         
             setTotalPayableAmount(0);
             setTotalCartItemWeight(0);
             setDeliveryFee(0);
@@ -224,6 +228,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             cartSubtotal: subtotal,
             totalGstCharges: gstCharges,
             totalMakingCharges: makingCharges,
+       totalHandlingCharges:totalHandlingCharges,     
             totalPayableAmount: payableAmount,
             totalCartItemWeight: totalWeight,
             totalDiscountAmount: discountAmount,
@@ -236,7 +241,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setTotalItems(totals.totalItems);
         setCartSubtotal(totals.cartSubtotal);
         setTotalGstCharges(totals.totalGstCharges);
-        setTotalMakingCharges(totals.totalMakingCharges);
+        setTotalMakingCharges(totals.totalMakingCharges);setTotalHandlingCharges(totals.totalHandlingCharges);
+        
         setTotalPayableAmount(totals.totalPayableAmount);
         setTotalCartItemWeight(totals.totalCartItemWeight);
         setTotalDiscountAmount(totals.totalDiscountAmount);
@@ -332,7 +338,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setTotalItems(0);
             setCartSubtotal(0);
             setTotalGstCharges(0);
-            setTotalMakingCharges(0);
+            setTotalMakingCharges(0);    setTotalHandlingCharges(0);
+            
             setTotalPayableAmount(0);
             setTotalCartItemWeight(0);
             setDeliveryFee(0);
@@ -374,7 +381,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setTotalItems(0);
             setCartSubtotal(0);
             setTotalGstCharges(0);
-            setTotalMakingCharges(0);
+            setTotalMakingCharges   (0);
+       setTotalHandlingCharges(0);     
             setTotalPayableAmount(0);
             setTotalCartItemWeight(0);
             setDeliveryFee(0);
@@ -445,7 +453,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setTotalItems(0);
         setCartSubtotal(0);
         setTotalGstCharges(0);
-        setTotalMakingCharges(0);
+        setTotalMakingCharges(0);setTotalHandlingCharges(0);
+       
         setTotalPayableAmount(0);
         setTotalCartItemWeight(0);
         setDeliveryFee(0);
@@ -472,6 +481,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 totalGstCharges,
                 totalMakingCharges,
                 totalPayableAmount,
+              
+                totalHandlingCharges,
                 totalCartItemWeight,
                 deliveryFee,
                 deliveryDistanceKm,

@@ -263,6 +263,7 @@ const CartPage: React.FC = () => {
         totalGstCharges,
         totalMakingCharges,
         totalPayableAmount,
+        totalHandlingCharges,
         deliveryFee,
         deliveryDistanceKm,
         ratePerKm,
@@ -1528,6 +1529,10 @@ const CartPage: React.FC = () => {
                                 <div className="flex justify-between items-center text-[12px]">
                                     <span className="text-[#8A8A8A]">Making Charges</span>
                                     <span className="font-medium text-[#1A1A1A]">₹{totalMakingCharges.toLocaleString("en-IN")}</span>
+                                </div>
+                                 <div className="flex justify-between items-center text-[12px]">
+                                    <span className="text-[#8A8A8A]">Handling Charges</span>
+                                    <span className="font-medium text-[#1A1A1A]">₹{totalHandlingCharges.toLocaleString("en-IN")}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-[12px]">
                                     <span className="text-[#8A8A8A]">GST (3%)</span>

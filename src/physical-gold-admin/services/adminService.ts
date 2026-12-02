@@ -1800,3 +1800,106 @@ export const fetchCouponUsers = async (id: number | string): Promise<CouponUsers
   return json.data;
 };
 
+// --- Metal Fees Configuration API ---
+
+export interface MetalFeeWeightItem {
+  id: number | null;
+  weight: number;
+  makingFee: number | null;
+  handlingFee: number | null;
+  configured: boolean;
+  updatedAt: string | null;
+}
+
+export interface MetalFeeCategoryGroup {
+  categoryId: number;
+  categoryName: string;
+  weights: MetalFeeWeightItem[];
+}
+
+export interface MetalFeeUpdatePayload {
+  categoryId: number;
+  weight: number;
+  makingFee: number;
+  handlingFee: number;
+}
+
+/** Fetch metal categories and their weight-wise making/handling fees */
+export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees`,
+    {
+      method: "GET",
+      headers: { Accept: "*/*" },
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (
+    !response.ok ||
+    (result && typeof result === "object" && !Array.isArray(result) && result.success === false)
+  ) {
+    await parseApiError(result || response, "Failed to fetch metal fees");
+  }
+
+  const list = Array.isArray(result)
+    ? result
+    : Array.isArray(result?.data)
+      ? result.data
+      : [];
+
+  return list.map((group: any) => ({
+    categoryId: Number(group.categoryId),
+    categoryName: String(group.categoryName || ""),
+    weights: Array.isArray(group.weights)
+      ? group.weights.map((item: any) => ({
+          id: item.id !== null && item.id !== undefined ? Number(item.id) : null,
+          weight: Number(item.weight ?? 0),
+          makingFee:
+            item.makingFee !== null && item.makingFee !== undefined
+              ? Number(item.makingFee)
+              : null,
+          handlingFee:
+            item.handlingFee !== null && item.handlingFee !== undefined
+              ? Number(item.handlingFee)
+              : null,
+          configured: Boolean(item.configured),
+          updatedAt: item.updatedAt ?? null,
+        }))
+      : [],
+  }));
+};
+
+/** Create or update making & handling fees for a category weight */
+export const updateMetalFee = async (
+  payload: MetalFeeUpdatePayload,
+): Promise<MetalFeeWeightItem> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees`,
+    {
+      method: "PUT",
+      headers: { Accept: "*/*", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    await parseApiError(result || response, "Failed to update metal fee");
+  }
+  const item = result?.data ?? result;
+  return {
+    id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+    weight: Number(item?.weight ?? payload.weight),
+    makingFee:
+      item?.makingFee !== null && item?.makingFee !== undefined
+        ? Number(item.makingFee)
+        : payload.makingFee,
+    handlingFee:
+      item?.handlingFee !== null && item?.handlingFee !== undefined
+        ? Number(item.handlingFee)
+        : payload.handlingFee,
+    configured: item?.configured !== undefined ? Boolean(item.configured) : true,
+    updatedAt: item?.updatedAt ?? null,
+  };
+};
+
+
