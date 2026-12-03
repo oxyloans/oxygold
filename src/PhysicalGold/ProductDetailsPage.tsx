@@ -1265,9 +1265,9 @@ const ProductDetailsPage: React.FC = () => {
               </div>
 
               {/* Inline Virtual Try-On */}
-              <div className={`relative mt-2 rounded-xl border border-[#E8E2D8] bg-white overflow-hidden transition-all duration-300`}>
+              {/* <div className={`relative mt-2 rounded-xl border border-[#E8E2D8] bg-white overflow-hidden transition-all duration-300`}>
 
-                {/* Header — always visible */}
+               
                 <div className="flex items-center justify-between px-4 py-3 border-b border-[#F0EBE1]">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center border border-[#C29B27]/20">
@@ -1295,14 +1295,14 @@ const ProductDetailsPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Body — only when open */}
+               
                 {isTryOnOpen && (
                   <div className="p-4">
 
-                    {/* Mode: Select */}
+                   
                     {tryOnMode === "select" && (
                       <div className="grid grid-cols-2 gap-3">
-                        {/* Option 1 — AI Model */}
+                       
                         <button
                           onClick={() => setTryOnMode("ai")}
                           className="flex flex-col items-center text-center gap-2.5 p-4 rounded-xl border-2 border-dashed border-[#C29B27]/30 bg-amber-50/30 hover:border-[#C29B27] hover:bg-amber-50/60 transition-all group"
@@ -1316,7 +1316,7 @@ const ProductDetailsPage: React.FC = () => {
                           </div>
                         </button>
 
-                        {/* Option 2 — Your Photo */}
+                       
                         <button
                           onClick={() => setTryOnMode("upload")}
                           className="flex flex-col items-center text-center gap-2.5 p-4 rounded-xl border-2 border-dashed border-[#8A8A8A]/20 bg-[#F9F7F4] hover:border-[#C29B27]/60 hover:bg-amber-50/30 transition-all group"
@@ -1332,7 +1332,7 @@ const ProductDetailsPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Mode: AI Generation */}
+                
                     {tryOnMode === "ai" && (
                       <div className="flex flex-col items-center gap-4">
                         <button
@@ -1343,7 +1343,7 @@ const ProductDetailsPage: React.FC = () => {
                         </button>
 
                         <div className="w-full flex flex-col items-center gap-4 py-4">
-                          {/* Preview of product image that will be used */}
+                        
                           <div className="w-24 h-24 rounded-xl overflow-hidden border-2 border-[#C29B27]/30 bg-[#F5F0E8]">
                             <img src={productImages[selectedImageIndex] || productImages[0]} alt="Product" className="w-full h-full object-contain" />
                           </div>
@@ -1363,7 +1363,7 @@ const ProductDetailsPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Mode: Upload / Camera */}
+                  
                     {tryOnMode === "upload" && (
                       <div className="flex flex-col items-center gap-4">
                         <button
@@ -1462,7 +1462,7 @@ const ProductDetailsPage: React.FC = () => {
 
                   </div>
                 )}
-              </div>
+              </div> */}
 
               {/* Share */}
               <div className="relative">
@@ -1905,7 +1905,7 @@ const ProductDetailsPage: React.FC = () => {
 
                           <tr className="border-t border-[#F0EBE1]">
                             <td className="whitespace-nowrap px-3 py-3">
-                              Making charges ({priceBreakdown.makingPercentage}%)
+                              Making charges
                             </td>
                             <td className="whitespace-nowrap px-3 py-3 text-center">−</td>
                             <td className="whitespace-nowrap px-3 py-3 text-center">−</td>
@@ -1913,6 +1913,17 @@ const ProductDetailsPage: React.FC = () => {
                               ₹{priceBreakdown.makingAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                             </td>
                           </tr>
+                           {/* <tr className="border-t border-[#F0EBE1]">
+                            <td className="whitespace-nowrap px-3 py-3">
+                              Handling charges
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-3 text-center">−</td>
+                            <td className="whitespace-nowrap px-3 py-3 text-center">−</td>
+                            <td className="whitespace-nowrap px-3 py-3 text-center">
+                              ₹{priceBreakdown.handlingAmount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                            </td>
+                          </tr> */}
+                          
                           <tr className="border-t border-[#F0EBE1]">
                             <td className="whitespace-nowrap px-3 py-3">
                               GST ({priceBreakdown.gstPercentage}%)
@@ -2110,7 +2121,9 @@ const ProductDetailsPage: React.FC = () => {
                 id="discount-title"
                 className="text-xl font-extrabold text-[#8B6914] flex items-center justify-center gap-1.5"
               >
-                GST & Making Charges on Us 🎉
+           GST Waiver on Silver Purchases 🎉
+
+
               </h2>
 
               {/* Mint Green Banner */}
@@ -2119,7 +2132,7 @@ const ProductDetailsPage: React.FC = () => {
                   <span>✨</span> Exclusive for <span className="underline decoration-emerald-600 underline-offset-2">{isSilverProduct ? "Silver Purchases" : `${metalName} Purchases`}</span>
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
-                  Zero Making Charges + 100% GST Covered by OXYGOLD.AI!
+                  Enjoy a GST Waiver on Silver Purchases with OXYGOLD.AI!
                 </p>
               </div>
 
@@ -2129,6 +2142,7 @@ const ProductDetailsPage: React.FC = () => {
                 const gstVal = Number(priceBreakdown?.gstAmount || 0);
                 const totalVal = Number(priceBreakdown?.totalAmount || (basePriceVal + gstVal));
                 const makingAmount = Number(priceBreakdown?.makingAmount || 0);
+                const handlingAmount = Number(priceBreakdown?.handlingAmount || 0);
                 const discountVal = Number(priceBreakdown?.discountAmount || apiDiscountAmount || 0);
                 const finalVal = Number(
                   (priceBreakdown?.finalAmount && priceBreakdown.finalAmount > 0)
@@ -2156,6 +2170,12 @@ const ProductDetailsPage: React.FC = () => {
                         ₹{makingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
+                     {/* <div className="flex justify-between items-center text-stone-700">
+                      <span className="font-medium text-stone-600">Handling Charges:</span>
+                      <span className="font-bold text-stone-900">
+                        ₹{handlingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    </div> */}
                     <div className="flex justify-between items-center text-stone-900 font-bold border-t border-dashed border-stone-200 pt-2">
                       <span>Total Amount:</span>
                       <span>
@@ -2186,7 +2206,7 @@ const ProductDetailsPage: React.FC = () => {
                   <Gem size={13} className="text-[#C29B27]" /> Valid Only on {metalName}
                 </span>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-[#E8F8F0] px-3 py-1.5 text-[11px] font-bold text-emerald-700">
-                  <CheckCircle2 size={13} className="text-emerald-600" /> 100% Tax Covered
+                  <CheckCircle2 size={13} className="text-emerald-600" /> 100% GST Covered
                 </span>
               </div>
 

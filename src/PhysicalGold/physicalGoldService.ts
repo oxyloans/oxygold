@@ -1136,6 +1136,7 @@ export interface GoldSilverRateBreakdown {
   variantPrice: number;
   gstAmount: number;
   totalAmount: number;
+  handlingAmount:number;
   gstPercentage: number;
   makingAmount: number;
   makingPercentage: number;

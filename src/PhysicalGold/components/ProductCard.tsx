@@ -634,9 +634,13 @@ const ProductCard: React.FC<ProductCardProps> = ({
                 {/* 3. Making Charges (if any) */}
                 
                   <div className="flex justify-between text-[#6B6B6B]">
-                    <span>Making Charges ({activeOffer.makingPercentage}%):</span>
+                    <span>Making Charges:</span>
                     <span className="font-medium text-[#1A1A1A]">₹{Number(activeOffer.makingAmount || 0).toFixed(2)}</span>
                   </div>
+                   {/* <div className="flex justify-between text-[#6B6B6B]">
+                    <span>Handling Charges:</span>
+                    <span className="font-medium text-[#1A1A1A]">₹{Number(activeOffer.handlingAmount || 0).toFixed(2)}</span>
+                  </div> */}
            
 
 

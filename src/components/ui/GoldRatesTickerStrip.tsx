@@ -1,9 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { fetchGoldRatesBundle } from "../../services/goldRatesService";
 
 type ShopRate = {
+  id?: string;
   companyName: string;
   rate22kt: number | string | null;
   rate24kt: number | string | null;
+  silverprice?: number | string | null;
+  silverprice1g?: number | string | null;
 };
 
 type Props = {
@@ -14,43 +18,41 @@ type Props = {
   maxShops?: number;
 };
 
-import { API_BASE_URL } from "../../Config";
-
-const API_SHOPS =
-  `${API_BASE_URL}/product-service/all-different-gold-rates`;
-const API_IBJA =
-  `${API_BASE_URL}/oxybrick-service/getIbjGoldRates`;
-
-// ✅ SAME fallback style like GoldRatesDashboard.tsx
-const HARDCODE_FALLBACK_TOKEN =
-  "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI4N2ZmMWE2My1jY2MyLTQ4MjQtOGQwMy1mMWEyYmVmODMzYjQiLCJpYXQiOjE3NzA4ODIyNjIsImV4cCI6MTc3MTc0NjI2Mn0.G-tBfedu0p0tsi9XVk6FQLT9xDqmpp4_Zkz0eT-lbad6_1OAXfUrrIMQ3d4vdEtkAbFjSr6GVlPOxvolAuoF0w";
-
-const safeNum = (v: any) => {
-  if (v === null || v === undefined) return null;
-  const n = Number(String(v).replace(/[^\d.]/g, ""));
-  return Number.isFinite(n) ? n : null;
+const safeNum = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n =
+    typeof v === "number" ? v : Number(String(v).replace(/[^\d.-]/g, ""));
+  return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-// ✅ No commas in number format: ₹17142
-const formatINRNoComma = (v: number | null) => {
+const formatINR = (v: number | null, maxDecimals = 0): string => {
   if (v === null || v === undefined || !Number.isFinite(v)) return "--";
-  return String(Math.round(v));
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: maxDecimals,
+    }).format(maxDecimals === 0 ? Math.round(v) : v);
+  } catch {
+    return String(maxDecimals === 0 ? Math.round(v) : v);
+  }
 };
 
-// ✅ IBJA response can be array OR wrapped OR nested
 const extractIbjaLatest = (raw: any) => {
   if (!raw) return null;
   if (Array.isArray(raw)) return raw.length ? raw[raw.length - 1] : null;
-  if (Array.isArray(raw.data)) return raw.data.length ? raw.data[raw.data.length - 1] : null;
-  if (Array.isArray(raw.result)) return raw.result.length ? raw.result[raw.result.length - 1] : null;
+  if (Array.isArray(raw.data))
+    return raw.data.length ? raw.data[raw.data.length - 1] : null;
+  if (Array.isArray(raw.result))
+    return raw.result.length ? raw.result[raw.result.length - 1] : null;
   if (typeof raw === "object") return raw;
   return null;
 };
 
-const findIbjaRates = (raw: any): { r24: number | null; r22: number | null } => {
+const findIbjaRates = (
+  raw: any,
+): { r24: number | null; r22: number | null } => {
   const latest = extractIbjaLatest(raw);
 
-  // Try common keys first
   const r24 =
     safeNum(latest?.purity999) ??
     safeNum(latest?.gold24k) ??
@@ -65,7 +67,6 @@ const findIbjaRates = (raw: any): { r24: number | null; r22: number | null } => 
     safeNum(latest?.rate_22) ??
     safeNum(latest?.goldRate22);
 
-  // If still not found, do deep scan
   if (r24 !== null || r22 !== null) return { r24, r22 };
 
   const c24: number[] = [];
@@ -88,8 +89,9 @@ const findIbjaRates = (raw: any): { r24: number | null; r22: number | null } => 
           key.includes("24kt") ||
           key.includes("rate24") ||
           key.includes("gold24")
-        )
+        ) {
           c24.push(num);
+        }
 
         if (
           key.includes("purity916") ||
@@ -98,8 +100,9 @@ const findIbjaRates = (raw: any): { r24: number | null; r22: number | null } => 
           key.includes("22kt") ||
           key.includes("rate22") ||
           key.includes("gold22")
-        )
+        ) {
           c22.push(num);
+        }
       }
 
       if (typeof v === "object") walk(v);
@@ -113,110 +116,151 @@ const findIbjaRates = (raw: any): { r24: number | null; r22: number | null } => 
   };
 };
 
-const getToken = () => {
-  // 1) sessionStorage
-  const s = sessionStorage.getItem("accessToken");
-  if (s && s.trim()) return s.trim();
-
-  // 2) localStorage (some pages use this)
-  const l = localStorage.getItem("accessToken");
-  if (l && l.trim()) return l.trim();
-
-  // 3) env
-  const envTok = (import.meta as any)?.env?.VITE_OXY_ACCESS_TOKEN;
-  if (typeof envTok === "string" && envTok.trim()) return envTok.trim();
-
-  // 4) fallback
-  if (HARDCODE_FALLBACK_TOKEN && HARDCODE_FALLBACK_TOKEN.trim())
-    return HARDCODE_FALLBACK_TOKEN.trim();
-
-  return "";
-};
-
-const fetchJson = async (url: string, headers: Record<string, string>) => {
-  const res = await fetch(url, { headers });
-  const json = await res.json().catch(() => null);
-  return { ok: res.ok, status: res.status, json };
-};
-
 export default function GoldRatesTickerStrip({
   fixed = true,
   top = 72,
-  height = 34,
-  speedSeconds = 26,
+  height = 40,
+  speedSeconds = 65,
   maxShops = 6,
 }: Props) {
-  const [items, setItems] = useState<string[]>(["Loading live gold rates…"]);
+  const [loading, setLoading] = useState(true);
 
-  const headersAuth = useMemo(() => {
-    const token = getToken();
-    const h: Record<string, string> = { Accept: "application/json" };
-    if (token) h.Authorization = `Bearer ${token}`;
-    return h;
-  }, []);
+  const [oxyRates, setOxyRates] = useState<{
+    rate24g: number | null;
+    rate22g: number | null;
+    silver1g: number | null;
+  }>({
+    rate24g: null,
+    rate22g: null,
+    silver1g: null,
+  });
 
-  const headersNoAuth = useMemo(() => {
-    return { Accept: "application/json" };
-  }, []);
+  const [tickerItems, setTickerItems] = useState<string[]>([]);
 
-  useEffect(() => {
-    let alive = true;
+  const loadRates = useCallback(async (force = false) => {
+    try {
+      const bundle = await fetchGoldRatesBundle(force);
+      const shopsArr: ShopRate[] = Array.isArray(bundle.shops)
+        ? bundle.shops
+        : [];
 
-    const buildTicker = (shops: ShopRate[], ibjaRaw: any) => {
-      const list: string[] = [];
+      const oxy =
+        shopsArr.find((s) =>
+          String(s?.companyName || "")
+            .toUpperCase()
+            .includes("OXYGOLD"),
+        ) ||
+        shopsArr[0] ||
+        null;
 
-      const { r24, r22 } = findIbjaRates(ibjaRaw);
+      const rate24g = safeNum(oxy?.rate24kt);
+      const rate22g = safeNum(oxy?.rate22kt);
+      const silverRaw = safeNum(oxy?.silverprice);
+      const silver1g =
+        safeNum(oxy?.silverprice1g) ??
+        (silverRaw !== null
+          ? silverRaw > 5000
+            ? silverRaw / 1000
+            : silverRaw > 500
+              ? silverRaw / 10
+              : silverRaw
+          : null);
 
-      // ✅ IBJA should never disappear now
-      list.push(`IBJA 24K (999): ₹${formatINRNoComma(r24)}`);
-      list.push(`IBJA 22K (916): ₹${formatINRNoComma(r22)}`);
-
-      const topShops = (Array.isArray(shops) ? shops : [])
-        .filter((s) => s?.companyName)
-        .slice(0, maxShops);
-
-      topShops.forEach((s) => {
-        const v24 = safeNum(s.rate24kt);
-        const v22 = safeNum(s.rate22kt);
-
-        // ✅ no commas + remove comma between values
-        list.push(
-          `${s.companyName} 24K: ₹${formatINRNoComma(v24)} • 22K: ₹${formatINRNoComma(v22)}`
-        );
+      setOxyRates({
+        rate24g,
+        rate22g,
+        silver1g,
       });
 
-      return list.length ? list : ["Live rates unavailable right now"];
-    };
+      const ibjaFromShops = shopsArr.find(
+        (s) =>
+          String(s?.companyName || "")
+            .trim()
+            .toUpperCase() === "IBJA",
+      );
 
-    const load = async () => {
-      try {
-        // Shops: use auth headers
-        const shops = await fetchJson(API_SHOPS, headersAuth);
-        const shopsArr = Array.isArray(shops.json) ? shops.json : [];
+      let resolvedIbja = {
+        r24: safeNum(ibjaFromShops?.rate24kt),
+        r22: safeNum(ibjaFromShops?.rate22kt),
+      };
 
-        // IBJA: try with auth, if fails -> retry without auth
-        let ibja = await fetchJson(API_IBJA, headersAuth);
-        if (!ibja.ok) {
-          ibja = await fetchJson(API_IBJA, headersNoAuth);
-        }
-
-        if (!alive) return;
-        setItems(buildTicker(shopsArr, ibja.json));
-      } catch {
-        if (!alive) return;
-        setItems(["Live rates unavailable right now"]);
+      if (resolvedIbja.r24 === null && resolvedIbja.r22 === null) {
+        resolvedIbja = findIbjaRates(bundle.ibja);
       }
-    };
 
-    load();
-    const t = window.setInterval(load, 60 * 1000);
-    return () => {
-      alive = false;
-      window.clearInterval(t);
-    };
-  }, [headersAuth, headersNoAuth, maxShops]);
+      const seen = new Set<string>();
+      const list: string[] = [];
 
-  const loopItems = useMemo(() => [...items, ...items], [items]);
+      shopsArr
+        .filter((s) => {
+          const name = String(s?.companyName || "").trim();
+          if (!name) return false;
+          const upper = name.toUpperCase();
+          if (upper.includes("OXYGOLD")) return false;
+          if (seen.has(upper)) return false;
+          seen.add(upper);
+          return true;
+        })
+        .slice(0, maxShops)
+        .forEach((s) => {
+          const v24 = safeNum(s.rate24kt);
+          const v22 = safeNum(s.rate22kt);
+          const parts: string[] = [];
+          if (v24 !== null) parts.push(`24K ₹${formatINR(v24)}`);
+          if (v22 !== null) parts.push(`22K ₹${formatINR(v22)}`);
+          if (parts.length) list.push(`${s.companyName}: ${parts.join(" • ")}`);
+        });
+
+      if (
+        !ibjaFromShops &&
+        (resolvedIbja.r24 !== null || resolvedIbja.r22 !== null)
+      ) {
+        const ibjaParts: string[] = [];
+        if (resolvedIbja.r24 !== null)
+          ibjaParts.push(`24K ₹${formatINR(resolvedIbja.r24)}`);
+        if (resolvedIbja.r22 !== null)
+          ibjaParts.push(`22K ₹${formatINR(resolvedIbja.r22)}`);
+        if (ibjaParts.length) list.unshift(`IBJA: ${ibjaParts.join(" • ")}`);
+      }
+
+      setTickerItems(list);
+    } catch {
+      // Keep previously loaded values on transient network errors
+    } finally {
+      setLoading(false);
+    }
+  }, [maxShops]);
+
+  useEffect(() => {
+    loadRates(false);
+    const timer = window.setInterval(() => loadRates(true), 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [loadRates]);
+
+  const effectiveHeight = Math.max(height, 40);
+
+  const loopItems = useMemo(() => {
+    if (!tickerItems.length) return [];
+    return [...tickerItems, ...tickerItems];
+  }, [tickerItems]);
+
+  const ratePills = [
+    {
+      label: "24K",
+      labelClass: "text-[#F5D36C]",
+      value: formatINR(oxyRates.rate24g),
+    },
+    {
+      label: "22K",
+      labelClass: "text-[#F5D36C]",
+      value: formatINR(oxyRates.rate22g),
+    },
+    {
+      label: "Silver",
+      labelClass: "text-slate-200",
+      value: formatINR(oxyRates.silver1g, 2),
+    },
+  ];
 
   return (
     <div
@@ -226,45 +270,109 @@ export default function GoldRatesTickerStrip({
         left: 0,
         right: 0,
         zIndex: 55,
-        height,
-        display: "flex",
-        alignItems: "center",
+        height: effectiveHeight,
         background:
           "linear-gradient(90deg, rgba(212,175,55,0.95) 0%, rgba(245,211,108,0.95) 45%, rgba(212,175,55,0.95) 100%)",
         borderTop: "1px solid rgba(255,255,255,0.10)",
         borderBottom: "1px solid rgba(0,0,0,0.20)",
         color: "#2B0A59",
-        overflow: "hidden",
-        width: "100%",
-        fontFamily: "inherit",
       }}
-      aria-label="Live gold rates ticker"
+      aria-label="OxyGold live gold and silver rates bar"
     >
-      <div style={{ width: "100%", overflow: "hidden" }}>
-        <div
-          className="og-ticker-track"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 14,
-            whiteSpace: "nowrap",
-            willChange: "transform",
-            padding: "0 18px",
-            animation: `ogTickerScroll ${speedSeconds}s linear infinite`,
-            fontSize: 13,
-            fontWeight: 500, // ✅ font-medium
-          }}
-        >
-          {loopItems.map((t, idx) => (
-            <div
-              key={idx}
-              style={{ display: "inline-flex", alignItems: "center", gap: 10 }}
-            >
-              <span style={{ lineHeight: 1.1 }}>{t}</span>
-              <span style={{ opacity: 0.55, fontWeight: 600 }}>|</span>
+      <div className="mx-auto flex h-full w-full max-w-8xl items-center justify-between gap-2 px-1.5 min-[380px]:px-2 sm:gap-3 sm:px-4">
+        {/* Pinned OXYGOLD.AI Live Rate Pills — stationary display (without scrolling) */}
+        <div className="min-w-0 flex-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-none md:shrink-0 md:overflow-visible">
+          <div className="mx-auto flex w-max items-center gap-1 min-[390px]:gap-1.5 sm:gap-2 md:mx-0">
+            <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+              {/* Live Status Badge */}
+              <span
+                aria-label="Live rates"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#2B0A59] px-1.5 py-0.5 sm:gap-1.5 sm:px-2.5 shadow-sm"
+              >
+                <span
+                  aria-hidden="true"
+                  className="relative flex h-1.5 w-1.5 min-[360px]:h-2 min-[360px]:w-2 sm:h-2.5 sm:w-2.5 items-center justify-center"
+                >
+                  <span className="og-live-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400" />
+                  <span className="og-live-dot relative inline-flex h-1.5 w-1.5 min-[360px]:h-2 min-[360px]:w-2 sm:h-2.5 sm:w-2.5 rounded-full bg-emerald-400" />
+                </span>
+                <span className="hidden min-[360px]:inline text-[8.5px] min-[390px]:text-[9px] sm:text-[10px] font-extrabold tracking-wider text-white uppercase">
+                  LIVE
+                </span>
+              </span>
+
+              <span className="shrink-0 text-[9.5px] min-[390px]:text-[10px] sm:text-[11px] font-black tracking-tight sm:tracking-wide text-[#2B0A59] uppercase">
+                OXYGOLD.AI
+              </span>
             </div>
-          ))}
+
+            {loading ? (
+              <div className="flex shrink-0 items-center gap-1 min-[390px]:gap-1.5">
+                {ratePills.map((pill) => (
+                  <span
+                    key={pill.label}
+                    className="h-5 w-[64px] min-[390px]:w-[72px] sm:w-20 animate-pulse rounded-full bg-[#2B0A59]/20"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="flex shrink-0 items-center gap-1 min-[390px]:gap-1.5">
+                {ratePills.map((pill) => (
+                  <span
+                    key={pill.label}
+                    className="inline-flex shrink-0 items-center gap-0.5 sm:gap-1 rounded-full bg-[#2B0A59] px-1.5 py-0.5 min-[390px]:px-2 sm:px-2.5 text-[9.5px] min-[390px]:text-[10.5px] sm:text-xs leading-tight shadow-sm"
+                  >
+                    <span className={`font-bold ${pill.labelClass}`}>
+                      {pill.label}
+                    </span>
+                    <span className="font-extrabold text-white tabular-nums">
+                      ₹{pill.value}
+                    </span>
+                    <span className="hidden min-[520px]:inline text-[9px] sm:text-[9.5px] font-medium text-white/70">
+                      /g
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* Subtle divider between stationary OxyGold rates & slow-scrolling market rates */}
+        {loopItems.length > 0 && (
+          <span
+            className="hidden md:block h-4 w-[1px] shrink-0 bg-[#2B0A59]/25"
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Right Side Market Comparison Marquee (slowly scrolling) */}
+        {loopItems.length > 0 && (
+          <div
+            className="hidden md:flex flex-1 min-w-0 items-center overflow-hidden"
+            style={{
+              WebkitMaskImage:
+                "linear-gradient(to right, transparent, black 4%, black 96%, transparent)",
+              maskImage:
+                "linear-gradient(to right, transparent, black 4%, black 96%, transparent)",
+            }}
+          >
+            <div
+              className="og-ticker-track flex items-center gap-4 whitespace-nowrap text-[12px] font-semibold text-[#2B0A59]"
+              style={{
+                willChange: "transform",
+                animation: `ogTickerScroll ${speedSeconds}s linear infinite`,
+              }}
+            >
+              {loopItems.map((item, idx) => (
+                <span key={idx} className="inline-flex items-center gap-3.5">
+                  <span>{item}</span>
+                  <span className="opacity-45 font-bold">|</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <style>{`
@@ -272,11 +380,33 @@ export default function GoldRatesTickerStrip({
           0% { transform: translateX(0); }
           100% { transform: translateX(-50%); }
         }
-        @media (prefers-reduced-motion: reduce) {
-          .og-ticker-track { animation: none !important; }
+        @keyframes ogLivePing {
+          0% { transform: scale(0.9); opacity: 0.9; }
+          75%, 100% { transform: scale(2.5); opacity: 0; }
         }
-        @media (max-width: 560px) {
-          .og-ticker-track { padding: 0 12px !important; font-size: 12px !important; }
+        @keyframes ogLiveGlow {
+          0%, 100% {
+            opacity: 1;
+            transform: scale(1.1);
+            box-shadow: 0 0 8px #34d399, 0 0 16px rgba(16, 185, 129, 0.85);
+          }
+          50% {
+            opacity: 0.35;
+            transform: scale(0.85);
+            box-shadow: 0 0 2px #34d399;
+          }
+        }
+        .og-live-ping {
+          animation: ogLivePing 1.3s cubic-bezier(0, 0, 0.2, 1) infinite;
+        }
+        .og-live-dot {
+          animation: ogLiveGlow 1.1s ease-in-out infinite;
+        }
+        .og-ticker-track:hover {
+          animation-play-state: paused !important;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .og-ticker-track, .og-live-ping, .og-live-dot { animation: none !important; }
         }
       `}</style>
     </div>

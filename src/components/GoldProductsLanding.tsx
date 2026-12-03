@@ -1042,9 +1042,13 @@ export default function GoldProductsLanding() {
                                       <span className="font-semibold text-white">₹{Number(breakupCache[product.id].variantPrice || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                     <div className="flex justify-between text-white/75">
-                                      <span>Making ({breakupCache[product.id].makingPercentage || 0}%):</span>
+                                      <span>Making Charges :</span>
                                       <span className="font-semibold text-white">₹{Number(breakupCache[product.id].makingAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
+                                      {/* <div className="flex justify-between text-white/75">
+                                      <span>Handling Charges:</span>
+                                      <span className="font-semibold text-white">₹{Number(breakupCache[product.id].handlingAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div> */}
                                     <div className="flex justify-between text-white/75">
                                       <span>GST ({breakupCache[product.id].gstPercentage || 0}%):</span>
                                       <span className="font-semibold text-white">₹{Number(breakupCache[product.id].gstAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>

@@ -794,7 +794,9 @@ const CartPage: React.FC = () => {
                                 id="cart-discount-title"
                                 className="text-xl font-extrabold text-[#8B6914] flex items-center justify-center gap-1.5"
                             >
-                                GST & Making Charges on Us 🎉
+                        GST Waiver on Silver Purchases 🎉
+
+
                             </h2>
 
                             {/* Mint Green Banner */}
@@ -803,7 +805,7 @@ const CartPage: React.FC = () => {
                                     <span>✨</span> Exclusive for <span className="underline decoration-emerald-600 underline-offset-2">Silver Purchases</span>
                                 </p>
                                 <p className="mt-0.5 text-[11px] font-medium text-emerald-700">
-                                    Zero Making Charges + 100% GST Covered by OXYGOLD.AI!
+                                   Enjoy a GST Waiver on Silver Purchases with OXYGOLD.AI!
                                 </p>
                             </div>
 
@@ -811,6 +813,7 @@ const CartPage: React.FC = () => {
                             {(() => {
                                 const basePriceVal = Number(rateBreakdown?.variantPrice || 0);
                                 const gstVal = Number(rateBreakdown?.gstAmount || 0);
+                                const handlingAmount = Number(rateBreakdown?.handlingAmount || 0);
                                 const totalVal = Number(rateBreakdown?.totalAmount || (basePriceVal + gstVal));
                                 const makingVal = Number(rateBreakdown?.makingAmount || 0);
                                 const discountVal = Number(rateBreakdown?.discountAmount || 0);
@@ -840,6 +843,12 @@ const CartPage: React.FC = () => {
                                                 ₹{makingVal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                             </span>
                                         </div>
+                                        {/* <div className="flex justify-between items-center text-stone-700">
+                                            <span className="font-medium text-stone-600">Handling Charges:</span>
+                                            <span className="font-bold text-stone-900">
+                                                ₹{handlingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                            </span>
+                                        </div> */}
                                         <div className="flex justify-between items-center text-stone-900 font-bold border-t border-dashed border-stone-200 pt-2">
                                             <span>Total Amount:</span>
                                             <span>
@@ -870,7 +879,7 @@ const CartPage: React.FC = () => {
                                     <Gem size={13} className="text-[#C29B27]" /> Valid Only on Silver
                                 </span>
                                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-100 bg-[#E8F8F0] px-3 py-1.5 text-[11px] font-bold text-emerald-700">
-                                    <CheckCircle2 size={13} className="text-emerald-600" /> 100% Tax Covered
+                                    <CheckCircle2 size={13} className="text-emerald-600" /> 100% GST Covered
                                 </span>
                             </div>
 

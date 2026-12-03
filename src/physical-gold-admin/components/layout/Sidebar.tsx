@@ -18,6 +18,7 @@ import {
   X,
   Zap,
   Coins,
+  HandCoins,
 } from "lucide-react";
 import { logout } from "../../services/adminService";
 
@@ -95,6 +96,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
       title: "Metal Fees",
       icon: <Coins size={18} />,
       path: "/admin/metal-fees",
+    },
+    {
+      title: "Handling Fee",
+      icon: <HandCoins size={18} />,
+      path: "/admin/handling-fee",
     },
     {
       title: "Reviews & Ratings",

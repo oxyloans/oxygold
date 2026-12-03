@@ -1806,7 +1806,6 @@ export interface MetalFeeWeightItem {
   id: number | null;
   weight: number;
   makingFee: number | null;
-  handlingFee: number | null;
   configured: boolean;
   updatedAt: string | null;
 }
@@ -1821,10 +1820,9 @@ export interface MetalFeeUpdatePayload {
   categoryId: number;
   weight: number;
   makingFee: number;
-  handlingFee: number;
 }
 
-/** Fetch metal categories and their weight-wise making/handling fees */
+/** Fetch metal categories and their weight-wise making fees */
 export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/admin/metal-fees`,
@@ -1858,10 +1856,6 @@ export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
             item.makingFee !== null && item.makingFee !== undefined
               ? Number(item.makingFee)
               : null,
-          handlingFee:
-            item.handlingFee !== null && item.handlingFee !== undefined
-              ? Number(item.handlingFee)
-              : null,
           configured: Boolean(item.configured),
           updatedAt: item.updatedAt ?? null,
         }))
@@ -1869,7 +1863,7 @@ export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
   }));
 };
 
-/** Create or update making & handling fees for a category weight */
+/** Create or update the making fee for a category weight */
 export const updateMetalFee = async (
   payload: MetalFeeUpdatePayload,
 ): Promise<MetalFeeWeightItem> => {
@@ -1893,10 +1887,64 @@ export const updateMetalFee = async (
       item?.makingFee !== null && item?.makingFee !== undefined
         ? Number(item.makingFee)
         : payload.makingFee,
+    configured: item?.configured !== undefined ? Boolean(item.configured) : true,
+    updatedAt: item?.updatedAt ?? null,
+  };
+};
+
+export interface HandlingFeeConfiguration {
+  id: number | null;
+  handlingFee: number | null;
+  configured: boolean;
+  updatedAt: string | null;
+}
+
+export const fetchHandlingFee =
+  async (): Promise<HandlingFeeConfiguration> => {
+    const response = await adminAuthenticatedFetch(
+      `${BASE_URL}/admin/metal-fees/handling-fee`,
+      { method: "GET", headers: { Accept: "*/*" } },
+    );
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success === false) {
+      await parseApiError(result || response, "Failed to fetch handling fee");
+    }
+
+    const item = result?.data ?? result;
+    return {
+      id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+      handlingFee:
+        item?.handlingFee !== null && item?.handlingFee !== undefined
+          ? Number(item.handlingFee)
+          : null,
+      configured: Boolean(item?.configured),
+      updatedAt: item?.updatedAt ?? null,
+    };
+  };
+
+export const updateHandlingFee = async (
+  handlingFee: number,
+): Promise<HandlingFeeConfiguration> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees/handling-fee`,
+    {
+      method: "PUT",
+      headers: { Accept: "*/*", "Content-Type": "application/json" },
+      body: JSON.stringify({ handlingFee }),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    await parseApiError(result || response, "Failed to update handling fee");
+  }
+
+  const item = result?.data ?? result;
+  return {
+    id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
     handlingFee:
       item?.handlingFee !== null && item?.handlingFee !== undefined
         ? Number(item.handlingFee)
-        : payload.handlingFee,
+        : handlingFee,
     configured: item?.configured !== undefined ? Boolean(item.configured) : true,
     updatedAt: item?.updatedAt ?? null,
   };

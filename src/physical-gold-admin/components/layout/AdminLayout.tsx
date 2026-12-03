@@ -18,6 +18,7 @@ import DeliveryBoyOrders from '../../pages/DeliveryBoyOrders';
 import Reviews from '../../pages/Reviews';
 import DeliveryPricing from '../../pages/DeliveryPricing';
 import MetalFees from '../../pages/MetalFees';
+import HandlingFee from '../../pages/HandlingFee';
 import Coupons from '../../pages/Coupons';
 import UsersAppliedCoupons from '../../pages/UsersAppliedCoupons';
 
@@ -55,6 +56,7 @@ const AdminLayout: React.FC = () => {
               <Route path="delivery/:boyId/orders" element={<DeliveryBoyOrders />} />
               <Route path="delivery-pricing" element={<DeliveryPricing />} />
               <Route path="metal-fees" element={<MetalFees />} />
+              <Route path="handling-fee" element={<HandlingFee />} />
               <Route path="reviews" element={<Reviews />} />
               <Route path="coupons" element={<Coupons />} />
               <Route path="coupons/:couponId/users" element={<UsersAppliedCoupons />} />

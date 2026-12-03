@@ -22,7 +22,6 @@ import {
 
 type DraftFee = {
   makingFee: string;
-  handlingFee: string;
 };
 
 type StatusFilter = "ALL" | "CONFIGURED" | "PENDING";
@@ -61,13 +60,6 @@ const toNumber = (raw: string): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-const formatINR = (amount: number): string => {
-  return new Intl.NumberFormat("en-IN", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
-};
-
 const MetalFees: React.FC = () => {
   const [groups, setGroups] = useState<MetalFeeCategoryGroup[]>([]);
   const [drafts, setDrafts] = useState<Record<string, DraftFee>>({});
@@ -83,12 +75,10 @@ const MetalFees: React.FC = () => {
     categoryId: string;
     weight: string;
     makingFee: string;
-    handlingFee: string;
   }>({
     categoryId: "",
     weight: "",
     makingFee: "0",
-    handlingFee: "0",
   });
   const [isCustomSaving, setIsCustomSaving] = useState(false);
 
@@ -105,10 +95,6 @@ const MetalFees: React.FC = () => {
           makingFee:
             item.makingFee !== null && item.makingFee !== undefined
               ? String(item.makingFee)
-              : "",
-          handlingFee:
-            item.handlingFee !== null && item.handlingFee !== undefined
-              ? String(item.handlingFee)
               : "",
         };
       });
@@ -168,14 +154,16 @@ const MetalFees: React.FC = () => {
     value: string,
   ) => {
     const key = rowKey(categoryId, weight);
-    setDrafts((prev) => ({
-      ...prev,
-      [key]: {
-        makingFee: prev[key]?.makingFee ?? "",
-        handlingFee: prev[key]?.handlingFee ?? "",
-        [field]: value,
-      },
-    }));
+    setDrafts((prev) => {
+      const currentDraft = prev[key] ?? { makingFee: "" };
+      return {
+        ...prev,
+        [key]: {
+          ...currentDraft,
+          [field]: value,
+        },
+      };
+    });
   };
 
   const isRowDirty = (categoryId: number, item: MetalFeeWeightItem): boolean => {
@@ -185,11 +173,7 @@ const MetalFees: React.FC = () => {
       item.makingFee !== null && item.makingFee !== undefined
         ? String(item.makingFee)
         : "";
-    const origHandling =
-      item.handlingFee !== null && item.handlingFee !== undefined
-        ? String(item.handlingFee)
-        : "";
-    return draft.makingFee !== origMaking || draft.handlingFee !== origHandling;
+    return draft.makingFee !== origMaking;
   };
 
   const handleSaveRow = async (
@@ -198,9 +182,8 @@ const MetalFees: React.FC = () => {
     weight: number,
   ) => {
     const key = rowKey(categoryId, weight);
-    const draft = drafts[key] ?? { makingFee: "", handlingFee: "" };
+    const draft = drafts[key] ?? { makingFee: "" };
     const makingFee = toNumber(draft.makingFee);
-    const handlingFee = toNumber(draft.handlingFee);
 
     setSavingKey(key);
     try {
@@ -208,7 +191,6 @@ const MetalFees: React.FC = () => {
         categoryId,
         weight,
         makingFee,
-        handlingFee,
       });
       setToast({
         message: `${categoryName} (${weight}g) fees updated successfully.`,
@@ -236,7 +218,6 @@ const MetalFees: React.FC = () => {
       categoryId: defaultCategoryId,
       weight: "",
       makingFee: "0",
-      handlingFee: "0",
     });
     setIsCustomModalOpen(true);
   };
@@ -246,7 +227,13 @@ const MetalFees: React.FC = () => {
     const categoryId = toNumber(customForm.categoryId);
     const weight = toNumber(customForm.weight);
     const makingFee = toNumber(customForm.makingFee);
-    const handlingFee = toNumber(customForm.handlingFee);
+    if (!Number.isInteger(categoryId) || categoryId <= 0 || weight <= 0) {
+      setToast({
+        message: "Select a valid category and enter a weight greater than 0.",
+        type: "warning",
+      });
+      return;
+    }
 
     setIsCustomSaving(true);
     try {
@@ -254,7 +241,6 @@ const MetalFees: React.FC = () => {
         categoryId,
         weight,
         makingFee,
-        handlingFee,
       });
       setToast({
         message: `Metal fee saved for ${weight}g.`,
@@ -284,7 +270,7 @@ const MetalFees: React.FC = () => {
             Metal Fees
           </h1>
           <p className="mt-1 text-xs text-slate-500 sm:text-[13px]">
-            Configure making and handling fees by metal category and weight slab.
+            Configure making fees by metal category and weight slab.
           </p>
         </div>
 
@@ -310,11 +296,10 @@ const MetalFees: React.FC = () => {
           <button
             type="button"
             onClick={() => setSelectedCategory("ALL")}
-            className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
-              selectedCategory === "ALL"
+            className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${selectedCategory === "ALL"
                 ? "bg-[#8B6914] text-white shadow-2xs"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
-            }`}
+              }`}
           >
             All Categories
           </button>
@@ -323,11 +308,10 @@ const MetalFees: React.FC = () => {
               key={group.categoryId}
               type="button"
               onClick={() => setSelectedCategory(group.categoryId)}
-              className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
-                selectedCategory === group.categoryId
+              className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${selectedCategory === group.categoryId
                   ? "bg-[#8B6914] text-white shadow-2xs"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
-              }`}
+                }`}
             >
               {group.categoryName} ({group.weights.length})
             </button>
@@ -346,11 +330,10 @@ const MetalFees: React.FC = () => {
               key={tab.value}
               type="button"
               onClick={() => setStatusFilter(tab.value)}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide transition-all ${
-                statusFilter === tab.value
+              className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide transition-all ${statusFilter === tab.value
                   ? "bg-white text-[#8B6914] shadow-2xs"
                   : "text-slate-500 hover:text-slate-700"
-              }`}
+                }`}
             >
               {tab.label}
             </button>
@@ -409,13 +392,11 @@ const MetalFees: React.FC = () => {
 
                 {/* Desktop & Tablet Table */}
                 <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full border-collapse text-left">
+                  <table className="w-full min-w-[760px] border-collapse text-left">
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                         <th className="px-4 py-2.5">Weight</th>
                         <th className="px-4 py-2.5">Making Fee (₹)</th>
-                        <th className="px-4 py-2.5">Handling Fee (₹)</th>
-                        <th className="px-4 py-2.5">Total Fee</th>
                         <th className="px-4 py-2.5">Status</th>
                         <th className="px-4 py-2.5">Updated At</th>
                         <th className="px-4 py-2.5 text-right">Action</th>
@@ -426,14 +407,7 @@ const MetalFees: React.FC = () => {
                         const key = rowKey(group.categoryId, item.weight);
                         const draft = drafts[key] ?? {
                           makingFee: "",
-                          handlingFee: "",
                         };
-                        const totalFee =
-                          draft.makingFee.trim() !== "" ||
-                          draft.handlingFee.trim() !== ""
-                            ? toNumber(draft.makingFee) +
-                              toNumber(draft.handlingFee)
-                            : null;
                         const isSaving = savingKey === key;
                         const dirty = isRowDirty(group.categoryId, item);
 
@@ -470,33 +444,6 @@ const MetalFees: React.FC = () => {
                                   className="w-full rounded-md border border-slate-200 bg-white py-1.5 pl-6 pr-2.5 text-[13px] font-semibold text-slate-800 transition focus:border-[#B38B22] focus:outline-none focus:ring-1 focus:ring-[#D4AF37]"
                                 />
                               </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              <div className="relative w-36">
-                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                                  ₹
-                                </span>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  placeholder="0"
-                                  aria-label={`${group.categoryName} ${item.weight}g handling fee`}
-                                  value={draft.handlingFee}
-                                  disabled={isSaving}
-                                  onChange={(e) =>
-                                    handleDraftChange(
-                                      group.categoryId,
-                                      item.weight,
-                                      "handlingFee",
-                                      e.target.value,
-                                    )
-                                  }
-                                  className="w-full rounded-md border border-slate-200 bg-white py-1.5 pl-6 pr-2.5 text-[13px] font-semibold text-slate-800 transition focus:border-[#B38B22] focus:outline-none focus:ring-1 focus:ring-[#D4AF37]"
-                                />
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-[13px] font-bold text-slate-700 tabular-nums">
-                              {totalFee !== null ? `₹${formatINR(totalFee)}` : "—"}
                             </td>
                             <td className="px-4 py-3">
                               {item.configured ? (
@@ -551,13 +498,7 @@ const MetalFees: React.FC = () => {
                     const key = rowKey(group.categoryId, item.weight);
                     const draft = drafts[key] ?? {
                       makingFee: "",
-                      handlingFee: "",
                     };
-                    const totalFee =
-                      draft.makingFee.trim() !== "" ||
-                      draft.handlingFee.trim() !== ""
-                        ? toNumber(draft.makingFee) + toNumber(draft.handlingFee)
-                        : null;
                     const isSaving = savingKey === key;
                     const dirty = isRowDirty(group.categoryId, item);
 
@@ -568,11 +509,6 @@ const MetalFees: React.FC = () => {
                             <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800">
                               {item.weight} g
                             </span>
-                            {totalFee !== null && (
-                              <span className="text-xs font-bold text-slate-600 tabular-nums">
-                                Total: ₹{formatINR(totalFee)}
-                              </span>
-                            )}
                           </div>
                           {item.configured ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -587,7 +523,7 @@ const MetalFees: React.FC = () => {
                           )}
                         </div>
 
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid grid-cols-1 gap-3">
                           <Input
                             className="!mb-0"
                             label="Making Fee (₹)"
@@ -601,23 +537,6 @@ const MetalFees: React.FC = () => {
                                 group.categoryId,
                                 item.weight,
                                 "makingFee",
-                                e.target.value,
-                              )
-                            }
-                          />
-                          <Input
-                            className="!mb-0"
-                            label="Handling Fee (₹)"
-                            type="number"
-                            step="0.01"
-                            placeholder="0"
-                            value={draft.handlingFee}
-                            disabled={isSaving}
-                            onChange={(e) =>
-                              handleDraftChange(
-                                group.categoryId,
-                                item.weight,
-                                "handlingFee",
                                 e.target.value,
                               )
                             }
@@ -735,29 +654,15 @@ const MetalFees: React.FC = () => {
             }
           />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Making Fee (₹)"
-              type="number"
-              step="0.01"
-              value={customForm.makingFee}
-              onChange={(e) =>
-                setCustomForm((prev) => ({ ...prev, makingFee: e.target.value }))
-              }
-            />
-            <Input
-              label="Handling Fee (₹)"
-              type="number"
-              step="0.01"
-              value={customForm.handlingFee}
-              onChange={(e) =>
-                setCustomForm((prev) => ({
-                  ...prev,
-                  handlingFee: e.target.value,
-                }))
-              }
-            />
-          </div>
+          <Input
+            label="Making Fee (₹)"
+            type="number"
+            step="0.01"
+            value={customForm.makingFee}
+            onChange={(e) =>
+              setCustomForm((prev) => ({ ...prev, makingFee: e.target.value }))
+            }
+          />
         </form>
       </Modal>
 
