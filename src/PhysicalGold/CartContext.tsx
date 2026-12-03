@@ -273,8 +273,10 @@ const [totalHandlingCharges, setTotalHandlingCharges] = useState(0);
                 quantity: 1,
                 productVariantId: parseInt(variant.id)
             });
-            setCartNotification({ message: response?.message || response?.data?.message || "Item added to cart successfully.", type: "success" });
-            await refreshCart();
+            const refreshed = await refreshCart();
+            if (refreshed) {
+                setCartNotification({ message: response?.message || response?.data?.message || "Item added to cart successfully.", type: "success" });
+            }
         } catch (err) {
             await refreshCart();
             const message = err instanceof Error ? err.message : "Failed to add item to cart.";
@@ -308,8 +310,10 @@ const [totalHandlingCharges, setTotalHandlingCharges] = useState(0);
                     price: item.variant.price,
                     productVariantId: parseInt(variantId)
                 });
-                setCartNotification({ message: response?.message || response?.data?.message || "Cart item updated successfully.", type: "success" });
-                await refreshCart();
+                const refreshed = await refreshCart();
+                if (refreshed) {
+                    setCartNotification({ message: response?.message || response?.data?.message || "Cart item updated successfully.", type: "success" });
+                }
             } catch (err) {
                 console.error("Failed to increment on server:", err);
                 await refreshCart();
@@ -358,13 +362,13 @@ const [totalHandlingCharges, setTotalHandlingCharges] = useState(0);
                     productVariantId: parseInt(variantId),
                     quantity: 1
                 });
+                if (!isLastItem) {
+                    const refreshed = await refreshCart();
+                    if (!refreshed) return;
+                }
                 setCartNotification({ message: response?.message || response?.data?.message || "Cart item updated successfully.", type: "success" });
             } catch (err) {
                 console.error("Failed to decrement on server:", err);
-            } finally {
-                if (!isLastItem) {
-                    await refreshCart();
-                }
             }
         }
     }, [cartItems, applyOptimisticCart, refreshCart]);
@@ -466,6 +470,10 @@ const [totalHandlingCharges, setTotalHandlingCharges] = useState(0);
         setCouponDiscountAmount(0);
     }, []);
 
+    const dismissCartNotification = useCallback(() => {
+        setCartNotification(null);
+    }, []);
+
     return (
         <CartContext.Provider
             value={{
@@ -490,7 +498,7 @@ const [totalHandlingCharges, setTotalHandlingCharges] = useState(0);
                 totalDiscountAmount,
                 totalDiscountPercentage,
                 cartNotification,
-                dismissCartNotification: () => setCartNotification(null),
+                dismissCartNotification,
                 isLoading,
 
                 // Coupons

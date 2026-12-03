@@ -1061,7 +1061,7 @@ export default function GoldProductsLanding() {
                                     )}
                                     <div className="flex justify-between border-t border-white/20 pt-1.5 text-[12px] font-bold text-[#F5D36C]">
                                       <span>Final Amount:</span>
-                                      <span>₹{Number(breakupCache[product.id].finalAmount || displayPrice).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                      <span>₹{(Number(breakupCache[product.id].finalAmount || displayPrice) - Number(breakupCache[product.id].handlingFee || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                   </div>
                                 ) : (

@@ -81,6 +81,23 @@ interface PageState {
     successModalOpen: boolean;
 }
 
+const MISSING_LOCATION_MESSAGE =
+    "This address is missing location coordinates. Please edit the address and capture your current location to proceed.";
+
+const hasValidLocationCoordinates = (address?: Address): boolean => {
+    if (!address || !address.latitude.trim() || !address.longitude.trim()) return false;
+    const latitude = Number(address.latitude);
+    const longitude = Number(address.longitude);
+    return (
+        Number.isFinite(latitude) &&
+        latitude >= -90 &&
+        latitude <= 90 &&
+        Number.isFinite(longitude) &&
+        longitude >= -180 &&
+        longitude <= 180
+    );
+};
+
 /* ────────────────────────────────────────────────────────── */
 /*  Helper Functions                                          */
 /* ────────────────────────────────────────────────────────── */
@@ -463,11 +480,11 @@ const CartPage: React.FC = () => {
                     address: a.address || "",
                     pinCode: a.pinCode || "",
                     state: a.state || "",
-                    latitude: a.latitude || "",
-                    longitude: a.longitude || "",
+                    latitude: a.latitude !== null && a.latitude !== undefined ? String(a.latitude) : "",
+                    longitude: a.longitude !== null && a.longitude !== undefined ? String(a.longitude) : "",
                 }));
 
-                const preferredDefault = mapped.find((a) => a.latitude && a.longitude) ?? mapped[0];
+                const preferredDefault = mapped.find(hasValidLocationCoordinates) ?? mapped[0];
 
                 patch({
                     addresses: mapped,
@@ -486,18 +503,20 @@ const CartPage: React.FC = () => {
         if (!s.selectedAddressId) return;
 
         const syncAddressCart = async () => {
-            const ok = await refreshCart(s.selectedAddressId);
-            if (!ok) {
-                patch({
-                    cartError: "This address is missing location coordinates. Please update the address and capture current location to continue."
-                });
-            } else {
-                patch({ cartError: "" });
+            const selectedAddress = s.addresses.find(
+                (address) => address.id === s.selectedAddressId,
+            );
+            if (!hasValidLocationCoordinates(selectedAddress)) {
+                patch({ cartError: MISSING_LOCATION_MESSAGE });
+                return;
             }
+
+            patch({ cartError: "" });
+            await refreshCart(s.selectedAddressId);
         };
 
         syncAddressCart();
-    }, [s.selectedAddressId, refreshCart, patch]);
+    }, [s.addresses, s.selectedAddressId, refreshCart, patch]);
 
     const handleIncrement = useCallback(
         async (variantId: string) => {
@@ -520,9 +539,8 @@ const CartPage: React.FC = () => {
     const requestRemove = (variantId: string) => patch({ removeConfirmVariantId: variantId });
 
     const selectAddress = useCallback((addressId: string) => {
-        patch({ selectedAddressId: addressId });
-        refreshCart(addressId);
-    }, [patch, refreshCart]);
+        patch({ selectedAddressId: addressId, cartError: "" });
+    }, [patch]);
 
     const confirmRemove = () => {
         if (s.removeConfirmVariantId) removeFromCart(s.removeConfirmVariantId);
@@ -532,12 +550,11 @@ const CartPage: React.FC = () => {
     const handleCheckoutClick = () => {
         if (!s.selectedAddressId) return;
         const selectedAddr = s.addresses.find((a) => a.id === s.selectedAddressId);
-        const missingLocation = !!selectedAddr && (!selectedAddr.latitude || !selectedAddr.longitude);
+        const missingLocation =
+            !!selectedAddr && !hasValidLocationCoordinates(selectedAddr);
 
         if (missingLocation) {
-            patch({
-                cartError: "This address is missing location coordinates. Please update the address and capture current location to continue."
-            });
+            patch({ cartError: MISSING_LOCATION_MESSAGE });
             return;
         }
 
@@ -813,15 +830,16 @@ const CartPage: React.FC = () => {
                             {(() => {
                                 const basePriceVal = Number(rateBreakdown?.variantPrice || 0);
                                 const gstVal = Number(rateBreakdown?.gstAmount || 0);
-                                const handlingAmount = Number(rateBreakdown?.handlingAmount || 0);
+                                const handlingFee = Number(rateBreakdown?.handlingFee || 0);
                                 const totalVal = Number(rateBreakdown?.totalAmount || (basePriceVal + gstVal));
                                 const makingVal = Number(rateBreakdown?.makingAmount || 0);
                                 const discountVal = Number(rateBreakdown?.discountAmount || 0);
-                                const finalVal = Number(
+                                const rawFinalVal = Number(
                                     (rateBreakdown?.finalAmount && rateBreakdown.finalAmount > 0)
                                         ? rateBreakdown.finalAmount
                                         : (totalVal - discountVal)
                                 ) || basePriceVal;
+                                const finalVal = rawFinalVal - handlingFee;
 
                                 return (
                                     <div className="my-4 rounded-2xl border border-dashed border-stone-200 bg-[#FDFAF4] p-3.5 text-left text-[13px] space-y-2 shadow-2xs">
@@ -1296,7 +1314,7 @@ const CartPage: React.FC = () => {
                                             </div>
                                         ) : (
                                             (showAllAddresses ? s.addresses : s.addresses.slice(0, 3)).map((addr) => {
-                                                const missingLocation = !addr.latitude || !addr.longitude;
+                                                const missingLocation = !hasValidLocationCoordinates(addr);
                                                 const isSelected = s.selectedAddressId === addr.id;
                                                 return (
                                                     <div
@@ -1615,8 +1633,10 @@ const CartPage: React.FC = () => {
                                     );
                                 }
                                 const selectedAddr = s.addresses.find(a => a.id === s.selectedAddressId);
-                                const missingLocation = selectedAddr && (!selectedAddr.latitude || !selectedAddr.longitude);
-                                const locationMessage = s.cartError || (missingLocation ? "This address is missing location coordinates. Please edit the address and capture your current location to proceed." : "");
+                                const missingLocation =
+                                    !!selectedAddr && !hasValidLocationCoordinates(selectedAddr);
+                                const locationMessage =
+                                    s.cartError || (missingLocation ? MISSING_LOCATION_MESSAGE : "");
                                 return (
                                     <>
                                         {locationMessage && (

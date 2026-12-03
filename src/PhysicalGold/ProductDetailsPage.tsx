@@ -1955,11 +1955,11 @@ const ProductDetailsPage: React.FC = () => {
                             </td>
                             <td className="whitespace-nowrap px-3 py-3 text-center text-base font-bold text-[#1A1A1A]">
                               ₹
-                              {Number(
+                              {(Number(
                                 priceBreakdown?.finalAmount && priceBreakdown.finalAmount > 0
                                   ? priceBreakdown.finalAmount
                                   : (priceBreakdown?.totalAmount || 0) - (priceBreakdown?.discountAmount || 0)
-                              ).toLocaleString("en-IN", {
+                              ) - Number(priceBreakdown?.handlingFee || 0)).toLocaleString("en-IN", {
                                 minimumFractionDigits: 2,
                                 maximumFractionDigits: 2,
                               })}
@@ -1985,11 +1985,11 @@ const ProductDetailsPage: React.FC = () => {
                   <p className="text-[11px] uppercase tracking-wider font-semibold text-[#8A8A8A]">Grand Total</p>
                   <p className="text-lg font-bold text-[#C29B27]">
                     ₹
-                    {Number(
+                    {(Number(
                       priceBreakdown?.finalAmount && priceBreakdown.finalAmount > 0
                         ? priceBreakdown.finalAmount
                         : (priceBreakdown?.totalAmount || 0) - (priceBreakdown?.discountAmount || 0)
-                    ).toLocaleString("en-IN", {
+                    ) - Number(priceBreakdown?.handlingFee || 0)).toLocaleString("en-IN", {
                       minimumFractionDigits: 2,
                       maximumFractionDigits: 2,
                     })}
@@ -2142,13 +2142,14 @@ const ProductDetailsPage: React.FC = () => {
                 const gstVal = Number(priceBreakdown?.gstAmount || 0);
                 const totalVal = Number(priceBreakdown?.totalAmount || (basePriceVal + gstVal));
                 const makingAmount = Number(priceBreakdown?.makingAmount || 0);
-                const handlingAmount = Number(priceBreakdown?.handlingAmount || 0);
+                const handlingFee = Number(priceBreakdown?.handlingFee || 0);
                 const discountVal = Number(priceBreakdown?.discountAmount || apiDiscountAmount || 0);
-                const finalVal = Number(
+                const rawFinalAmount = Number(
                   (priceBreakdown?.finalAmount && priceBreakdown.finalAmount > 0)
                     ? priceBreakdown.finalAmount
                     : (totalVal - discountVal)
                 ) || basePriceVal;
+                const finalVal = rawFinalAmount - handlingFee;
 
                 return (
                   <div className="my-4 rounded-2xl border border-dashed border-stone-200 bg-[#FDFAF4] p-3.5 text-left text-[13px] space-y-2 shadow-2xs">
@@ -2170,12 +2171,6 @@ const ProductDetailsPage: React.FC = () => {
                         ₹{makingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
-                     {/* <div className="flex justify-between items-center text-stone-700">
-                      <span className="font-medium text-stone-600">Handling Charges:</span>
-                      <span className="font-bold text-stone-900">
-                        ₹{handlingAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div> */}
                     <div className="flex justify-between items-center text-stone-900 font-bold border-t border-dashed border-stone-200 pt-2">
                       <span>Total Amount:</span>
                       <span>

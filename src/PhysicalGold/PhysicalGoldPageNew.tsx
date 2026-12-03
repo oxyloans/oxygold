@@ -630,7 +630,7 @@ const CompactProductCard: React.FC<{
                 {/* 6. Final Amount */}
                 <div className="border-t border-[#F0EBE1] pt-1 flex justify-between items-center text-[12px] font-bold text-[#8B6914]">
                   <span>Final Amount:</span>
-                  <span>₹{Number(activeOffer.finalAmount || 0).toLocaleString("en-IN")}</span>
+                  <span>₹{(Number(activeOffer.finalAmount || 0) - Number(activeOffer.handlingFee || 0)).toLocaleString("en-IN")}</span>
                 </div>
 
                 <p className="text-[9.5px] text-emerald-700 bg-emerald-50/70 rounded px-1.5 py-0.5 text-center font-medium">
