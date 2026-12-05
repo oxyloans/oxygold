@@ -100,6 +100,7 @@ const BISCertificate = lazy(() => import('./pages/BISCertificate'));
 const Home = lazy(() => import('./Verified'));
 const CertificatesPage = lazy(() => import('./components/CertificatesPage'));
 const LeaseGoldLanding = lazy(() => import('./components/LeaseGoldLanding'));
+const SellYourOldGoldPage = lazy(() => import('./components/SellYourOldGoldPage'));
 
 // Global loading fallback
 function PageLoader() {
@@ -229,6 +230,8 @@ function AppContent() {
     "/certificates/",
     "/lease-gold",
     "/lease-gold/",
+    "/sell-your-old-gold",
+    "/sell-your-old-gold/",
     "/verified/",
     "/hiddenlogin",
     "/hiddenlogin/",
@@ -258,6 +261,7 @@ function AppContent() {
             <Route path="/certificates" element={<CertificatesPage />} />
             <Route path="/lease-gold" element={<LeaseGoldLanding />} />
             <Route path="/lease-gold-silver" element={<Navigate to="/lease-gold" replace />} />
+            <Route path="/sell-your-old-gold" element={<SellYourOldGoldPage />} />
             
             <Route path="/api-test" element={<APITest />} />
             <Route path="/select-gold" element={<ProtectedRoute> <GoldSelection /> </ProtectedRoute>} />

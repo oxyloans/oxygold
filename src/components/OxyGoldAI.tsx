@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import {
+  ArrowRight,
   Coins,
   Boxes,
   Sparkles,
@@ -545,6 +547,35 @@ export default function OxyGoldLandingPage({ assets }: Props) {
               <LazySection minHeight={640}>
                 <LeaseGold />
               </LazySection>
+            </section>
+
+            {/* Sell Old Gold CTA */}
+            <section
+              id="sell-old-gold-confidence"
+              className="py-0"
+              aria-labelledby="sell-old-gold-confidence-title"
+            >
+              <div className="relative flex flex-col items-stretch gap-5 overflow-hidden rounded-[26px] border border-white/90 bg-[linear-gradient(110deg,#431293,#6f2bd0_55%,#bf0a85)] px-5 py-5 text-white shadow-[0_18px_38px_rgba(68,20,139,0.20)] sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-7 sm:py-6">
+                <div className="min-w-0">
+                  <h2
+                    id="sell-old-gold-confidence-title"
+                    className="text-xl font-black leading-tight tracking-tight text-white sm:text-2xl"
+                  >
+                    Sell Your Old Gold with Confidence
+                  </h2>
+                  <p className="mt-2 max-w-xl text-sm font-medium leading-relaxed text-white/85 sm:text-base">
+                    Get a clear, guided path to sell old gold at market price or explore bank release options.
+                  </p>
+                </div>
+
+                <Link
+                  to="/sell-your-old-gold"
+                  className="inline-flex min-h-[46px] w-full shrink-0 items-center justify-center gap-2 rounded-full border border-[#F5D36C] bg-gradient-to-r from-[#F5D36C] to-[#D4AF37] px-5 py-3 text-sm font-black text-[#4B17B9] shadow-[0_10px_20px_rgba(32,8,75,0.18)] transition hover:-translate-y-0.5 hover:from-[#FFF4BF] hover:to-[#F5D36C] hover:shadow-[0_14px_24px_rgba(32,8,75,0.24)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[#F5D36C] focus-visible:ring-offset-3 focus-visible:ring-offset-[#6F2BD0] sm:w-auto sm:min-w-[148px]"
+                >
+                  <span>Explore Gold Solutions</span>
+                  <ArrowRight size={18} aria-hidden="true" />
+                </Link>
+              </div>
             </section>
 
             {/* Leadership Team */}
