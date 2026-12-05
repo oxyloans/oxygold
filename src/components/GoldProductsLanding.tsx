@@ -14,8 +14,9 @@ import {
 } from "lucide-react";
 import { ProductVariant, resolveS3ImageUrl } from "../PhysicalGold/physicalGoldData";
 import { fetchGoldSilverRateBreakdown, fetchProductVariants, GoldSilverRateBreakdown } from "../PhysicalGold/physicalGoldService";
-import comingsoon from "../assets/coimng soon (1).png";
-import comingsoonWide from "../assets/comingsoon-wide (2).png";
+
+const INITIAL_VISIBLE_PRODUCTS =
+  typeof window !== "undefined" && window.innerWidth >= 1280 ? 5 : 4;
 
 interface Product {
   id: number;
@@ -231,6 +232,8 @@ export default function GoldProductsLanding() {
   const [error, setError] = useState("");
   const [retryKey, setRetryKey] = useState(0);
   const [promoBannerFailed, setPromoBannerFailed] = useState(false);
+  const [showAllProducts, setShowAllProducts] = useState(false);
+  const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
 
@@ -340,8 +343,55 @@ export default function GoldProductsLanding() {
     };
   }, [retryKey]);
 
+  const categories = useMemo(
+    () => [
+      "All",
+      ...Array.from(
+        new Set(
+          products
+            .map((product) => product.categoryName)
+            .filter(Boolean)
+        )
+      ),
+    ],
+    [products]
+  );
+
+  const filteredProducts = useMemo(() => {
+    const search = query.trim().toLowerCase();
+
+    return products.filter((product) => {
+      const matchesCategory =
+        category === "All" || product.categoryName === category;
+
+      const matchesSearch =
+        !search ||
+        [product.name, product.description, product.categoryName]
+          .filter(Boolean)
+          .some((value) =>
+            value.toLowerCase().includes(search)
+          );
+
+      return matchesCategory && matchesSearch;
+    });
+  }, [category, products, query]);
+
+  const shouldSliceInitial =
+    !showAllProducts &&
+    category === "All" &&
+    !query.trim() &&
+    filteredProducts.length > INITIAL_VISIBLE_PRODUCTS;
+
+  const visibleProducts = useMemo(
+    () =>
+      shouldSliceInitial
+        ? filteredProducts.slice(0, INITIAL_VISIBLE_PRODUCTS)
+        : filteredProducts,
+    [filteredProducts, shouldSliceInitial]
+  );
+
   useEffect(() => {
-    if (!products.length) return;
+    if (!visibleProducts.length) return;
 
     let cancelled = false;
     let pendingVariants: Record<number, ProductVariant> = {};
@@ -381,7 +431,7 @@ export default function GoldProductsLanding() {
 
     const scheduleFlush = () => {
       if (flushTimer === null) {
-        flushTimer = window.setTimeout(flush, 50);
+        flushTimer = window.setTimeout(flush, 60);
       }
     };
 
@@ -423,85 +473,87 @@ export default function GoldProductsLanding() {
       return promise;
     };
 
-    const tasks = products
-      .filter((product) => !fetchingRef.current.has(product.id))
-      .map(async (product) => {
-        fetchingRef.current.add(product.id);
-        try {
-          const cachedVariant = sharedVariantCache.get(product.id);
-          const cachedBreakup = sharedBreakupCache.get(product.id);
-          if ((product.variantId || cachedVariant) && cachedBreakup) {
-            if (cachedVariant) pendingVariants[product.id] = cachedVariant;
-            pendingBreakups[product.id] = cachedBreakup;
-            pendingVariantDone[product.id] = true;
-            pendingBreakupDone[product.id] = true;
-            scheduleFlush();
-            return;
-          }
+    const queue = visibleProducts.filter(
+      (product) => !fetchingRef.current.has(product.id)
+    );
+    if (!queue.length) return;
 
-          const { variant, breakup } = await fetchProductDetailsDeduped(product);
-          if (!cancelled) {
-            if (variant) pendingVariants[product.id] = variant;
-            if (breakup) pendingBreakups[product.id] = breakup;
-            pendingVariantDone[product.id] = true;
-            pendingBreakupDone[product.id] = true;
-            scheduleFlush();
+    const startTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      let cursor = 0;
+      const concurrency = Math.min(3, queue.length);
+
+      const worker = async () => {
+        while (!cancelled && cursor < queue.length) {
+          const product = queue[cursor++];
+          if (!product) break;
+          fetchingRef.current.add(product.id);
+          try {
+            const cachedVariant = sharedVariantCache.get(product.id);
+            const cachedBreakup = sharedBreakupCache.get(product.id);
+            if ((product.variantId || cachedVariant) && cachedBreakup) {
+              if (cachedVariant) pendingVariants[product.id] = cachedVariant;
+              pendingBreakups[product.id] = cachedBreakup;
+              pendingVariantDone[product.id] = true;
+              pendingBreakupDone[product.id] = true;
+              scheduleFlush();
+              continue;
+            }
+
+            const { variant, breakup } = await fetchProductDetailsDeduped(product);
+            if (!cancelled) {
+              if (variant) pendingVariants[product.id] = variant;
+              if (breakup) pendingBreakups[product.id] = breakup;
+              pendingVariantDone[product.id] = true;
+              pendingBreakupDone[product.id] = true;
+              scheduleFlush();
+            }
+          } catch (err) {
+            fetchingRef.current.delete(product.id);
+            if (!cancelled) {
+              pendingVariantDone[product.id] = true;
+              pendingBreakupDone[product.id] = true;
+              scheduleFlush();
+            }
+            console.warn("Failed to prefetch product details:", product.id, err);
           }
-        } catch (err) {
-          fetchingRef.current.delete(product.id);
-          if (!cancelled) {
-            pendingVariantDone[product.id] = true;
-            pendingBreakupDone[product.id] = true;
-            scheduleFlush();
-          }
-          console.warn("Failed to prefetch product details:", product.id, err);
         }
-      });
+      };
 
-    void Promise.allSettled(tasks).then(() => {
-      if (!cancelled) flush();
-    });
+      void Promise.allSettled(
+        Array.from({ length: concurrency }, () => worker())
+      ).then(() => {
+        if (!cancelled) flush();
+      });
+    }, 120);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(startTimer);
       if (flushTimer !== null) {
         window.clearTimeout(flushTimer);
       }
     };
-  }, [products]);
+  }, [visibleProducts]);
 
-  const categories = useMemo(
-    () => [
-      "All",
-      ...Array.from(
-        new Set(
-          products
-            .map((product) => product.categoryName)
-            .filter(Boolean)
-        )
-      ),
-    ],
-    [products]
-  );
+  useEffect(() => {
+    if (!shouldSliceInitial) return;
+    const node = loadMoreSentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
 
-  const filteredProducts = useMemo(() => {
-    const search = query.trim().toLowerCase();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShowAllProducts(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120px 0px" }
+    );
 
-    return products.filter((product) => {
-      const matchesCategory =
-        category === "All" || product.categoryName === category;
-
-      const matchesSearch =
-        !search ||
-        [product.name, product.description, product.categoryName]
-          .filter(Boolean)
-          .some((value) =>
-            value.toLowerCase().includes(search)
-          );
-
-      return matchesCategory && matchesSearch;
-    });
-  }, [category, products, query]);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shouldSliceInitial]);
 
   // A small result set uses wider editorial cards so the section never looks
   // empty after a category selection or search.
@@ -564,42 +616,28 @@ export default function GoldProductsLanding() {
       <div className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:52px_52px]" />
 
       <div className="relative mx-auto w-full max-w-8xl sm:px-4 px-2 pb-6 pt-4  sm:pb-10 sm:pt-8  lg:pb-8 lg:pt-6">
-        {/* {!promoBannerFailed && (
-          <div className="mx-auto mb-5 w-full max-w-8xl overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-7 sm:rounded-2xl">
+        {!promoBannerFailed && (
+          <div className="mx-auto mb-4 w-full max-w-[650px] overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-6 sm:rounded-2xl">
             <picture className="block w-full">
-              <source media="(min-width: 768px)" srcSet={comingsoonWide} />
+              <source
+                media="(min-width: 768px)"
+                srcSet="/comingsoon-wide.jpg"
+              />
+
               <img
-                src={comingsoon}
+                src="/comingsoon-mobile.jpg"
                 alt="OXYGOLD.AI Jewellery Promotion Banner"
+                width={520}
+                height={130}
                 loading="eager"
-                decoding="async"
+                decoding="sync"
+                {...({ fetchpriority: "high" } as Record<string, string>)}
                 onError={() => setPromoBannerFailed(true)}
-                // className="block aspect-[4/1] w-full rounded-xl object-fit sm:rounded-2xl md:aspect-[30/5]"
-                className="block h-auto w-full object-contain sm:rounded-2xl md:aspect-[30/5]"
+                className="block w-full h-auto object-contain"
               />
             </picture>
           </div>
-        )} */}
-
-{!promoBannerFailed && (
-  <div className="mx-auto mb-5 w-full max-w-[650px] overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-7 sm:rounded-2xl">
-    <picture className="block w-full">
-      <source
-        media="(min-width: 768px)"
-        srcSet={comingsoonWide}
-      />
-
-      <img
-        src={comingsoon}
-        alt="OXYGOLD.AI Jewellery Promotion Banner"
-        loading="eager"
-        decoding="async"
-        onError={() => setPromoBannerFailed(true)}
-        className="!block !w-full !h-auto !max-h-none !aspect-auto object-contain"
-      />
-    </picture>
-  </div>
-)}
+        )}
 
         <header className="mx-auto max-w-3xl text-center">
           <h1
@@ -692,25 +730,29 @@ export default function GoldProductsLanding() {
 
         {loading && (
           <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5 xl:grid-cols-5">
-            {Array.from({ length: 6 }).map((_, index) => (
+            {Array.from({ length: INITIAL_VISIBLE_PRODUCTS }).map((_, index) => (
               <div
                 key={index}
                 className="flex w-full flex-col overflow-hidden rounded-xl border border-white/10 bg-white/[0.06] sm:rounded-2xl"
               >
                 <div className="aspect-square animate-pulse bg-white/[0.08]" />
 
-                <div className="space-y-2.5 p-2.5 sm:p-4">
-                  <div className="h-4 animate-pulse rounded bg-white/10" />
-                  <div className="h-4 w-2/3 animate-pulse rounded bg-white/10" />
-                  <div className="flex items-center gap-1.5 pt-0.5">
-                    <div className="h-[22px] w-16 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
-                    <div className="h-[22px] w-16 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
+                <div className="flex flex-1 flex-col p-2.5 sm:p-4">
+                  <div className="min-h-9 space-y-1.5 sm:min-h-10">
+                    <div className="h-3.5 animate-pulse rounded bg-white/10 sm:h-4" />
+                    <div className="h-3.5 w-2/3 animate-pulse rounded bg-white/10 sm:h-4" />
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <div className="h-5 w-16 animate-pulse rounded bg-white/15" />
-                    <div className="h-[22px] w-[72px] animate-pulse rounded-full border border-[#D4AF37]/20 bg-white/[0.08]" />
+                  <div className="mt-1.5 flex min-h-[22px] items-center gap-1 sm:mt-2 sm:min-h-[24px] sm:gap-1.5">
+                    <div className="h-[22px] w-14 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
+                    <div className="h-[22px] w-14 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
                   </div>
-                  <div className="h-10 w-full animate-pulse rounded-lg bg-[#D4AF37]/20 sm:rounded-xl" />
+                  <div className="mt-2 flex min-h-[28px] items-center justify-between gap-1.5 sm:mt-2.5 sm:min-h-[30px]">
+                    <div className="h-5 w-16 animate-pulse rounded bg-white/15 sm:h-6 sm:w-20" />
+                    <div className="h-[28px] w-[74px] animate-pulse rounded-full border border-[#D4AF37]/20 bg-white/[0.08] sm:h-[30px] sm:w-20" />
+                  </div>
+                  <div className="mt-auto pt-2.5 sm:pt-3">
+                    <div className="h-10 w-full animate-pulse rounded-lg bg-[#D4AF37]/20 sm:rounded-xl" />
+                  </div>
                 </div>
               </div>
             ))}
@@ -773,7 +815,7 @@ export default function GoldProductsLanding() {
                       : "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5 xl:grid-cols-5"
                 }
               >
-                {filteredProducts.map((product, index) => {
+                {visibleProducts.map((product, index) => {
                   const activeVariant = variantCache[product.id];
                   const displayPrice =
                     activeVariant?.price != null && Number(activeVariant.price) > 0
@@ -850,8 +892,8 @@ export default function GoldProductsLanding() {
                       )}
                       <ProductImage
                         product={product}
-                        isPriority={index === 0}
-                        isEager={index < 5}
+                        isPriority={false}
+                        isEager={index < 2}
                       />
                     </div>
 
@@ -887,7 +929,7 @@ export default function GoldProductsLanding() {
                       )}
 
                       {(displayPurity || (displayWeight != null && displayWeight > 0)) ? (
-                        <div className="mt-1.5 flex flex-nowrap items-center gap-1 sm:mt-2 sm:flex-wrap sm:gap-1.5">
+                        <div className="mt-1.5 flex min-h-[22px] flex-nowrap items-center gap-1 sm:mt-2 sm:min-h-[24px] sm:flex-wrap sm:gap-1.5">
                           {displayPurity && (
                             <span className="min-w-0 truncate rounded-md border border-[#D4AF37]/30 bg-white/[0.06] px-1.5 py-0.5 text-[9.5px] font-semibold text-white/80 whitespace-nowrap sm:text-[11px]">
                               <span className="hidden min-[380px]:inline">Purity: </span>
@@ -906,12 +948,14 @@ export default function GoldProductsLanding() {
                       ) : isVariantPending ? (
                         <div
                           aria-hidden="true"
-                          className="mt-1.5 flex flex-nowrap items-center gap-1 sm:mt-2 sm:flex-wrap sm:gap-1.5"
+                          className="mt-1.5 flex min-h-[22px] flex-nowrap items-center gap-1 sm:mt-2 sm:min-h-[24px] sm:flex-wrap sm:gap-1.5"
                         >
                           <span className="h-[22px] w-14 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
                           <span className="h-[22px] w-14 animate-pulse rounded-md border border-[#D4AF37]/20 bg-white/[0.08] sm:h-6 sm:w-20" />
                         </div>
-                      ) : null}
+                      ) : (
+                        <div aria-hidden="true" className="mt-1.5 min-h-[22px] sm:mt-2 sm:min-h-[24px]" />
+                      )}
 
                       <div className="relative mt-2 flex min-h-[28px] items-center justify-between gap-1.5 sm:mt-2.5 sm:min-h-[30px]">
                         <div className="flex min-w-0 flex-wrap items-baseline gap-1.5">
@@ -998,9 +1042,13 @@ export default function GoldProductsLanding() {
                                       <span className="font-semibold text-white">₹{Number(breakupCache[product.id].variantPrice || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                     <div className="flex justify-between text-white/75">
-                                      <span>Making ({breakupCache[product.id].makingPercentage || 0}%):</span>
+                                      <span>Making Charges :</span>
                                       <span className="font-semibold text-white">₹{Number(breakupCache[product.id].makingAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
+                                      {/* <div className="flex justify-between text-white/75">
+                                      <span>Handling Charges:</span>
+                                      <span className="font-semibold text-white">₹{Number(breakupCache[product.id].handlingAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div> */}
                                     <div className="flex justify-between text-white/75">
                                       <span>GST ({breakupCache[product.id].gstPercentage || 0}%):</span>
                                       <span className="font-semibold text-white">₹{Number(breakupCache[product.id].gstAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
@@ -1013,7 +1061,7 @@ export default function GoldProductsLanding() {
                                     )}
                                     <div className="flex justify-between border-t border-white/20 pt-1.5 text-[12px] font-bold text-[#F5D36C]">
                                       <span>Final Amount:</span>
-                                      <span>₹{Number(breakupCache[product.id].finalAmount || displayPrice).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                      <span>₹{(Number(breakupCache[product.id].finalAmount || displayPrice) - Number(breakupCache[product.id].handlingFee || 0)).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                                     </div>
                                   </div>
                                 ) : (
@@ -1053,6 +1101,19 @@ export default function GoldProductsLanding() {
                   );
                 })}
               </div>
+
+              {shouldSliceInitial && (
+                <div ref={loadMoreSentinelRef} className="mt-6 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllProducts(true)}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-xl border border-[#D4AF37]/40 bg-white/[0.06] px-6 py-2.5 text-xs font-bold text-[#F5D36C] transition hover:border-[#D4AF37] hover:bg-white/[0.12] sm:text-sm"
+                  >
+                    <span>View All Jewellery ({filteredProducts.length})</span>
+                    <ArrowRight size={15} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
       </div>

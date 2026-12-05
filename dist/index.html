@@ -14,30 +14,34 @@
     <link rel="preconnect" href="https://oxyloansv1.s3.ap-south-1.amazonaws.com" crossorigin />
     <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
 
-    <!-- Google tag (gtag.js) - deferred until page load/idle -->
+    <!-- Google tag (gtag.js) - deferred until user interaction or post-load idle -->
     <script>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', 'G-2XHEP551PX', { send_page_view: false });
-      window.addEventListener('load', function () {
-        var loadGtag = function () {
+      (function () {
+        var loaded = false;
+        function loadGtag() {
+          if (loaded) return;
+          loaded = true;
           var s = document.createElement('script');
           s.async = true;
           s.src = 'https://www.googletagmanager.com/gtag/js?id=G-2XHEP551PX';
           document.head.appendChild(s);
-        };
-        if ('requestIdleCallback' in window) {
-          requestIdleCallback(loadGtag, { timeout: 2000 });
-        } else {
-          setTimeout(loadGtag, 1500);
         }
-      });
+        ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) {
+          window.addEventListener(ev, loadGtag, { once: true, passive: true });
+        });
+        window.addEventListener('load', function () {
+          setTimeout(loadGtag, 4500);
+        });
+      })();
     </script>
-    <script type="module" crossorigin src="/assets/index-GZAosIOd.js"></script>
+    <script type="module" crossorigin src="/assets/index-CN--0ls0.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/react-vendor-C0rLJHJr.js">
-    <link rel="modulepreload" crossorigin href="/assets/icons-DgZkbLg6.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-DKi7_4ci.css">
+    <link rel="modulepreload" crossorigin href="/assets/icons-tthTRngu.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-Bbi3drFm.css">
   </head>
   <body>
     <div id="root">
@@ -49,6 +53,7 @@
           @keyframes preloaderSpin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         </style>
       </div>
-    </div>
+    </div>
+
   </body>
 </html>

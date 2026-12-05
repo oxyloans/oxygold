@@ -147,32 +147,107 @@ const parseApiError = async (
 };
 
 export interface DeliveryPricingConfiguration {
-  ratePerKm: number;
-  minimumFee: number;
-  maximumFee: number;
+  id: number | null;
+  freeDeliveryThreshold: number | null;
+  warehouseLatitude: number | null;
+  warehouseLongitude: number | null;
+  enabled: boolean;
+  updatedAt: string | null;
+}
+
+export interface DeliveryPricingPayload {
   freeDeliveryThreshold: number;
   warehouseLatitude: number;
   warehouseLongitude: number;
   enabled: boolean;
 }
 
+export interface DeliveryPricingSlab {
+  id: number;
+  minKm: number;
+  maxKm: number;
+  fee: number;
+  active: boolean;
+}
+
+export type DeliveryPricingSlabPayload = Omit<DeliveryPricingSlab, "id">;
+
+const normalizeDeliveryPricing = (
+  item: any,
+): DeliveryPricingConfiguration => ({
+  id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+  freeDeliveryThreshold:
+    item?.freeDeliveryThreshold !== null &&
+    item?.freeDeliveryThreshold !== undefined
+      ? Number(item.freeDeliveryThreshold)
+      : null,
+  warehouseLatitude:
+    item?.warehouseLatitude !== null && item?.warehouseLatitude !== undefined
+      ? Number(item.warehouseLatitude)
+      : null,
+  warehouseLongitude:
+    item?.warehouseLongitude !== null && item?.warehouseLongitude !== undefined
+      ? Number(item.warehouseLongitude)
+      : null,
+  enabled: Boolean(item?.enabled),
+  updatedAt: item?.updatedAt ?? null,
+});
+
+const normalizeDeliveryPricingSlab = (item: any): DeliveryPricingSlab => ({
+  id: Number(item?.id),
+  minKm: Number(item?.minKm),
+  maxKm: Number(item?.maxKm),
+  fee: Number(item?.fee),
+  active: Boolean(item?.active),
+});
+
+const parseDeliveryPricingResponse = async (
+  response: Response,
+  result: any,
+  defaultMessage: string,
+) => {
+  if (!response.ok || result?.success === false) {
+    await parseApiError(result || response, defaultMessage);
+  }
+  return result?.data ?? result;
+};
+
+const parseDeliveryPricingSlabResponse = async (
+  response: Response,
+  defaultMessage: string,
+): Promise<DeliveryPricingSlab> => {
+  const result = await response.json().catch(() => null);
+  const item = await parseDeliveryPricingResponse(
+    response,
+    result,
+    defaultMessage,
+  );
+  if (!item || typeof item !== "object" || Array.isArray(item)) {
+    throw new Error(defaultMessage);
+  }
+  return normalizeDeliveryPricingSlab(item);
+};
+
 export const fetchDeliveryPricing =
   async (): Promise<DeliveryPricingConfiguration> => {
     const response = await adminAuthenticatedFetch(
       `${BASE_URL}/admin/delivery-pricing`,
-      {
-        headers: { Accept: "*/*" },
-      },
+      { method: "GET", headers: { Accept: "*/*" } },
     );
     const result = await response.json().catch(() => null);
-    if (!response.ok || result?.success === false) {
-      await parseApiError(result || response, "Unable to load delivery pricing.");
+    const item = await parseDeliveryPricingResponse(
+      response,
+      result,
+      "Unable to load delivery pricing.",
+    );
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new Error("Unable to load delivery pricing.");
     }
-    return result?.data ?? result;
+    return normalizeDeliveryPricing(item);
   };
 
 export const updateDeliveryPricing = async (
-  configuration: DeliveryPricingConfiguration,
+  configuration: DeliveryPricingPayload,
 ): Promise<DeliveryPricingConfiguration> => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/admin/delivery-pricing`,
@@ -183,10 +258,69 @@ export const updateDeliveryPricing = async (
     },
   );
   const result = await response.json().catch(() => null);
-  if (!response.ok || result?.success === false) {
-    await parseApiError(result || response, "Unable to update delivery pricing.");
+  const item = await parseDeliveryPricingResponse(
+    response,
+    result,
+    "Unable to update delivery pricing.",
+  );
+  if (!item || typeof item !== "object" || Array.isArray(item)) {
+    throw new Error("Unable to update delivery pricing.");
   }
-  return result?.data ?? result;
+  return normalizeDeliveryPricing(item);
+};
+
+export const fetchDeliveryPricingSlabs = async (): Promise<
+  DeliveryPricingSlab[]
+> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/delivery-pricing/slabs`,
+    { method: "GET", headers: { Accept: "*/*" } },
+  );
+  const result = await response.json().catch(() => null);
+  const list = await parseDeliveryPricingResponse(
+    response,
+    result,
+    "Unable to load delivery pricing slabs.",
+  );
+  if (!Array.isArray(list)) {
+    throw new Error("Unable to load delivery pricing slabs.");
+  }
+  return list.map(normalizeDeliveryPricingSlab);
+};
+
+export const createDeliveryPricingSlab = async (
+  payload: DeliveryPricingSlabPayload,
+): Promise<DeliveryPricingSlab> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/delivery-pricing/slabs`,
+    {
+      method: "POST",
+      headers: { Accept: "*/*", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  return parseDeliveryPricingSlabResponse(
+    response,
+    "Unable to create delivery pricing slab.",
+  );
+};
+
+export const updateDeliveryPricingSlab = async (
+  id: number,
+  payload: DeliveryPricingSlabPayload,
+): Promise<DeliveryPricingSlab> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/delivery-pricing/slabs/${id}`,
+    {
+      method: "PUT",
+      headers: { Accept: "*/*", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  return parseDeliveryPricingSlabResponse(
+    response,
+    "Unable to update delivery pricing slab.",
+  );
 };
 
 // --- API Functions ---
@@ -1799,4 +1933,155 @@ export const fetchCouponUsers = async (id: number | string): Promise<CouponUsers
   }
   return json.data;
 };
+
+// --- Metal Fees Configuration API ---
+
+export interface MetalFeeWeightItem {
+  id: number | null;
+  weight: number;
+  makingFee: number | null;
+  configured: boolean;
+  updatedAt: string | null;
+}
+
+export interface MetalFeeCategoryGroup {
+  categoryId: number;
+  categoryName: string;
+  weights: MetalFeeWeightItem[];
+}
+
+export interface MetalFeeUpdatePayload {
+  categoryId: number;
+  weight: number;
+  makingFee: number;
+}
+
+/** Fetch metal categories and their weight-wise making fees */
+export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees`,
+    {
+      method: "GET",
+      headers: { Accept: "*/*" },
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (
+    !response.ok ||
+    (result && typeof result === "object" && !Array.isArray(result) && result.success === false)
+  ) {
+    await parseApiError(result || response, "Failed to fetch metal fees");
+  }
+
+  const list = Array.isArray(result)
+    ? result
+    : Array.isArray(result?.data)
+      ? result.data
+      : [];
+
+  return list.map((group: any) => ({
+    categoryId: Number(group.categoryId),
+    categoryName: String(group.categoryName || ""),
+    weights: Array.isArray(group.weights)
+      ? group.weights.map((item: any) => ({
+          id: item.id !== null && item.id !== undefined ? Number(item.id) : null,
+          weight: Number(item.weight ?? 0),
+          makingFee:
+            item.makingFee !== null && item.makingFee !== undefined
+              ? Number(item.makingFee)
+              : null,
+          configured: Boolean(item.configured),
+          updatedAt: item.updatedAt ?? null,
+        }))
+      : [],
+  }));
+};
+
+/** Create or update the making fee for a category weight */
+export const updateMetalFee = async (
+  payload: MetalFeeUpdatePayload,
+): Promise<MetalFeeWeightItem> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees`,
+    {
+      method: "PUT",
+      headers: { Accept: "*/*", "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    await parseApiError(result || response, "Failed to update metal fee");
+  }
+  const item = result?.data ?? result;
+  return {
+    id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+    weight: Number(item?.weight ?? payload.weight),
+    makingFee:
+      item?.makingFee !== null && item?.makingFee !== undefined
+        ? Number(item.makingFee)
+        : payload.makingFee,
+    configured: item?.configured !== undefined ? Boolean(item.configured) : true,
+    updatedAt: item?.updatedAt ?? null,
+  };
+};
+
+export interface HandlingFeeConfiguration {
+  id: number | null;
+  handlingFee: number | null;
+  configured: boolean;
+  updatedAt: string | null;
+}
+
+export const fetchHandlingFee =
+  async (): Promise<HandlingFeeConfiguration> => {
+    const response = await adminAuthenticatedFetch(
+      `${BASE_URL}/admin/metal-fees/handling-fee`,
+      { method: "GET", headers: { Accept: "*/*" } },
+    );
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success === false) {
+      await parseApiError(result || response, "Failed to fetch handling fee");
+    }
+
+    const item = result?.data ?? result;
+    return {
+      id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+      handlingFee:
+        item?.handlingFee !== null && item?.handlingFee !== undefined
+          ? Number(item.handlingFee)
+          : null,
+      configured: Boolean(item?.configured),
+      updatedAt: item?.updatedAt ?? null,
+    };
+  };
+
+export const updateHandlingFee = async (
+  handlingFee: number,
+): Promise<HandlingFeeConfiguration> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees/handling-fee`,
+    {
+      method: "PUT",
+      headers: { Accept: "*/*", "Content-Type": "application/json" },
+      body: JSON.stringify({ handlingFee }),
+    },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    await parseApiError(result || response, "Failed to update handling fee");
+  }
+
+  const item = result?.data ?? result;
+  return {
+    id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+    handlingFee:
+      item?.handlingFee !== null && item?.handlingFee !== undefined
+        ? Number(item.handlingFee)
+        : handlingFee,
+    configured: item?.configured !== undefined ? Boolean(item.configured) : true,
+    updatedAt: item?.updatedAt ?? null,
+  };
+};
+
 

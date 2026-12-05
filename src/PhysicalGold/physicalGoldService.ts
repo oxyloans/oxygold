@@ -741,7 +741,7 @@ export const fetchCustomerCartInfo = async (
     `${BASE_URL}/cart/customer-cart-info?${query.toString()}`,
   );
   const data = await response.json();
-  if (!response.ok) {
+  if (!response.ok || data?.success === false) {
     throw new Error(data?.message || "Failed to fetch cart info");
   }
   return data;
@@ -1136,6 +1136,8 @@ export interface GoldSilverRateBreakdown {
   variantPrice: number;
   gstAmount: number;
   totalAmount: number;
+  handlingFee: number;
+  handlingAmount: number;
   gstPercentage: number;
   makingAmount: number;
   makingPercentage: number;

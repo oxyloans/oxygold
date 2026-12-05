@@ -2338,6 +2338,24 @@ const ProfilePage: React.FC = () => {
                                                                     <span>Subtotal ({order.totalItems} item{order.totalItems > 1 ? "s" : ""})</span>
                                                                     <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.items?.reduce((sum, item) => sum + (item.subtotal || item.price * item.quantity), 0) || order.totalAmount)}</span>
                                                                 </div>
+                                                                {typeof order.totalMakingCharges === 'number' && order.totalMakingCharges > 0 && (
+                                                                    <div className="flex justify-between text-[#8A8A8A]">
+                                                                        <span>Making Charges</span>
+                                                                        <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.totalMakingCharges)}</span>
+                                                                    </div>
+                                                                )}
+                                                                {typeof order.totalHandlingCharges === 'number' && order.totalHandlingCharges > 0 && (
+                                                                    <div className="flex justify-between text-[#8A8A8A]">
+                                                                        <span>Handling Charges</span>
+                                                                        <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.totalHandlingCharges)}</span>
+                                                                    </div>
+                                                                )}
+                                                                {typeof order.totalGstAmount === 'number' && order.totalGstAmount > 0 && (
+                                                                    <div className="flex justify-between text-[#8A8A8A]">
+                                                                        <span>GST</span>
+                                                                        <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.totalGstAmount)}</span>
+                                                                    </div>
+                                                                )}
                                                                 {typeof order.totalDiscountAmount === 'number' && order.totalDiscountAmount > 0 && (
                                                                     <div className="flex justify-between text-emerald-600 font-medium">
                                                                         <span>Discount</span>

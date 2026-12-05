@@ -12,6 +12,7 @@ const Switch: React.FC<SwitchProps> = ({ checked, onChange, label, disabled }) =
         <div className="flex items-center gap-2">
             {label && <span className="text-xs font-medium text-slate-600">{label}</span>}
             <button
+                type="button"
                 onClick={() => !disabled && onChange(!checked)}
                 disabled={disabled}
                 className={`relative inline-flex h-4 w-8 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${checked ? 'bg-[#8B6914]' : 'bg-slate-200'

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
     UploadCloud, Plus, Edit2, ImageIcon, ChevronLeft,
-    ChevronRight, Package, Layers, Settings2
+    ChevronRight, Package, Layers, Settings2, Coins
 } from 'lucide-react';
 import Table from '../components/ui/Table';
 import Modal from '../components/ui/Modal';
@@ -31,6 +32,7 @@ const formatDateTimeForPayload = (dateStr?: string) => {
 };
 
 const CatalogUpload: React.FC = () => {
+    const navigate = useNavigate();
     // Hierarchical Navigation State
     const [level, setLevel] = useState(0); // 0: Main Cat, 1: Sub Cat, 2: Products, 3: Variants
     const [path, setPath] = useState<{ id: number; name: string; level: number }[]>([]);
@@ -552,6 +554,14 @@ const CatalogUpload: React.FC = () => {
                             </button>
                         </div>
                     )}
+                    <Button
+                        variant="outline"
+                        onClick={() => navigate('/admin/metal-fees')}
+                        className="flex items-center gap-1.5 w-full sm:w-auto justify-center"
+                    >
+                        <Coins size={15} />
+                        <span className="whitespace-nowrap">Metal Fees</span>
+                    </Button>
                     <Button onClick={openCreateModal} className="flex items-center gap-2 w-full sm:w-auto justify-center">
                         <Plus size={16} />
                         <span className="whitespace-nowrap">Create {level === 0 ? 'Category' : level === 1 ? 'Sub-category' : level === 2 ? 'Product' : 'Variant'}</span>
