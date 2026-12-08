@@ -1264,7 +1264,7 @@ const ProductDetailsPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Inline Virtual Try-On */}
+           
               {/* <div className={`relative mt-2 rounded-xl border border-[#E8E2D8] bg-white overflow-hidden transition-all duration-300`}>
 
                

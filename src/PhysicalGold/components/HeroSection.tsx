@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import heroImage from "../assets/hero-jewelry.jpg";
+import heroImage from "../assets/hero-jewelry.webp";
 import "../styles.css";
 
 const HeroSection: React.FC = () => {

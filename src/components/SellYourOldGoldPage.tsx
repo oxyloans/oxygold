@@ -15,10 +15,10 @@ import {
   Zap,
 } from "lucide-react";
 import LandingHeader from "../pages/LandingpageHeader";
-import goldHero from "../assets/html-gold-hero-transparent.png";
-import goldJewelleryCard from "../assets/html-gold-jewellery.jpg";
-import goldBankCard from "../assets/html-gold-bank.jpg";
-import goldReferralCard from "../assets/html-gold-referral.jpg";
+import goldHero from "../assets/html-gold-hero-transparent.webp";
+import goldJewelleryCard from "../assets/html-gold-jewellery.webp";
+import goldBankCard from "../assets/html-gold-bank.webp";
+import goldReferralCard from "../assets/html-gold-referral.webp";
 import "./sell-your-old-gold.css";
 import OxyGoldFooter from "./OxyGoldFooter";
 

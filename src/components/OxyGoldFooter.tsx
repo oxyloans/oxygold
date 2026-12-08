@@ -41,6 +41,7 @@ const footerEcosystemLinks: LinkItem[] = [
   { label: "DRAMA.MONEY", href: "https://drama.money/" },
   { label: "OXYTALENT", href: "https://www.oxytalent.com" },
   { label: "GCCMATE", href: "https://www.askoxy.ai/gccmate" },
+  { label: "OXYJET.CLUB", href: "https://www.oxyjet.club/" },
 ];
 
 export default function OxyGoldFooter({

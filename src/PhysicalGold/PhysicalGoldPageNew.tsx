@@ -30,6 +30,34 @@ import {
 } from "./physicalGoldService";
 
 import "./styles.css";
+import promotionBanner1 from "../assets/promotion-1.webp";
+import promotionBanner2 from "../assets/promotion-2.webp";
+import promotionBanner3 from "../assets/promotion-3.webp";
+
+const PROMOTION_BANNERS: ReadonlyArray<{
+  src: string;
+  alt: string;
+  bgClass: string;
+  targetPath?: string;
+}> = [
+  {
+    src: promotionBanner1,
+    alt: "OXYGOLD.AI Buy 5 Grams Silver Win 5 Grams Silver Campaign Promotion",
+    bgClass: "bg-gradient-to-r from-[#dfd6fa] via-[#f2eeff] to-[#dfd6fa]",
+  },
+  {
+    src: promotionBanner2,
+    alt: "OXYGOLD.AI Buy 22KT and 24KT Pure Gold Coins 5 Grams and 10 Grams",
+    bgClass: "bg-gradient-to-r from-[#260403] via-[#3a0905] to-[#260403]",
+    targetPath: "/physical-gold/category/83",
+  },
+  {
+    src: promotionBanner3,
+    alt: "OXYGOLD.AI Buy 999 Pure BIS Certified Silver Coins and Bars",
+    bgClass: "bg-gradient-to-r from-[#4a0240] via-[#6e075c] to-[#430139]",
+    targetPath: "/physical-gold/category/79",
+  },
+];
 
 
 /** Collect supported image fields without discarding other usable views. */
@@ -675,6 +703,17 @@ const PhysicalGoldPageNew: React.FC = () => {
   const subTabsRef = useRef<HTMLDivElement>(null);
   const [canScrollSubLeft, setCanScrollSubLeft] = useState(false);
   const [canScrollSubRight, setCanScrollSubRight] = useState(false);
+  const [activeBanner, setActiveBanner] = useState(0);
+  const bannerTouchStartX = useRef<number | null>(null);
+  const bannerSwipedRef = useRef(false);
+
+  useEffect(() => {
+    if (!showProducts) return;
+    const timer = window.setTimeout(() => {
+      setActiveBanner((prev) => (prev + 1) % PROMOTION_BANNERS.length);
+    }, 3000);
+    return () => window.clearTimeout(timer);
+  }, [showProducts, activeBanner]);
 
   const updateSubTabArrows = useCallback(() => {
     const el = subTabsRef.current;
@@ -1026,6 +1065,110 @@ const PhysicalGoldPageNew: React.FC = () => {
               )}
             </nav>
             <h1 className="mb-2 text-2xl font-bold tracking-tight text-[#1A1A1A]">{categoryName}</h1>
+            {/* <section
+              aria-label="Promotional banners"
+              className="mb-3 sm:mb-4 w-full"
+            >
+              <div
+                className="relative w-full overflow-hidden rounded-xl border border-[#E8E2D8] bg-white shadow-[0_2px_12px_rgba(17,24,39,0.05)] sm:rounded-2xl"
+                onTouchStart={(e) => {
+                  bannerTouchStartX.current = e.touches[0]?.clientX ?? null;
+                  bannerSwipedRef.current = false;
+                }}
+                onTouchEnd={(e) => {
+                  if (bannerTouchStartX.current === null) return;
+                  const deltaX = (e.changedTouches[0]?.clientX ?? 0) - bannerTouchStartX.current;
+                  bannerTouchStartX.current = null;
+                  if (Math.abs(deltaX) >= 40) {
+                    bannerSwipedRef.current = true;
+                    setActiveBanner((prev) =>
+                      deltaX < 0
+                        ? (prev + 1) % PROMOTION_BANNERS.length
+                        : (prev - 1 + PROMOTION_BANNERS.length) % PROMOTION_BANNERS.length,
+                    );
+                  }
+                }}
+              >
+                <div
+                  className="flex w-full transition-transform duration-300 ease-out"
+                  style={{ transform: `translateX(-${activeBanner * 100}%)` }}
+                >
+                  {PROMOTION_BANNERS.map((banner, idx) => {
+                    const img = (
+                      <img
+                        src={banner.src}
+                        alt={banner.alt}
+                        loading={idx === 0 ? "eager" : "lazy"}
+                        fetchPriority={idx === 0 ? "high" : "auto"}
+                        decoding="async"
+                        className="block h-full w-auto max-w-full object-contain select-none sm:[mask-image:linear-gradient(to_right,transparent,black_4%,black_96%,transparent)]"
+                        draggable={false}
+                      />
+                    );
+
+                    const slideCls = `relative flex h-[112px] min-[420px]:h-[130px] sm:h-[160px] md:h-[180px] lg:h-[200px] w-full shrink-0 items-center justify-center overflow-hidden ${banner.bgClass}`;
+
+                    return banner.targetPath ? (
+                      <button
+                        key={banner.alt}
+                        type="button"
+                        onClick={() => {
+                          if (bannerSwipedRef.current) {
+                            bannerSwipedRef.current = false;
+                            return;
+                          }
+                          navigate(banner.targetPath!);
+                        }}
+                        aria-label={banner.alt}
+                        className={`${slideCls} cursor-pointer border-0 p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#C29B27]`}
+                      >
+                        {img}
+                      </button>
+                    ) : (
+                      <div key={banner.alt} className={slideCls}>
+                        {img}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div
+                className="mt-2 sm:mt-2.5 flex items-center justify-center gap-1.5 sm:gap-2"
+                role="tablist"
+                aria-label="Select promotion banner"
+              >
+                {PROMOTION_BANNERS.map((banner, idx) => {
+                  const isActive = idx === activeBanner;
+                  return (
+                    <button
+                      key={banner.alt}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={`View banner ${idx + 1} of ${PROMOTION_BANNERS.length}`}
+                      onClick={() => setActiveBanner(idx)}
+                      className="group relative flex h-4 sm:h-5 items-center justify-center px-0.5 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C29B27]"
+                    >
+                      <span
+                        className={`relative block h-1.5 sm:h-2 overflow-hidden rounded-full transition-all duration-300 ${
+                          isActive
+                            ? "w-8 sm:w-10 md:w-12 bg-[#E8DFD1]"
+                            : "w-2 sm:w-2.5 bg-[#D1C7BB] group-hover:bg-[#B8AA99]"
+                        }`}
+                      >
+                        {isActive && (
+                          <span
+                            key={activeBanner}
+                            className="pg-banner-progress-fill absolute inset-0 rounded-full bg-[#C29B27]"
+                          />
+                        )}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section> */}
             <div className="mb-3 flex w-full min-w-0 flex-col gap-2.5 md:flex-row md:items-center md:gap-3">
               <div className="relative flex min-w-0 flex-1 items-center">
                 <button

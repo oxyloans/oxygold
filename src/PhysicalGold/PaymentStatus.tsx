@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, XCircle, Clock, Package, ShoppingBag, ArrowLeft } from "lucide-react";
-import { paymentWebhook, generateInvoice, getInvoicePdfUrl, getInvoicePreviewUrl } from "./physicalGoldService";
+import { paymentWebhook, generateInvoice, getInvoicePdfUrl, getInvoicePreviewUrl, downloadInvoiceFromResponse } from "./physicalGoldService";
 import { useCart } from "./CartContext";
 import PhysicalGoldHeader from "./components/Header";
 
@@ -55,9 +55,7 @@ const PaymentStatusPage: React.FC = () => {
         if (!orderNumber) return;
         try {
             const res = await getInvoicePdfUrl(orderNumber);
-            const blob = await (res as any).blob();
-            const url = URL.createObjectURL(blob);
-            window.open(url, '_blank');
+            await downloadInvoiceFromResponse(res);
         } catch (err) {
             console.error(err);
         }

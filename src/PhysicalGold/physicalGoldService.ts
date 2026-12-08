@@ -1028,6 +1028,43 @@ export const getInvoicePreviewUrl = async (orderNumber: string) => {
   return response;
 };
 
+export const DEFAULT_INVOICE_FILENAME = "OXYGOLD.AI.pdf";
+
+export const extractInvoiceFilename = (
+  response: Response,
+  fallback = DEFAULT_INVOICE_FILENAME,
+): string => {
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const utf8Match = disposition.match(/filename\*=UTF-8''([^;\n]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(
+        utf8Match[1].trim().replace(/^["']|["']$/g, ""),
+      );
+    } catch {
+      return utf8Match[1].trim().replace(/^["']|["']$/g, "");
+    }
+  }
+  const match = disposition.match(/filename="?([^";\n]+)"?/i);
+  return match?.[1]?.trim() || fallback;
+};
+
+export const downloadInvoiceFromResponse = async (
+  response: Response,
+  fallbackFilename = DEFAULT_INVOICE_FILENAME,
+) => {
+  const filename = extractInvoiceFilename(response, fallbackFilename);
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+};
+
 export const addToWishlistService = async (payload: any) => {
   const response = await authenticatedFetch(`${BASE_URL}/cart/addToWishlist`, {
     method: "POST",

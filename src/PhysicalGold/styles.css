@@ -293,3 +293,17 @@ button svg,
 svg.cursor-pointer {
   cursor: pointer !important;
 }
+
+@keyframes pgBannerProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.pg-banner-progress-fill {
+  transform-origin: left center;
+  animation: pgBannerProgress 3s linear forwards;
+}

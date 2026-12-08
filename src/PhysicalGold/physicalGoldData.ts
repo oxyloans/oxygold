@@ -168,6 +168,10 @@ export interface Order {
   createdAt?: string;
   paymentModeDisplay?: string;
   txnId?: string;
+  subtotal?: number;
+  totalMakingCharges?: number;
+  totalHandlingCharges?: number;
+  totalGstAmount?: number;
   totalDiscountAmount?: number;
   deliveryFee?: number;
   address?: string;

@@ -45,6 +45,7 @@ import {
     deleteAddress,
     fetchUserOrders,
     getInvoicePreviewUrl,
+    downloadInvoiceFromResponse,
     writeQuery,
     getAllQueries,
     cancelQuery,
@@ -72,12 +73,23 @@ import { FaLocationCrosshairs } from "react-icons/fa6";
 import TokenManager from "../utils/tokenManager";
 import { validateEmail, validateMobileNumber, formatMobileNumber, validatePincode, getPincodeError, formatPincode } from "./utils/validations";
 
-const DISPLAY_INR = (v: number) =>
-    new Intl.NumberFormat("en-IN", {
+const DISPLAY_INR = (v: number) => {
+    const num = Number(v ?? 0);
+    const safe = Number.isFinite(num) ? num : 0;
+    const hasDecimals = Math.abs(Math.round(safe * 100) % 100) > 0;
+    return new Intl.NumberFormat("en-IN", {
         style: "currency",
         currency: "INR",
-        maximumFractionDigits: 0,
-    }).format(v);
+        minimumFractionDigits: hasDecimals ? 2 : 0,
+        maximumFractionDigits: 2,
+    }).format(safe);
+};
+
+const toOptionalNum = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+};
 
 const getApiErrorMessage = (error: unknown, fallback: string) =>
     error instanceof Error && error.message ? error.message : fallback;
@@ -2192,13 +2204,13 @@ const ProfilePage: React.FC = () => {
                                                                     <Tag className="h-2.5 w-2.5 text-amber-700" />
                                                                     Coupon: {order.couponCode}
                                                                     {typeof order.couponDiscountAmount === 'number' && order.couponDiscountAmount > 0 && (
-                                                                        <span>(-₹{order.couponDiscountAmount.toLocaleString("en-IN")})</span>
+                                                                        <span>(-{DISPLAY_INR(order.couponDiscountAmount)})</span>
                                                                     )}
                                                                 </span>
                                                             ) : typeof order.couponDiscountAmount === 'number' && order.couponDiscountAmount > 0 ? (
                                                                 <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold whitespace-nowrap text-emerald-800 bg-emerald-50 border border-emerald-200 inline-flex items-center gap-1">
                                                                     <Tag className="h-2.5 w-2.5 text-emerald-600" />
-                                                                    Coupon Discount: -₹{order.couponDiscountAmount.toLocaleString("en-IN")}
+                                                                    Coupon Discount: -{DISPLAY_INR(order.couponDiscountAmount)}
                                                                 </span>
                                                             ) : null}
                                                         </div>
@@ -2215,9 +2227,7 @@ const ProfilePage: React.FC = () => {
                                                                     e.stopPropagation();
                                                                     try {
                                                                         const res = await getInvoicePreviewUrl(order.orderNumber);
-                                                                        const b = await res.blob();
-                                                                        const u = URL.createObjectURL(b);
-                                                                        window.open(u, "_blank");
+                                                                        await downloadInvoiceFromResponse(res);
                                                                     } catch (err) { console.error(err); }
                                                                 }}
                                                                 className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E8E0D5] text-[11px] font-medium text-[#8A8A8A] hover:bg-[#F5F2EE] hover:text-[#1A1A1A] transition active:scale-95"
@@ -2334,59 +2344,78 @@ const ProfilePage: React.FC = () => {
                                                             {/* Payment Summary */}
                                                             <div className={`bg-white border border-[#E8E0D5] rounded-xl p-3.5 space-y-2 shadow-sm text-[11px] ${(order.address || order.flatNo || tracking?.deliveryAddress) ? "" : "md:col-span-2"}`}>
                                                                 <p className="font-semibold text-[#1A1A1A] text-[12px] mb-1">Payment Summary</p>
-                                                                <div className="flex justify-between text-[#8A8A8A]">
-                                                                    <span>Subtotal ({order.totalItems} item{order.totalItems > 1 ? "s" : ""})</span>
-                                                                    <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.items?.reduce((sum, item) => sum + (item.subtotal || item.price * item.quantity), 0) || order.totalAmount)}</span>
-                                                                </div>
-                                                                {typeof order.totalMakingCharges === 'number' && order.totalMakingCharges > 0 && (
-                                                                    <div className="flex justify-between text-[#8A8A8A]">
-                                                                        <span>Making Charges</span>
-                                                                        <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.totalMakingCharges)}</span>
-                                                                    </div>
-                                                                )}
-                                                                {typeof order.totalHandlingCharges === 'number' && order.totalHandlingCharges > 0 && (
-                                                                    <div className="flex justify-between text-[#8A8A8A]">
-                                                                        <span>Handling Charges</span>
-                                                                        <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.totalHandlingCharges)}</span>
-                                                                    </div>
-                                                                )}
-                                                                {typeof order.totalGstAmount === 'number' && order.totalGstAmount > 0 && (
-                                                                    <div className="flex justify-between text-[#8A8A8A]">
-                                                                        <span>GST</span>
-                                                                        <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(order.totalGstAmount)}</span>
-                                                                    </div>
-                                                                )}
-                                                                {typeof order.totalDiscountAmount === 'number' && order.totalDiscountAmount > 0 && (
-                                                                    <div className="flex justify-between text-emerald-600 font-medium">
-                                                                        <span>Discount</span>
-                                                                        <span>-{DISPLAY_INR(order.totalDiscountAmount)}</span>
-                                                                    </div>
-                                                                )}
-                                                                {order.couponCode ? (
-                                                                    <div className="flex justify-between text-emerald-800 font-bold">
-                                                                        <span className="flex items-center gap-1">
-                                                                            <Tag className="h-3 w-3 text-emerald-600" /> Coupon ({order.couponCode})
-                                                                        </span>
-                                                                        <span className="text-emerald-700">-{DISPLAY_INR(order.couponDiscountAmount || 0)}</span>
-                                                                    </div>
-                                                                ) : typeof order.couponDiscountAmount === 'number' && order.couponDiscountAmount > 0 ? (
-                                                                    <div className="flex justify-between text-emerald-800 font-bold">
-                                                                        <span className="flex items-center gap-1">
-                                                                            <Tag className="h-3 w-3 text-emerald-600" /> Coupon Discount
-                                                                        </span>
-                                                                        <span className="text-emerald-700">-{DISPLAY_INR(order.couponDiscountAmount)}</span>
-                                                                    </div>
-                                                                ) : null}
-                                                                {order.deliveryFee !== null && order.deliveryFee !== undefined && (
-                                                                    <div className="flex justify-between text-[#8A8A8A]">
-                                                                        <span>Delivery Fee</span>
-                                                                        <span className="font-medium text-[#1A1A1A]">{order.deliveryFee > 0 ? DISPLAY_INR(order.deliveryFee) : "FREE"}</span>
-                                                                    </div>
-                                                                )}
-                                                                <div className="flex justify-between text-[#1A1A1A] font-bold pt-2 border-t border-[#F0EBE1] text-[12px]">
-                                                                    <span>Total Paid</span>
-                                                                    <span className="text-[#8B6914] text-[13px]">{DISPLAY_INR(order.totalAmount)}</span>
-                                                                </div>
+                                                                {(() => {
+                                                                    const subtotalAmount =
+                                                                        toOptionalNum(order.subtotal) ??
+                                                                        (order.items?.reduce(
+                                                                            (sum, item) => sum + (Number(item.subtotal) || Number(item.price) * Number(item.quantity)),
+                                                                            0
+                                                                        ) || order.totalAmount);
+                                                                    const makingCharges = toOptionalNum(order.totalMakingCharges);
+                                                                    const handlingCharges = toOptionalNum(order.totalHandlingCharges);
+                                                                    const gstAmount = toOptionalNum(order.totalGstAmount);
+                                                                    const discountAmount = toOptionalNum(order.totalDiscountAmount);
+                                                                    const couponDiscount = toOptionalNum(order.couponDiscountAmount);
+                                                                    const deliveryFee = toOptionalNum(order.deliveryFee);
+
+                                                                    return (
+                                                                        <>
+                                                                            <div className="flex justify-between text-[#8A8A8A]">
+                                                                                <span>Subtotal ({order.totalItems} item{order.totalItems > 1 ? "s" : ""})</span>
+                                                                                <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(subtotalAmount)}</span>
+                                                                            </div>
+                                                                            {makingCharges !== null && (
+                                                                                <div className="flex justify-between text-[#8A8A8A]">
+                                                                                    <span>Making Charges</span>
+                                                                                    <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(makingCharges)}</span>
+                                                                                </div>
+                                                                            )}
+                                                                            {handlingCharges !== null && (
+                                                                                <div className="flex justify-between text-[#8A8A8A]">
+                                                                                    <span>Handling Charges</span>
+                                                                                    <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(handlingCharges)}</span>
+                                                                                </div>
+                                                                            )}
+                                                                            {gstAmount !== null && (
+                                                                                <div className="flex justify-between text-[#8A8A8A]">
+                                                                                    <span>GST</span>
+                                                                                    <span className="font-medium text-[#1A1A1A]">{DISPLAY_INR(gstAmount)}</span>
+                                                                                </div>
+                                                                            )}
+                                                                            {discountAmount !== null && discountAmount > 0 && (
+                                                                                <div className="flex justify-between text-emerald-600 font-medium">
+                                                                                    <span>Discount</span>
+                                                                                    <span>-{DISPLAY_INR(discountAmount)}</span>
+                                                                                </div>
+                                                                            )}
+                                                                            {order.couponCode ? (
+                                                                                <div className="flex justify-between text-emerald-800 font-bold">
+                                                                                    <span className="flex items-center gap-1">
+                                                                                        <Tag className="h-3 w-3 text-emerald-600" /> Coupon ({order.couponCode})
+                                                                                    </span>
+                                                                                    <span className="text-emerald-700">-{DISPLAY_INR(couponDiscount ?? 0)}</span>
+                                                                                </div>
+                                                                            ) : couponDiscount !== null && couponDiscount > 0 ? (
+                                                                                <div className="flex justify-between text-emerald-800 font-bold">
+                                                                                    <span className="flex items-center gap-1">
+                                                                                        <Tag className="h-3 w-3 text-emerald-600" /> Coupon Discount
+                                                                                    </span>
+                                                                                    <span className="text-emerald-700">-{DISPLAY_INR(couponDiscount)}</span>
+                                                                                </div>
+                                                                            ) : null}
+                                                                            {deliveryFee !== null && (
+                                                                                <div className="flex justify-between text-[#8A8A8A]">
+                                                                                    <span>Delivery Fee</span>
+                                                                                    <span className="font-medium text-[#1A1A1A]">{deliveryFee > 0 ? DISPLAY_INR(deliveryFee) : "FREE"}</span>
+                                                                                </div>
+                                                                            )}
+                                                                            <div className="flex justify-between text-[#1A1A1A] font-bold pt-2 border-t border-[#F0EBE1] text-[12px]">
+                                                                                <span>Total Paid</span>
+                                                                                <span className="text-[#8B6914] text-[13px]">{DISPLAY_INR(order.totalAmount)}</span>
+                                                                            </div>
+                                                                        </>
+                                                                    );
+                                                                })()}
                                                                 <div className="pt-1 flex items-center justify-between text-[11px] text-[#6D6D6D]">
                                                                     <div className="flex items-center gap-1.5 min-w-0">
                                                                         <CreditCard className="h-3.5 w-3.5 text-[#8B6914] shrink-0" />
