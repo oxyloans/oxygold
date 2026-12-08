@@ -8,12 +8,6 @@ import { WishlistProvider } from './PhysicalGold/WishlistContext';
 import oxygoldLogo from './assets/oxygoldlogo-wk.webp';
 import ErrorBoundary from './components/ErrorBoundary';
 
-// Eagerly loaded (critical path)
-import Header from './components/Header';
-import Footer from './components/Footer';
-import TollFreeHelplineBadge from './components/TollFreeHelplineBadge';
-import OxyGoldAI from './components/OxyGoldAI';
-
 declare global {
   interface Window {
     gtag?: (command: string, eventName: string, parameters?: Record<string, unknown>) => void;
@@ -40,7 +34,11 @@ const lazy = (importFn: () => Promise<any>) =>
     }
   });
 
-// Lazy loaded pages
+// Lazy loaded pages & layout chrome
+const Header = lazy(() => import('./components/Header'));
+const Footer = lazy(() => import('./components/Footer'));
+const TollFreeHelplineBadge = lazy(() => import('./components/TollFreeHelplineBadge'));
+const OxyGoldAI = lazy(() => import('./components/OxyGoldAI'));
 const Landing = lazy(() => import('./pages/Landing'));
 const HowItWorks = lazy(() => import('./pages/HowItWorks'));
 const BuyGold = lazy(() => import('./pages/BuyGold'));
@@ -251,7 +249,11 @@ function AppContent() {
 
   return (
     <div className="app">
-      {!isAuthPage && !isTestPage && !isFullPageFlow && <Header />}
+      {!isAuthPage && !isTestPage && !isFullPageFlow && (
+        <Suspense fallback={null}>
+          <Header />
+        </Suspense>
+      )}
       <div className="flex-1">
         <ErrorBoundary>
           <Suspense fallback={<PageLoader />}>
@@ -380,11 +382,17 @@ function AppContent() {
         </Suspense>
       </ErrorBoundary>
       </div>
-      {!isAuthPage && !isTestPage && !isFullPageFlow && <Footer />}
+      {!isAuthPage && !isTestPage && !isFullPageFlow && (
+        <Suspense fallback={null}>
+          <Footer />
+        </Suspense>
+      )}
 
       {/* Fixed Floating Toll Free Helpline Badge (ONLY on Landing Page) */}
       {['/', '/oxygold-ai', '/oxygold', '/landing', '/home'].includes(location.pathname.replace(/\/+$/, '') || '/') && (
-        <TollFreeHelplineBadge />
+        <Suspense fallback={null}>
+          <TollFreeHelplineBadge />
+        </Suspense>
       )}
     </div>
   );

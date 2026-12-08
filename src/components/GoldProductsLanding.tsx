@@ -478,7 +478,7 @@ export default function GoldProductsLanding() {
     );
     if (!queue.length) return;
 
-    const startTimer = window.setTimeout(() => {
+    const runPrefetch = () => {
       if (cancelled) return;
       let cursor = 0;
       const concurrency = Math.min(3, queue.length);
@@ -525,11 +525,23 @@ export default function GoldProductsLanding() {
       ).then(() => {
         if (!cancelled) flush();
       });
-    }, 120);
+    };
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const idleId = win.requestIdleCallback
+      ? win.requestIdleCallback(runPrefetch, { timeout: 900 })
+      : window.setTimeout(runPrefetch, 450);
 
     return () => {
       cancelled = true;
-      window.clearTimeout(startTimer);
+      if (win.cancelIdleCallback) {
+        win.cancelIdleCallback(idleId);
+      } else {
+        window.clearTimeout(idleId);
+      }
       if (flushTimer !== null) {
         window.clearTimeout(flushTimer);
       }
@@ -618,14 +630,16 @@ export default function GoldProductsLanding() {
       <div className="relative mx-auto w-full max-w-8xl sm:px-4 px-2 pb-6 pt-4  sm:pb-10 sm:pt-8  lg:pb-8 lg:pt-6">
         {!promoBannerFailed && (
           <div className="mx-auto mb-4 w-full max-w-[650px] overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-6 sm:rounded-2xl">
-            <picture className="block w-full">
+            <picture className="block w-full aspect-[4/1] md:aspect-[3/1]">
               <source
                 media="(min-width: 768px)"
-                srcSet="/comingsoon-wide.jpg"
+                srcSet="/comingsoon-wide.webp"
+                width={1300}
+                height={433}
               />
 
               <img
-                src="/comingsoon-mobile.jpg"
+                src="/comingsoon-mobile.webp"
                 alt="OXYGOLD.AI Jewellery Promotion Banner"
                 width={520}
                 height={130}
@@ -633,7 +647,7 @@ export default function GoldProductsLanding() {
                 decoding="sync"
                 {...({ fetchpriority: "high" } as Record<string, string>)}
                 onError={() => setPromoBannerFailed(true)}
-                className="block w-full h-auto object-contain"
+                className="block w-full h-full object-contain"
               />
             </picture>
           </div>

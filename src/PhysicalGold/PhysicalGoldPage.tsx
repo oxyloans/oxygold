@@ -704,7 +704,6 @@ const PhysicalGoldPage: React.FC = () => {
   return (
     <>
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap');
         * { font-family: 'Inter', sans-serif; }
         .font-display { font-family: 'Playfair Display', serif; }
         .product-grid-scroll::-webkit-scrollbar { width: 4px; }

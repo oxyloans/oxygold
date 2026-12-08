@@ -1,6 +1,5 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Image } from "antd";
 import {
     ArrowLeft,
     Check,
@@ -68,7 +67,8 @@ import { type Order, type OrderItem, resolveS3ImageUrl } from "./physicalGoldDat
 import PhysicalGoldHeader from "./components/Header";
 import Toast, { ToastType } from "./components/Toast";
 import Dropdown from "./components/Dropdown";
-import LocationPickerModal, { LocationPickerResult } from "./components/LocationPickerModal";
+import type { LocationPickerResult } from "./components/LocationPickerModal";
+const LocationPickerModal = React.lazy(() => import("./components/LocationPickerModal"));
 import { FaLocationCrosshairs } from "react-icons/fa6";
 import TokenManager from "../utils/tokenManager";
 import { validateEmail, validateMobileNumber, formatMobileNumber, validatePincode, getPincodeError, formatPincode } from "./utils/validations";
@@ -381,6 +381,7 @@ const ProfilePage: React.FC = () => {
     const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const [showLocationPicker, setShowLocationPicker] = useState(false);
+    const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
 
     // Helpdesk Conversational & Modal State
     const [replyTextMap, setReplyTextMap] = useState<Record<number, string>>({});
@@ -2832,19 +2833,23 @@ const ProfilePage: React.FC = () => {
                                                                             (!fileName.includes(".") && !!filePath);
 
                                                                         return isImg ? (
-                                                                            <div
+                                                                            <button
+                                                                                type="button"
                                                                                 key={doc.userDocumentId || docIdx}
-                                                                                className="inline-block rounded-lg overflow-hidden border border-[#E8E0D5] bg-white hover:border-[#8B6914] shadow-xs transition"
+                                                                                onClick={() => setPreviewAttachment({ src: resolvedUrl, alt: fileName })}
+                                                                                aria-label={`Preview ${fileName}`}
+                                                                                className="inline-block rounded-lg overflow-hidden border border-[#E8E0D5] bg-white hover:border-[#8B6914] shadow-xs transition p-0 cursor-pointer"
                                                                             >
-                                                                                <Image
+                                                                                <img
                                                                                     src={resolvedUrl}
                                                                                     alt={fileName}
                                                                                     width={52}
                                                                                     height={52}
-                                                                                    style={{ objectFit: "cover", display: "block" }}
-                                                                                    className="cursor-pointer"
+                                                                                    loading="lazy"
+                                                                                    decoding="async"
+                                                                                    className="block h-[52px] w-[52px] object-cover"
                                                                                 />
-                                                                            </div>
+                                                                            </button>
                                                                         ) : (
                                                                             <a
                                                                                 key={doc.userDocumentId || docIdx}
@@ -2986,19 +2991,23 @@ const ProfilePage: React.FC = () => {
                                                                                     (!fName.includes(".") && !!fPath);
 
                                                                                 return isImg ? (
-                                                                                    <div
+                                                                                    <button
+                                                                                        type="button"
                                                                                         key={doc.userDocumentId || dIdx}
-                                                                                        className="inline-block rounded-lg overflow-hidden border border-[#E8E0D5] bg-white hover:border-[#8B6914] shadow-xs transition"
+                                                                                        onClick={() => setPreviewAttachment({ src: rUrl, alt: fName })}
+                                                                                        aria-label={`Preview ${fName}`}
+                                                                                        className="inline-block rounded-lg overflow-hidden border border-[#E8E0D5] bg-white hover:border-[#8B6914] shadow-xs transition p-0 cursor-pointer"
                                                                                     >
-                                                                                        <Image
+                                                                                        <img
                                                                                             src={rUrl}
                                                                                             alt={fName}
                                                                                             width={56}
                                                                                             height={56}
-                                                                                            style={{ objectFit: "cover", display: "block" }}
-                                                                                            className="cursor-pointer"
+                                                                                            loading="lazy"
+                                                                                            decoding="async"
+                                                                                            className="block h-[56px] w-[56px] object-cover"
                                                                                         />
-                                                                                    </div>
+                                                                                    </button>
                                                                                 ) : (
                                                                                     <a
                                                                                         key={doc.userDocumentId || dIdx}
@@ -3388,17 +3397,48 @@ const ProfilePage: React.FC = () => {
                 </div>
             )}
 
+            {previewAttachment && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={previewAttachment.alt}
+                    onClick={() => setPreviewAttachment(null)}
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="relative max-h-[90vh] max-w-3xl overflow-hidden rounded-xl bg-white p-2 shadow-2xl"
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setPreviewAttachment(null)}
+                            aria-label="Close image preview"
+                            className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 transition cursor-pointer"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                        <img
+                            src={previewAttachment.src}
+                            alt={previewAttachment.alt}
+                            className="max-h-[82vh] w-auto max-w-full rounded-lg object-contain"
+                        />
+                    </div>
+                </div>
+            )}
+
             {/* ── MYNTRA / FLIPKART STYLE LOCATION PICKER MODAL ── */}
             {showLocationPicker && (
-                <LocationPickerModal
-                    isOpen={showLocationPicker}
-                    onClose={() => setShowLocationPicker(false)}
-                    onConfirm={handleLocationPicked}
-                    initialLat={s.addrForm.latitude}
-                    initialLng={s.addrForm.longitude}
-                    initialAddress={s.addrForm.address}
-                    googleApiKey={GOOGLE_API_KEY}
-                />
+                <Suspense fallback={null}>
+                    <LocationPickerModal
+                        isOpen={showLocationPicker}
+                        onClose={() => setShowLocationPicker(false)}
+                        onConfirm={handleLocationPicked}
+                        initialLat={s.addrForm.latitude}
+                        initialLng={s.addrForm.longitude}
+                        initialAddress={s.addrForm.address}
+                        googleApiKey={GOOGLE_API_KEY}
+                    />
+                </Suspense>
             )}
         </div>
     );
