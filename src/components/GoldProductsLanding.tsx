@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { ProductVariant, resolveS3ImageUrl } from "../PhysicalGold/physicalGoldData";
-import { fetchGoldSilverRateBreakdown, fetchProductVariants, GoldSilverRateBreakdown } from "../PhysicalGold/physicalGoldService";
+import { fetchGoldSilverRateBreakdown, fetchProductVariants, GoldSilverRateBreakdown, isEntityActive } from "../PhysicalGold/physicalGoldService";
 
 const INITIAL_VISIBLE_PRODUCTS =
   typeof window !== "undefined" && window.innerWidth >= 1280 ? 5 : 4;
@@ -87,10 +87,21 @@ function mapCategoryResponseToProducts(data: unknown): Product[] {
 
   const categoryData = data as CategoryResponse[];
   return categoryData
-    .filter((item) => item.status === "ACTIVE")
+    .filter((item) => isEntityActive(item.status))
     .flatMap((parentCategory) =>
       (parentCategory.products ?? [])
-        .filter((product) => !product.status || product.status === "ACTIVE")
+        .filter((product) => {
+          if (!isEntityActive(product.status)) return false;
+          const embedded =
+            product.variants ??
+            product.listVariantResponse ??
+            product.productVariants ??
+            product.variantResponses;
+          if (Array.isArray(embedded) && embedded.length > 0) {
+            return Boolean(pickPrimaryVariant(embedded));
+          }
+          return true;
+        })
         .map<Product>((product) => {
           const primaryEmbedded = pickPrimaryVariant(
             product.variants ??
@@ -180,11 +191,10 @@ function pickPrimaryVariant<
   return (
     variants.find(
       (v) =>
-        (!v.status || v.status === "ACTIVE") &&
+        isEntityActive(v.status) &&
         (v.stockQuantity == null || Number(v.stockQuantity) > 0)
     ) ||
-    variants.find((v) => !v.status || v.status === "ACTIVE") ||
-    variants[0]
+    variants.find((v) => isEntityActive(v.status))
   );
 }
 
@@ -251,15 +261,19 @@ export default function GoldProductsLanding() {
 
   const fetchBreakupForProduct = useCallback(async (product: Product) => {
     const productId = product.id;
-    if (fetchingRef.current.has(productId)) return;
+    if (!isEntityActive(product.status) || fetchingRef.current.has(productId)) return;
     fetchingRef.current.add(productId);
     setLoadingBreakupId(productId);
     try {
-      let targetVariantId: string | number = product.variantId || productId;
-      if (!product.variantId) {
-        const { variants } = await fetchProductVariants(String(productId), {
+      let targetVariantId: string | number | null = product.variantId || null;
+      if (!targetVariantId) {
+        const { product: fetchedProduct, variants } = await fetchProductVariants(String(productId), {
           includeImages: false,
         });
+        if (fetchedProduct && !isEntityActive(fetchedProduct.status)) {
+          setVariantSettled((prev) => ({ ...prev, [productId]: true }));
+          return;
+        }
         const primaryVariant = pickPrimaryVariant(variants);
         if (primaryVariant) {
           setVariantCache((prev) => ({ ...prev, [productId]: primaryVariant }));
@@ -267,6 +281,7 @@ export default function GoldProductsLanding() {
         }
         setVariantSettled((prev) => ({ ...prev, [productId]: true }));
       }
+      if (!targetVariantId) return;
       const data = await fetchGoldSilverRateBreakdown(targetVariantId);
       if (data) {
         setBreakupCache((prev) => ({ ...prev, [productId]: data }));
@@ -440,19 +455,29 @@ export default function GoldProductsLanding() {
       if (existing) return existing;
 
       const promise = (async () => {
+        if (!isEntityActive(product.status)) {
+          return { variant: undefined, breakup: undefined };
+        }
         let primaryVariant = sharedVariantCache.get(product.id);
-        let targetVariantId: string | number =
-          product.variantId || primaryVariant?.id || product.id;
+        let targetVariantId: string | number | undefined =
+          product.variantId || primaryVariant?.id;
 
-        if (!product.variantId && !primaryVariant) {
-          const { variants } = await fetchProductVariants(String(product.id), {
+        if (!targetVariantId) {
+          const { product: fetchedProduct, variants } = await fetchProductVariants(String(product.id), {
             includeImages: false,
           });
+          if (fetchedProduct && !isEntityActive(fetchedProduct.status)) {
+            return { variant: undefined, breakup: undefined };
+          }
           primaryVariant = pickPrimaryVariant(variants);
           if (primaryVariant) {
             sharedVariantCache.set(product.id, primaryVariant);
             targetVariantId = primaryVariant.id;
           }
+        }
+
+        if (!targetVariantId) {
+          return { variant: primaryVariant, breakup: undefined };
         }
 
         let breakup = sharedBreakupCache.get(product.id);

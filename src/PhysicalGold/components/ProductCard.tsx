@@ -22,6 +22,8 @@ import {
 import { 
   fetchProductVariants, 
   fetchGoldSilverRateBreakdown, 
+  getActiveAvailableVariants,
+  isEntityActive,
   GoldSilverRateBreakdown 
 } from "../physicalGoldService";
 import "../styles.css";
@@ -130,17 +132,29 @@ const ProductCard: React.FC<ProductCardProps> = ({
     let vId = variantId || selected?.id;
     if (!vId && options.length > 0) vId = options[0].id;
     
+    if (!isEntityActive(product.status)) {
+      setUnavailable(true);
+      setOfferError("Product is currently unavailable.");
+      return;
+    }
     setShowOfferPopover(true);
     if (!vId) {
       try {
         setLoadingOffer(true);
         const res = await fetchProductVariants(product.id);
-        const avail = res.variants.filter(v => v.stockQuantity > 0);
+        const avail = getActiveAvailableVariants(res, product);
         if (avail.length > 0) {
           vId = avail[0].id;
           setSelectedId(String(vId));
+        } else {
+          setUnavailable(true);
+          setOfferError("Currently unavailable.");
+          setLoadingOffer(false);
+          return;
         }
-      } catch { /* ignore */ }
+      } catch {
+        setLoadingOffer(false);
+      }
     }
     if (!vId) return;
 
@@ -172,11 +186,22 @@ const ProductCard: React.FC<ProductCardProps> = ({
     try {
       let variant = selected;
       let currentProduct = cartProduct;
+      if (!isEntityActive(currentProduct?.status)) {
+        setUnavailable(true);
+        setMessage("Currently unavailable.");
+        return;
+      }
       if (!options.length) {
         const response = await fetchProductVariants(product.id);
         currentProduct = response.product || product;
         setCartProduct(currentProduct);
-        const available = response.variants.filter(v => v.stockQuantity > 0);
+        if (!isEntityActive(currentProduct?.status)) {
+          setOptions([]);
+          setUnavailable(true);
+          setMessage("Currently unavailable.");
+          return;
+        }
+        const available = getActiveAvailableVariants(response, product);
         setOptions(available);
         if (!available.length) {
           setUnavailable(true);
@@ -190,7 +215,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
           return;
         }
       }
-      if (!variant) return;
+      if (!variant || !isEntityActive(variant.status)) return;
       await addToCart(currentProduct, variant);
       setMessage("Added to cart.");
     } catch (error) {
@@ -219,11 +244,22 @@ const ProductCard: React.FC<ProductCardProps> = ({
     try {
       let variant = selected;
       let currentProduct = cartProduct;
+      if (!isEntityActive(currentProduct?.status)) {
+        setUnavailable(true);
+        setMessage("Currently unavailable.");
+        return;
+      }
       if (!options.length) {
         const response = await fetchProductVariants(product.id);
         currentProduct = response.product || product;
         setCartProduct(currentProduct);
-        const available = response.variants.filter(v => v.stockQuantity > 0);
+        if (!isEntityActive(currentProduct?.status)) {
+          setOptions([]);
+          setUnavailable(true);
+          setMessage("Currently unavailable.");
+          return;
+        }
+        const available = getActiveAvailableVariants(response, product);
         setOptions(available);
         if (!available.length) {
           setUnavailable(true);
@@ -233,7 +269,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
         variant = available[0];
         setSelectedId(String(variant.id));
       }
-      if (!variant) return;
+      if (!variant || !isEntityActive(variant.status)) return;
       await addToCart(currentProduct, variant);
       navigate("/physical-gold/cart");
     } catch (error) {
@@ -251,12 +287,22 @@ const ProductCard: React.FC<ProductCardProps> = ({
 
   // Pre-fetch variants on mount and prefetch breakup for default variant
   useEffect(() => {
+    if (!isEntityActive(product.status)) {
+      setUnavailable(true);
+      setOptions([]);
+      return;
+    }
     let cancelled = false;
     fetchProductVariants(product.id).then(async response => {
       if (cancelled) return;
-      const available = response.variants.filter(v => v.stockQuantity > 0);
-      if (!available.length) { setUnavailable(true); return; }
-      setCartProduct(response.product || product);
+      const fetchedProduct = response.product || product;
+      setCartProduct(fetchedProduct);
+      const available = getActiveAvailableVariants(response, product);
+      if (!available.length) {
+        setOptions([]);
+        setUnavailable(true);
+        return;
+      }
       setOptions(available);
       const firstId = String(available[0].id);
       setSelectedId(firstId);

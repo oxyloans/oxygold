@@ -27,6 +27,22 @@ export default defineConfig({
           if (id.includes('lucide-react')) {
             return 'icons';
           }
+          if (id.includes('antd') || id.includes('@ant-design') || id.includes('rc-')) {
+            return 'antd-vendor';
+          }
+          if (
+            id.includes('react-markdown') ||
+            id.includes('remark-') ||
+            id.includes('rehype-') ||
+            id.includes('highlight.js') ||
+            id.includes('katex') ||
+            id.includes('micromark') ||
+            id.includes('mdast') ||
+            id.includes('hast') ||
+            id.includes('unist')
+          ) {
+            return 'markdown-vendor';
+          }
         },
       },
     },

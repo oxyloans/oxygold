@@ -1,26 +1,27 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import { isAdminLoggedIn } from '../../services/adminService';
-import Dashboard from '../../pages/Dashboard';
-import Orders from '../../pages/Orders';
-import ActiveOrders from '../../pages/ActiveOrders';
-import AllOrders from '../../pages/AllOrders';
-import AssignedOrders from '../../pages/AssignedOrders';
-import CatalogUpload from '../../pages/CatalogUpload';
-import Products from '../../pages/Products';
-import Settings from '../../pages/Settings';
-import Users from '../../pages/Users';
-import Helpdesk from '../../pages/Helpdesk';
-import DeliveryTeam from '../../pages/DeliveryTeam';
-import DeliveryBoyOrders from '../../pages/DeliveryBoyOrders';
-import Reviews from '../../pages/Reviews';
-import DeliveryPricing from '../../pages/DeliveryPricing';
-import MetalFees from '../../pages/MetalFees';
-import HandlingFee from '../../pages/HandlingFee';
-import Coupons from '../../pages/Coupons';
-import UsersAppliedCoupons from '../../pages/UsersAppliedCoupons';
+
+const Dashboard = lazy(() => import('../../pages/Dashboard'));
+const Orders = lazy(() => import('../../pages/Orders'));
+const ActiveOrders = lazy(() => import('../../pages/ActiveOrders'));
+const AllOrders = lazy(() => import('../../pages/AllOrders'));
+const AssignedOrders = lazy(() => import('../../pages/AssignedOrders'));
+const CatalogUpload = lazy(() => import('../../pages/CatalogUpload'));
+const Products = lazy(() => import('../../pages/Products'));
+const Settings = lazy(() => import('../../pages/Settings'));
+const Users = lazy(() => import('../../pages/Users'));
+const Helpdesk = lazy(() => import('../../pages/Helpdesk'));
+const DeliveryTeam = lazy(() => import('../../pages/DeliveryTeam'));
+const DeliveryBoyOrders = lazy(() => import('../../pages/DeliveryBoyOrders'));
+const Reviews = lazy(() => import('../../pages/Reviews'));
+const DeliveryPricing = lazy(() => import('../../pages/DeliveryPricing'));
+const MetalFees = lazy(() => import('../../pages/MetalFees'));
+const HandlingFee = lazy(() => import('../../pages/HandlingFee'));
+const Coupons = lazy(() => import('../../pages/Coupons'));
+const UsersAppliedCoupons = lazy(() => import('../../pages/UsersAppliedCoupons'));
 
 const AdminLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -41,27 +42,29 @@ const AdminLayout: React.FC = () => {
 
         <main className="flex-1 overflow-x-hidden px-3 py-4 sm:px-4 md:px-5 lg:px-6 lg:py-6">
           <div className="mx-auto w-full max-w-[1600px]">
-            <Routes>
-              <Route path="dashboard" element={<Dashboard />} />
-              <Route path="orders" element={<Orders />} />
-              <Route path="active-orders" element={<ActiveOrders />} />
-              <Route path="assigned-orders" element={<AssignedOrders />} />
-              <Route path="all-orders" element={<AllOrders />} />
-              <Route path="catalog-upload" element={<CatalogUpload />} />
-              <Route path="products" element={<Products />} />
-              <Route path="settings" element={<Settings />} />
-              <Route path="users" element={<Users />} />
-              <Route path="helpdesk" element={<Helpdesk />} />
-              <Route path="delivery" element={<DeliveryTeam />} />
-              <Route path="delivery/:boyId/orders" element={<DeliveryBoyOrders />} />
-              <Route path="delivery-pricing" element={<DeliveryPricing />} />
-              <Route path="metal-fees" element={<MetalFees />} />
-              <Route path="handling-fee" element={<HandlingFee />} />
-              <Route path="reviews" element={<Reviews />} />
-              <Route path="coupons" element={<Coupons />} />
-              <Route path="coupons/:couponId/users" element={<UsersAppliedCoupons />} />
-              <Route path="/" element={<Navigate to="dashboard" replace />} />
-            </Routes>
+            <Suspense fallback={null}>
+              <Routes>
+                <Route path="dashboard" element={<Dashboard />} />
+                <Route path="orders" element={<Orders />} />
+                <Route path="active-orders" element={<ActiveOrders />} />
+                <Route path="assigned-orders" element={<AssignedOrders />} />
+                <Route path="all-orders" element={<AllOrders />} />
+                <Route path="catalog-upload" element={<CatalogUpload />} />
+                <Route path="products" element={<Products />} />
+                <Route path="settings" element={<Settings />} />
+                <Route path="users" element={<Users />} />
+                <Route path="helpdesk" element={<Helpdesk />} />
+                <Route path="delivery" element={<DeliveryTeam />} />
+                <Route path="delivery/:boyId/orders" element={<DeliveryBoyOrders />} />
+                <Route path="delivery-pricing" element={<DeliveryPricing />} />
+                <Route path="metal-fees" element={<MetalFees />} />
+                <Route path="handling-fee" element={<HandlingFee />} />
+                <Route path="reviews" element={<Reviews />} />
+                <Route path="coupons" element={<Coupons />} />
+                <Route path="coupons/:couponId/users" element={<UsersAppliedCoupons />} />
+                <Route path="/" element={<Navigate to="dashboard" replace />} />
+              </Routes>
+            </Suspense>
           </div>
         </main>
       </div>

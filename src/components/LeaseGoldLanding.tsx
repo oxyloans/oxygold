@@ -2027,7 +2027,7 @@ export default function LeaseGoldLanding() {
               src={leaseGoldVideo}
               controls
               playsInline
-              preload="metadata"
+              preload="none"
               className="block aspect-[9/16] max-h-[76dvh] w-full rounded-xl bg-black object-contain"
             >
               Your browser does not support video playback.

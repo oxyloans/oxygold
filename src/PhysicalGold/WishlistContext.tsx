@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { PhysicalGoldProduct, firstProductImageUrl } from "./physicalGoldData";
-import { fetchWishlistService, addToWishlistService, removeFromWishlistService, fetchProductImageURLs, fetchProductVariants, fetchMainCategories } from "./physicalGoldService";
+import { fetchWishlistService, addToWishlistService, removeFromWishlistService, fetchProductImageURLs, fetchProductVariants, fetchMainCategories, isEntityActive } from "./physicalGoldService";
 
 interface WishlistContextType {
   wishlist: PhysicalGoldProduct[];
@@ -50,7 +50,6 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
             const imageUrl = firstProductImageUrl(productImages);
 
             const { product: fullProduct } = await fetchProductVariants(item.productId.toString());
-            console.log(item);
             let categoryId = item.categoryId?.toString() || "";
             let categoryName = item.categoryName || "";
             let subCategoryName = item.subCategoryName || "";
@@ -76,7 +75,7 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
               categoryId: categoryId,
               categoryName: categoryName,
               subCategoryName: subCategoryName,
-              status: item.status || "",
+              status: fullProduct?.status || item.status || "",
               wishlistId: item.wishlistId
             } as PhysicalGoldProduct;
           })
@@ -111,6 +110,10 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
       return { success: true, message: "Product added to Wishlist" };
     }
     try {
+      if (!isEntityActive(product.status)) {
+        return { success: false, message: "This product is currently unavailable." };
+      }
+
       setWishlist((prev) => {
         if (prev.some((p) => p.id === product.id)) return prev;
         return [...prev, product];
@@ -120,9 +123,16 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
 
       if (!finalVariantId) {
         try {
-          const { variants } = await fetchProductVariants(product.id);
-          if (variants && variants.length > 0) {
-            finalVariantId = parseInt(variants[0].id) || 0;
+          const { product: fullProduct, variants } = await fetchProductVariants(product.id);
+          if (fullProduct && !isEntityActive(fullProduct.status)) {
+            await refreshWishlist();
+            return { success: false, message: "This product is currently unavailable." };
+          }
+          const activeVariant =
+            variants?.find((v) => isEntityActive(v.status) && v.stockQuantity > 0) ||
+            variants?.find((v) => isEntityActive(v.status));
+          if (activeVariant) {
+            finalVariantId = parseInt(activeVariant.id) || 0;
           }
         } catch (e) {
           console.error("Failed to fetch variants for wishlist item", e);

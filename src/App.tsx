@@ -71,6 +71,7 @@ const PrivacyPolicy = lazy(() => import('./PhysicalGold/PrivacyPolicy'));
 const TermsConditionsPhysical = lazy(() => import('./PhysicalGold/TermsConditions'));
 const ShippingPolicy = lazy(() => import('./PhysicalGold/ShippingPolicy'));
 const ReturnRefundPolicy = lazy(() => import('./PhysicalGold/ReturnRefundPolicy'));
+const ReturnRefundExchangePolicy = lazy(() => import('./PhysicalGold/ReturnRefundExchangePolicy'));
 const FAQPage = lazy(() => import('./PhysicalGold/FAQPage'));
 const CookiePolicy = lazy(() => import('./PhysicalGold/CookiePolicy'));
 const CancellationPolicy = lazy(() => import('./PhysicalGold/CancellationPolicy'));
@@ -306,6 +307,7 @@ function AppContent() {
             <Route path="/terms" element={<Navigate to="/terms-conditions" replace />} />
             <Route path="/privacy" element={<Navigate to="/physical-gold/privacy-policy" replace />} />
             <Route path="/privacy-policy" element={<Navigate to="/physical-gold/privacy-policy" replace />} />
+            <Route path="/return-refund-exchange-policy" element={<Navigate to="/physical-gold/return-refund-exchange-policy" replace />} />
             <Route path="/contact" element={<Navigate to="/" replace />} />
             <Route path="/sell-success" element={<SellSuccess />} />
             <Route path="/portfolio" element={<Portfolio />} />
@@ -321,6 +323,7 @@ function AppContent() {
               <Route path="/physical-gold/terms-conditions" element={<TermsConditionsPhysical />} />
               <Route path="/physical-gold/shipping-policy" element={<ShippingPolicy />} />
               <Route path="/physical-gold/return-refund-policy" element={<ReturnRefundPolicy />} />
+              <Route path="/physical-gold/return-refund-exchange-policy" element={<ReturnRefundExchangePolicy />} />
               <Route path="/physical-gold/faq" element={<FAQPage />} />
               <Route path="/physical-gold/cookie-policy" element={<CookiePolicy />} />
               <Route path="/physical-gold/cancellation-policy" element={<CancellationPolicy />} />

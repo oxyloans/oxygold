@@ -401,6 +401,24 @@ export const fetchProductImageURLs = async (
   }
 };
 
+export const isEntityActive = (status?: string | null): boolean => {
+  const normalized = status?.trim().toUpperCase();
+  return !normalized || normalized === "ACTIVE";
+};
+
+export const getActiveAvailableVariants = (
+  response: { variants: ProductVariant[]; product?: PhysicalGoldProduct | null },
+  fallbackProduct?: PhysicalGoldProduct | null,
+): ProductVariant[] => {
+  const targetProduct = response.product || fallbackProduct;
+  if (targetProduct && !isEntityActive(targetProduct.status)) {
+    return [];
+  }
+  return (response.variants || []).filter(
+    (v) => isEntityActive(v.status) && Number(v.stockQuantity) > 0,
+  );
+};
+
 export const fetchMainCategories = async (): Promise<Category[]> => {
   const response = await authenticatedFetch(
     `${BASE_URL}/admin/categories/parents`,
@@ -415,7 +433,7 @@ export const fetchMainCategories = async (): Promise<Category[]> => {
   const data = await response.json();
 
   return (Array.isArray(data) ? data : [])
-    .filter((item: any) => item && item.id)
+    .filter((item: any) => item && item.id && isEntityActive(item.status))
     .map((item: any) => ({
       id: item.id.toString(),
       name: item.name || "",
@@ -438,7 +456,7 @@ export const fetchSubCategories = async (
   const data = await response.json();
 
   return (Array.isArray(data) ? data : [])
-    .filter((item: any) => item && item.id)
+    .filter((item: any) => item && item.id && isEntityActive(item.status))
     .map((item: any) => ({
       id: item.id.toString(),
       categoryId: item.parentId ? item.parentId.toString() : parentId,
@@ -459,8 +477,8 @@ export const fetchProducts = async (
       await getResponseErrorMessage(response, "Failed to fetch products"),
     );
   const data = await response.json();
-  const mappedData = data
-    .filter((item: any) => item && item.id) // Filter out null/undefined items
+  const mappedData = (Array.isArray(data) ? data : [])
+    .filter((item: any) => item && item.id && isEntityActive(item.status))
     .map((item: any) => ({
       id: item.id.toString(),
       productName: item.productName || item.name || "",
@@ -509,7 +527,9 @@ export const fetchProductVariants = async (
   const productImages = includeImages
     ? await fetchProductImageURLs(productId)
     : null;
-  const variants = variantsData.listVariantResponse.map((item: any) => ({
+  const variants = (Array.isArray(variantsData?.listVariantResponse) ? variantsData.listVariantResponse : [])
+    .filter((item: any) => item && isEntityActive(item.status))
+    .map((item: any) => ({
     id: item.id.toString(),
     price: item.price,
     discountedPrice: item.discountedPrice,
@@ -1147,6 +1167,18 @@ export const searchProducts = async (params: {
   );
   const data = await response.json();
   if (!response.ok) throw new Error(data?.message || "Search failed");
+  const filterActiveResults = (container: any) => {
+    if (!container || !Array.isArray(container.results)) return;
+    const filtered = container.results.filter((row: any) => isEntityActive(row?.status));
+    if (filtered.length !== container.results.length) {
+      const removed = container.results.length - filtered.length;
+      container.results = filtered;
+      if (typeof container.total === "number") container.total = Math.max(0, container.total - removed);
+      if (typeof container.totalElements === "number") container.totalElements = Math.max(0, container.totalElements - removed);
+    }
+  };
+  filterActiveResults(data);
+  filterActiveResults(data?.data);
   return data;
 };
 

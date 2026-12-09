@@ -18,6 +18,7 @@ type OxyGoldFooterProps = {
 const DEFAULT_LINKS: LinkItem[] = [
   { label: "Terms & Conditions", href: "/terms" },
   { label: "Privacy Policy", href: "/privacy" },
+  { label: "Return, Refund & Exchange Policy", href: "/physical-gold/return-refund-exchange-policy" },
   { label: "Contact Us", href: "/contact" },
 ];
 

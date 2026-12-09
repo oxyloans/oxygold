@@ -10,6 +10,7 @@ import {
   Minus,
   Plus,
   Share2,
+  ChevronLeft,
   ChevronRight,
   Camera,
   Package,
@@ -40,6 +41,9 @@ import "./styles.css";
 /** Compact cards live here so no changes to the shared ProductCard are required. */
 
 /** Format duplicate price endpoints once, retaining meaningful ranges. */
+const isStatusActive = (status?: string | null): boolean =>
+  !status || status.trim().toUpperCase() === "ACTIVE";
+
 function displayPrice(value: unknown): string {
   if (value == null || value === "") return "Price on request";
   const text = String(value).trim();
@@ -222,6 +226,7 @@ const ProductDetailsPage: React.FC = () => {
   const { categoryId, categoryName, subCategoryId, subCategoryName, fromWishlist } = (location.state as any) || {};
 
   const [toast, setToast] = useState<{ message: string; type: "success" | "info" | "warning" | "error" } | null>(null);
+  const [buyNowBusy, setBuyNowBusy] = useState(false);
 
   const [product, setProduct] = useState<PhysicalGoldProduct | null>(null);
   const [variants, setVariants] = useState<ProductVariant[]>([]);
@@ -231,6 +236,9 @@ const ProductDetailsPage: React.FC = () => {
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState("product");
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [isImageZoomHovered, setIsImageZoomHovered] = useState(false);
+  const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
+  const [isImageLightboxOpen, setIsImageLightboxOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [relatedProducts, setRelatedProducts] = useState<PhysicalGoldProduct[]>([]);
   const [similarProducts, setSimilarProducts] = useState<PhysicalGoldProduct[]>([]);
@@ -367,79 +375,105 @@ const ProductDetailsPage: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
+    let cancelled = false;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+
     const loadProduct = async () => {
       try {
         setLoading(true);
+        setProduct(null);
+        setVariants([]);
+        setPriceBreakdown(null);
+        setSimilarProducts([]);
+        setExploreMoreProducts([]);
+        setRelatedProducts([]);
+        setReviews([]);
+        setReviewsTotalElements(0);
+
         const { product: p, variants: v } = await fetchProductVariants(id);
+        if (cancelled) return;
+
+        const activeVariants = (v || []).filter((variant) => isStatusActive(variant.status));
+
+        if (!p || !isStatusActive(p.status) || activeVariants.length === 0) {
+          setProduct(null);
+          setVariants([]);
+          setShowDiscountModal(false);
+          return;
+        }
+
         setSelectedImageIndex(0);
+        setIsImageZoomHovered(false);
+        setIsImageLightboxOpen(false);
         setQuantity(1);
         setProduct(p);
-        setVariants(v);
+        setVariants(activeVariants);
         setShowDiscountModal(false);
-        if (v.length > 0) {
-          setSelectedPurity(v[0].purity);
-          setSelectedWeight(v[0].weight.toString());
-          setSelectedSize(v[0].size || "");
-        }
+        setSelectedPurity(activeVariants[0].purity);
+        setSelectedWeight(activeVariants[0].weight.toString());
+        setSelectedSize(activeVariants[0].size || "");
+
+        loadReviews(0);
 
         // Fetch recommendations
         try {
           const recommendations = await fetchProductRecommendations(id);
+          if (cancelled) return;
+          const mapRecommendationProducts = (items: any[]): PhysicalGoldProduct[] =>
+            items
+              .filter((item) => isStatusActive(item.status))
+              .map((item) => ({
+                id: item.id.toString(),
+                productName: item.name,
+                imageUrl: resolveS3ImageUrl(item.frontViewurl) || "",
+                priceRange: item.priceRange || `₹${item.price?.toLocaleString('en-IN')}`,
+                discountedPriceRange: item.discountedPriceRange,
+                description: item.description,
+                subCategoryId: item.categoryId?.toString(),
+                categoryName: item.categoryName,
+                status: item.status,
+                basePriceDiscountType: item.basePriceDiscountType,
+                basePriceDiscountValue: item.basePriceDiscountValue,
+                basePriceDiscountStart: item.basePriceDiscountStart,
+                basePriceDiscountEnd: item.basePriceDiscountEnd,
+                discountedPrice: item.discountedPrice,
+                price: item.price,
+              }));
           if (recommendations.similarProducts) {
-            setSimilarProducts(recommendations.similarProducts.map((item: any) => ({
-              id: item.id.toString(),
-              productName: item.name,
-              imageUrl: resolveS3ImageUrl(item.frontViewurl) || "",
-              priceRange: item.priceRange || `₹${item.price?.toLocaleString('en-IN')}`,
-              discountedPriceRange: item.discountedPriceRange,
-              description: item.description,
-              subCategoryId: item.categoryId?.toString(),
-              categoryName: item.categoryName,
-              status: item.status,
-              basePriceDiscountType: item.basePriceDiscountType,
-              basePriceDiscountValue: item.basePriceDiscountValue,
-              basePriceDiscountStart: item.basePriceDiscountStart,
-              basePriceDiscountEnd: item.basePriceDiscountEnd,
-              discountedPrice: item.discountedPrice,
-              price: item.price,
-            })));
+            setSimilarProducts(mapRecommendationProducts(recommendations.similarProducts));
           }
           if (recommendations.exploreMoreProducts) {
-            setExploreMoreProducts(recommendations.exploreMoreProducts.map((item: any) => ({
-              id: item.id.toString(),
-              productName: item.name,
-              imageUrl: resolveS3ImageUrl(item.frontViewurl) || "",
-              priceRange: item.priceRange || `₹${item.price?.toLocaleString('en-IN')}`,
-              discountedPriceRange: item.discountedPriceRange,
-              description: item.description,
-              subCategoryId: item.categoryId?.toString(),
-              categoryName: item.categoryName,
-              status: item.status,
-              basePriceDiscountType: item.basePriceDiscountType,
-              basePriceDiscountValue: item.basePriceDiscountValue,
-              basePriceDiscountStart: item.basePriceDiscountStart,
-              basePriceDiscountEnd: item.basePriceDiscountEnd,
-              discountedPrice: item.discountedPrice,
-              price: item.price,
-            })));
+            setExploreMoreProducts(mapRecommendationProducts(recommendations.exploreMoreProducts));
           }
         } catch (error) {
           console.error("Failed to load recommendations:", error);
         }
 
-        if (p?.subCategoryId) {
+        if (!cancelled && p?.subCategoryId) {
           const related = await fetchProducts(p.subCategoryId);
-          setRelatedProducts(related.filter((rp) => rp.id !== id).slice(0, 4));
+          if (!cancelled) {
+            setRelatedProducts(
+              related.filter((rp) => rp.id !== id && isStatusActive(rp.status)).slice(0, 4)
+            );
+          }
         }
       } catch (error) {
-        console.error("Failed to load product:", error);
+        if (!cancelled) {
+          console.error("Failed to load product:", error);
+          setProduct(null);
+          setVariants([]);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
     loadProduct();
-    loadReviews(0);
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, loadReviews]);
 
   useEffect(() => {
@@ -524,6 +558,40 @@ const ProductDetailsPage: React.FC = () => {
     return images;
   }, [product]);
 
+  const getNormalizedCursorPos = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: 50, y: 50 };
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    return { x, y };
+  }, []);
+
+  const canFineHover = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  const openImageLightbox = useCallback(() => {
+    if (!productImages[selectedImageIndex]) return;
+    setIsImageZoomHovered(false);
+    setIsImageLightboxOpen(true);
+  }, [productImages, selectedImageIndex]);
+
+  useEffect(() => {
+    if (!isImageLightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsImageLightboxOpen(false);
+      } else if (e.key === "ArrowLeft" && productImages.length > 1) {
+        setSelectedImageIndex((prev) => (prev - 1 + productImages.length) % productImages.length);
+      } else if (e.key === "ArrowRight" && productImages.length > 1) {
+        setSelectedImageIndex((prev) => (prev + 1) % productImages.length);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isImageLightboxOpen, productImages.length]);
+
   const handleAddToCart = useCallback(async () => {
     if (!TokenManager.getInstance().isLoggedIn()) {
 
@@ -546,6 +614,7 @@ const ProductDetailsPage: React.FC = () => {
   }, [addToCart, product, selectedVariant, navigate, location]);
 
   const handleBuyNow = useCallback(async () => {
+    if (buyNowBusy) return;
     if (!TokenManager.getInstance().isLoggedIn()) {
 
       navigate("/login", {
@@ -555,16 +624,25 @@ const ProductDetailsPage: React.FC = () => {
     }
 
     if (product && selectedVariant) {
+      setBuyNowBusy(true);
       try {
         await addToCart(product, selectedVariant);
+        await new Promise((resolve) => window.setTimeout(resolve, 1200));
         navigate("/physical-gold/cart");
       } catch (err) {
         if (err instanceof ProfileIncompleteError) {
           navigate(`/physical-gold/profile?tab=info&returnTo=${encodeURIComponent(location.pathname + location.search)}`);
+        } else {
+          setToast({
+            message: err instanceof Error ? err.message : "Could not proceed to checkout.",
+            type: "error",
+          });
         }
+      } finally {
+        setBuyNowBusy(false);
       }
     }
-  }, [addToCart, product, selectedVariant, navigate, location]);
+  }, [addToCart, buyNowBusy, product, selectedVariant, navigate, location]);
 
   const handleIncrement = useCallback(async () => {
     if (selectedVariant) {
@@ -768,12 +846,17 @@ const ProductDetailsPage: React.FC = () => {
   if (!product || !selectedVariant) {
     return (
       <div className="flex flex-col bg-white min-h-screen">
-        <div className="flex-1 flex items-center justify-center pt-32">
-          <div className="text-center p-8 bg-white rounded-xl shadow-sm border border-[#F0EBE1]">
-            <p className="text-[#8A8A8A] text-sm font-medium mb-4">Product not found</p>
+        <div className="flex-1 flex items-center justify-center pt-32 px-4">
+          <div className="text-center p-8 bg-white rounded-xl shadow-sm border border-[#F0EBE1] max-w-md w-full">
+            <Package className="h-10 w-10 text-[#C29B27] mx-auto mb-3" aria-hidden="true" />
+            <h1 className="text-[#1A1A1A] text-base font-bold mb-1.5">Product Unavailable</h1>
+            <p className="text-[#8A8A8A] text-sm font-medium mb-5">
+              This product is currently inactive or not found.
+            </p>
             <button
+              type="button"
               onClick={() => navigate("/physical-gold")}
-              className="px-6 py-2 rounded-lg bg-[#C29B27] text-white font-bold text-xs transition-transform active:scale-95"
+              className="px-6 py-2.5 rounded-lg bg-[#C29B27] hover:bg-[#B08A1E] text-white font-bold text-xs transition-all active:scale-95 cursor-pointer"
             >
               Back to Shopping
             </button>
@@ -934,27 +1017,70 @@ const ProductDetailsPage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)] gap-5 lg:gap-7 items-start">
 
             {/* Left: Image Gallery */}
-            <div className="min-w-0 space-y-3 md:sticky md:top-24">
-              <div className="relative mr-auto aspect-square w-full max-w-[460px] rounded-2xl overflow-hidden bg-stone-50 border border-stone-200 p-3 sm:p-4">
-                <img
-                  src={productImages[selectedImageIndex] || ""}
-                  alt={product.productName}
-                  className="w-full h-full object-contain"
-                />
+            <div className="relative min-w-0 space-y-3 md:sticky md:top-24">
+              <div
+                onMouseEnter={(e) => {
+                  if (!canFineHover() || !productImages[selectedImageIndex]) return;
+                  setZoomOrigin(getNormalizedCursorPos(e));
+                  setIsImageZoomHovered(true);
+                }}
+                onMouseMove={(e) => {
+                  if (!canFineHover() || !productImages[selectedImageIndex]) return;
+                  setZoomOrigin(getNormalizedCursorPos(e));
+                  if (!isImageZoomHovered) setIsImageZoomHovered(true);
+                }}
+                onMouseLeave={() => setIsImageZoomHovered(false)}
+                className="group/imgbox relative mr-auto aspect-square w-full max-w-[460px] rounded-2xl overflow-hidden bg-stone-50 border border-stone-200 p-3 sm:p-4 select-none"
+              >
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Inspect or zoom product image"
+                  onClick={openImageLightbox}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      openImageLightbox();
+                    }
+                  }}
+                  className="h-full w-full cursor-zoom-in focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C29B27] rounded-xl"
+                >
+                  <img
+                    src={productImages[selectedImageIndex] || ""}
+                    alt={product.productName}
+                    className={`w-full h-full object-contain transition-transform duration-150 ease-out ${
+                      isImageZoomHovered ? "scale-[2.2]" : "scale-100"
+                    }`}
+                    style={
+                      isImageZoomHovered
+                        ? { transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+
                 {hasBaseDiscount && discountTagLabel ? (
-                  <span className="absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-sm">
+                  <span className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-sm">
                     <Tag size={11} />
                     {discountTagLabel}
                   </span>
                 ) : tag ? (
-                  <span className="absolute top-3 left-3 text-xs font-semibold uppercase tracking-widest px-2 py-1 rounded-md bg-[#C29B27] text-white">
+                  <span className="pointer-events-none absolute top-3 left-3 z-10 text-xs font-semibold uppercase tracking-widest px-2 py-1 rounded-md bg-[#C29B27] text-white">
                     {tag}
                   </span>
                 ) : null}
+
                 {/* Wishlist button — semi-rounded, white bg */}
                 <button
+                  type="button"
                   aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
-                  onClick={async () => {
+                  onMouseEnter={(e) => {
+                    e.stopPropagation();
+                    setIsImageZoomHovered(false);
+                  }}
+                  onMouseMove={(e) => e.stopPropagation()}
+                  onClick={async (e) => {
+                    e.stopPropagation();
                     if (product) {
                       const res = await toggleWishlist(product, selectedVariant?.id);
                       if (res && res.message) {
@@ -965,11 +1091,12 @@ const ProductDetailsPage: React.FC = () => {
                       }
                     }
                   }}
-                  className={`absolute top-3 right-3 w-8 h-8 rounded-lg flex items-center justify-center bg-white border border-[#E8E2D8] shadow-sm transition-colors ${liked ? "text-[#C29B27]" : "text-[#8A8A8A] hover:text-[#C29B27]"
+                  className={`absolute top-3 right-3 z-20 w-8 h-8 rounded-lg flex items-center justify-center bg-white border border-[#E8E2D8] shadow-sm transition-colors cursor-pointer ${liked ? "text-[#C29B27]" : "text-[#8A8A8A] hover:text-[#C29B27]"
                     }`}
                 >
                   <Heart size={14} fill={liked ? "currentColor" : "none"} strokeWidth={1.5} />
                 </button>
+
               </div>
 
               {/* Thumbnails */}
@@ -1226,10 +1353,10 @@ const ProductDetailsPage: React.FC = () => {
                     </button>
                     <button
                       onClick={handleBuyNow}
-                      disabled={Number(selectedVariant.stockQuantity) <= 0}
+                      disabled={buyNowBusy || Number(selectedVariant.stockQuantity) <= 0}
                       className="flex-1 h-[46px] flex items-center justify-center rounded-lg text-[13px] font-semibold uppercase tracking-[0.08em] border border-[#C29B27] text-[#C29B27] bg-white hover:bg-amber-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all transform active:scale-[0.98]"
                     >
-                      Buy Now
+                      {buyNowBusy ? "Redirecting..." : "Buy Now"}
                     </button>
                   </div>
                 ) : (
@@ -1780,11 +1907,11 @@ const ProductDetailsPage: React.FC = () => {
               )}
 
               {activeTab === "shipping" && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {[
                     { icon: Truck, title: "Free Shipping", desc: "Complimentary insured shipping on all orders above ₹50,000 across India." },
-                    { icon: Shield, title: "Insured Delivery", desc: "Your jewelry is 100% insured until it reaches your doorstep." },
-                    // { icon: RefreshCw, title: "15-Day Returns", desc: "Return within 15 days for a full refund or exchange if not satisfied." },
+                    { icon: RefreshCw, title: "No Exchange", desc: "Gold and silver products are not eligible for exchange once delivered." },
+                    { icon: Package, title: "Not Returnable", desc: "Precious metal orders are final sale and cannot be returned after delivery." },
                   ].map((item, i) => (
                     <div key={i} className="p-4 rounded-xl border border-[#E8E2D8] bg-white space-y-2">
                       <div className="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center">
@@ -2243,6 +2370,98 @@ const ProductDetailsPage: React.FC = () => {
         productImage={productImages[selectedImageIndex] || productImages[0]}
         userImage={userPhoto}
       />
+
+      {/* Product Image Modal */}
+      {isImageLightboxOpen && productImages[selectedImageIndex] && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 sm:p-6 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${product.productName} enlarged image view`}
+          onClick={() => setIsImageLightboxOpen(false)}
+        >
+          <div
+            className="flex w-full max-w-2xl lg:max-w-3xl max-h-[92vh] flex-col overflow-hidden rounded-2xl border border-[#E8E2D8] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header: Product Name + Close */}
+            <div className="flex items-center justify-between gap-3 border-b border-[#E8E2D8] bg-[#FAF8F5] px-4 py-3 sm:px-6 sm:py-4">
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-bold text-[#1A1A1A] sm:text-base">
+                  {product.productName}
+                </h2>
+                {productImages.length > 1 && (
+                  <p className="mt-0.5 text-[11px] text-[#6B6B6B] sm:text-xs">
+                    Image {selectedImageIndex + 1} of {productImages.length}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Close enlarged view"
+                onClick={() => setIsImageLightboxOpen(false)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#1A1A1A] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#8B6914] cursor-pointer"
+              >
+                <X size={14} />
+                <span>Close</span>
+              </button>
+            </div>
+
+            {/* Image Stage */}
+            <div className="relative flex min-h-0 flex-1 aspect-square sm:aspect-[4/3] max-h-[64vh] w-full items-center justify-center overflow-hidden bg-white p-4 sm:p-8">
+              <img
+                src={productImages[selectedImageIndex]}
+                alt={product.productName}
+                className="h-full w-full object-contain select-none"
+              />
+
+              {productImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous image"
+                    onClick={() =>
+                      setSelectedImageIndex((prev) => (prev - 1 + productImages.length) % productImages.length)
+                    }
+                    className="absolute left-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E2D8] bg-white/95 text-[#1A1A1A] shadow-md transition hover:border-[#C29B27] hover:text-[#8B6914] cursor-pointer"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next image"
+                    onClick={() => setSelectedImageIndex((prev) => (prev + 1) % productImages.length)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 flex h-10 w-10 items-center justify-center rounded-full border border-[#E8E2D8] bg-white/95 text-[#1A1A1A] shadow-md transition hover:border-[#C29B27] hover:text-[#8B6914] cursor-pointer"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Thumbnail Switcher */}
+            {productImages.length > 1 && (
+              <div className="flex items-center justify-center gap-2 overflow-x-auto border-t border-[#E8E2D8] bg-[#FAF8F5] px-4 py-3">
+                {productImages.map((img, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    aria-label={`Select image ${i + 1}`}
+                    onClick={() => setSelectedImageIndex(i)}
+                    className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 bg-white p-1 transition cursor-pointer ${
+                      selectedImageIndex === i
+                        ? "border-[#C29B27]"
+                        : "border-[#E8E2D8] opacity-75 hover:opacity-100"
+                    }`}
+                  >
+                    <img src={img} alt="" className="h-full w-full object-contain" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {toast && (
         <Toast

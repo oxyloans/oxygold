@@ -26,6 +26,8 @@ import {
   searchProducts,
   fetchProductImageURLs,
   fetchGoldSilverRateBreakdown,
+  getActiveAvailableVariants,
+  isEntityActive,
   GoldSilverRateBreakdown,
 } from "./physicalGoldService";
 
@@ -139,6 +141,12 @@ const CompactProductCard: React.FC<{
   const [showOfferPopover, setShowOfferPopover] = useState(false);
   const [offerError, setOfferError] = useState<string | null>(null);
   const busyRef = useRef(false);
+
+  useEffect(() => {
+    if (!message) return;
+    const timer = window.setTimeout(() => setMessage(""), 3500);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   const selected = options.find(v => String(v.id) === selectedId);
   const cartItem = selected
     ? cartItems.find(item => item.variant.id === selected.id)
@@ -151,17 +159,29 @@ const CompactProductCard: React.FC<{
     let vId = variantId || selected?.id;
     if (!vId && options.length > 0) vId = options[0].id;
     
+    if (!isEntityActive(product.status)) {
+      setUnavailable(true);
+      setOfferError("Product is currently unavailable.");
+      return;
+    }
     setShowOfferPopover(true);
     if (!vId) {
       try {
         setLoadingOffer(true);
         const res = await fetchProductVariants(product.id);
-        const avail = res.variants.filter(v => v.stockQuantity > 0);
+        const avail = getActiveAvailableVariants(res, product);
         if (avail.length > 0) {
           vId = avail[0].id;
           setSelectedId(String(vId));
+        } else {
+          setUnavailable(true);
+          setOfferError("Currently unavailable.");
+          setLoadingOffer(false);
+          return;
         }
-      } catch { /* ignore */ }
+      } catch {
+        setLoadingOffer(false);
+      }
     }
     if (!vId) return;
 
@@ -193,11 +213,22 @@ const CompactProductCard: React.FC<{
     try {
       let variant = selected;
       let currentProduct = cartProduct;
+      if (!isEntityActive(currentProduct?.status)) {
+        setUnavailable(true);
+        setMessage("Currently unavailable.");
+        return;
+      }
       if (!options.length) {
         const response = await fetchProductVariants(product.id);
         currentProduct = response.product || product;
         setCartProduct(currentProduct);
-        const available = response.variants.filter(v => v.stockQuantity > 0);
+        if (!isEntityActive(currentProduct?.status)) {
+          setOptions([]);
+          setUnavailable(true);
+          setMessage("Currently unavailable.");
+          return;
+        }
+        const available = getActiveAvailableVariants(response, product);
         setOptions(available);
         if (!available.length) {
           setUnavailable(true);
@@ -211,9 +242,9 @@ const CompactProductCard: React.FC<{
           return;
         }
       }
-      if (!variant) return;
+      if (!variant || !isEntityActive(variant.status)) return;
       await addToCart(currentProduct, variant);
-      setMessage("Added to cart.");
+      // setMessage("Added to cart.");
     } catch (error) {
       if (error instanceof ProfileIncompleteError) {
         const returnTo = window.location.pathname + window.location.search;
@@ -240,11 +271,22 @@ const CompactProductCard: React.FC<{
     try {
       let variant = selected;
       let currentProduct = cartProduct;
+      if (!isEntityActive(currentProduct?.status)) {
+        setUnavailable(true);
+        setMessage("Currently unavailable.");
+        return;
+      }
       if (!options.length) {
         const response = await fetchProductVariants(product.id);
         currentProduct = response.product || product;
         setCartProduct(currentProduct);
-        const available = response.variants.filter(v => v.stockQuantity > 0);
+        if (!isEntityActive(currentProduct?.status)) {
+          setOptions([]);
+          setUnavailable(true);
+          setMessage("Currently unavailable.");
+          return;
+        }
+        const available = getActiveAvailableVariants(response, product);
         setOptions(available);
         if (!available.length) {
           setUnavailable(true);
@@ -254,8 +296,10 @@ const CompactProductCard: React.FC<{
         variant = available[0];
         setSelectedId(String(variant.id));
       }
-      if (!variant) return;
+      if (!variant || !isEntityActive(variant.status)) return;
       await addToCart(currentProduct, variant);
+      // setMessage("Added to cart. Redirecting...");
+      await new Promise((resolve) => window.setTimeout(resolve, 1200));
       navigate("/physical-gold/cart");
     } catch (error) {
       if (error instanceof ProfileIncompleteError) {
@@ -272,12 +316,22 @@ const CompactProductCard: React.FC<{
 
   // Silently pre-fetch variants on mount and prefetch breakup for default variant
   useEffect(() => {
+    if (!isEntityActive(product.status)) {
+      setUnavailable(true);
+      setOptions([]);
+      return;
+    }
     let cancelled = false;
     fetchProductVariants(product.id).then(async response => {
       if (cancelled) return;
-      const available = response.variants.filter(v => v.stockQuantity > 0);
-      if (!available.length) { setUnavailable(true); return; }
-      setCartProduct(response.product || product);
+      const fetchedProduct = response.product || product;
+      setCartProduct(fetchedProduct);
+      const available = getActiveAvailableVariants(response, product);
+      if (!available.length) {
+        setOptions([]);
+        setUnavailable(true);
+        return;
+      }
       setOptions(available);
       const firstId = String(available[0].id);
       setSelectedId(firstId);
@@ -575,6 +629,15 @@ const CompactProductCard: React.FC<{
             <span>View Details</span>
             <ChevronRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" />
           </div>
+          {message && (
+            <p className={`text-center text-[11px] font-medium leading-snug ${
+              /unavailable|out of stock|could not|failed/i.test(message)
+                ? "text-rose-600"
+                : "text-emerald-700"
+            }`}>
+              {message}
+            </p>
+          )}
         </div>
 
         {/* View Offer Popover */}
@@ -970,7 +1033,8 @@ const PhysicalGoldPageNew: React.FC = () => {
           data = {results: rows.slice(filters.page * filters.pageSize, (filters.page + 1) * filters.pageSize),
             total: rows.length, totalPages: Math.ceil(rows.length / filters.pageSize), facets: mergedFacets};
         }
-        const enriched = await Promise.all((data.results || []).map(async (p: any) => {
+        const activeResults = (data.results || []).filter((p: any) => isEntityActive(p?.status));
+        const enriched = await Promise.all(activeResults.map(async (p: any) => {
           let imageCandidates = collectImageURLs(p);
           try {
             const images = await fetchProductImageURLs(String(p.id));

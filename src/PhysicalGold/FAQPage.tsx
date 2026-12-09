@@ -21,7 +21,7 @@ const FAQPage: React.FC = () => {
     },
     {
       question: "Do you offer free shipping?",
-      answer: "Yes, we offer free shipping on all orders above ₹50,000. For orders below this amount, a nominal shipping charge of ₹200 applies."
+      answer: "Yes, we offer complimentary shipping on all orders above ₹50,000 and deliveries within a 3 km radius. For all other orders, shipping charges are calculated based on the delivery distance and displayed at checkout."
     },
     // {
     //   question: "What is your return policy?",
