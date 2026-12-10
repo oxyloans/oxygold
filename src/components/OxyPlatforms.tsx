@@ -46,7 +46,7 @@ const logos = [
     href: "https://www.oxyfinserv.com/",
   },
   {
-    src: "https://i.ibb.co/8DqfVhM9/logo-tvrk-white.png",
+    src: "https://i.ibb.co/wNj99pj2/logo-tvrk-white-1.webp",
     name: "TVRK",
     href: "https://tvradhakrishna.com/",
   },
