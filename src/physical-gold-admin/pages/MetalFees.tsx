@@ -15,6 +15,7 @@ import LoadingSpinner from "../components/ui/LoadingSpinner";
 import Toast from "../../PhysicalGold/components/Toast";
 import {
   fetchMetalFees,
+  MakingFeeType,
   MetalFeeCategoryGroup,
   MetalFeeWeightItem,
   updateMetalFee,
@@ -27,6 +28,9 @@ type DraftFee = {
 type StatusFilter = "ALL" | "CONFIGURED" | "PENDING";
 
 const rowKey = (categoryId: number, weight: number) => `${categoryId}:${weight}`;
+
+const isGoldCategory = (categoryName?: string | null): boolean =>
+  (categoryName ?? "").trim().toLowerCase() === "gold";
 
 const formatUpdatedAt = (dateStr?: string | null): string => {
   if (!dateStr) return "Not updated";
@@ -179,21 +183,25 @@ const MetalFees: React.FC = () => {
   const handleSaveRow = async (
     categoryId: number,
     categoryName: string,
-    weight: number,
+    item: MetalFeeWeightItem,
   ) => {
-    const key = rowKey(categoryId, weight);
+    const key = rowKey(categoryId, item.weight);
     const draft = drafts[key] ?? { makingFee: "" };
     const makingFee = toNumber(draft.makingFee);
+    const makingFeeType: MakingFeeType = isGoldCategory(categoryName)
+      ? "PERCENTAGE"
+      : (item.makingFeeType ?? "FIXED");
 
     setSavingKey(key);
     try {
       await updateMetalFee({
         categoryId,
-        weight,
+        weight: item.weight,
         makingFee,
+        makingFeeType,
       });
       setToast({
-        message: `${categoryName} (${weight}g) fees updated successfully.`,
+        message: `${categoryName} (${item.weight}g) fees updated successfully.`,
         type: "success",
       });
       await loadFees(true);
@@ -235,12 +243,20 @@ const MetalFees: React.FC = () => {
       return;
     }
 
+    const selectedGroup = groups.find((g) => g.categoryId === categoryId);
+    const makingFeeType: MakingFeeType = isGoldCategory(
+      selectedGroup?.categoryName,
+    )
+      ? "PERCENTAGE"
+      : "FIXED";
+
     setIsCustomSaving(true);
     try {
       await updateMetalFee({
         categoryId,
         weight,
         makingFee,
+        makingFeeType,
       });
       setToast({
         message: `Metal fee saved for ${weight}g.`,
@@ -297,8 +313,8 @@ const MetalFees: React.FC = () => {
             type="button"
             onClick={() => setSelectedCategory("ALL")}
             className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${selectedCategory === "ALL"
-                ? "bg-[#8B6914] text-white shadow-2xs"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+              ? "bg-[#8B6914] text-white shadow-2xs"
+              : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
               }`}
           >
             All Categories
@@ -309,8 +325,8 @@ const MetalFees: React.FC = () => {
               type="button"
               onClick={() => setSelectedCategory(group.categoryId)}
               className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${selectedCategory === group.categoryId
-                  ? "bg-[#8B6914] text-white shadow-2xs"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+                ? "bg-[#8B6914] text-white shadow-2xs"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
                 }`}
             >
               {group.categoryName} ({group.weights.length})
@@ -331,8 +347,8 @@ const MetalFees: React.FC = () => {
               type="button"
               onClick={() => setStatusFilter(tab.value)}
               className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide transition-all ${statusFilter === tab.value
-                  ? "bg-white text-[#8B6914] shadow-2xs"
-                  : "text-slate-500 hover:text-slate-700"
+                ? "bg-white text-[#8B6914] shadow-2xs"
+                : "text-slate-500 hover:text-slate-700"
                 }`}
             >
               {tab.label}
@@ -396,7 +412,11 @@ const MetalFees: React.FC = () => {
                     <thead>
                       <tr className="border-b border-slate-100 bg-slate-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                         <th className="px-4 py-2.5">Weight</th>
-                        <th className="px-4 py-2.5">Making Fee (₹)</th>
+                        <th className="px-4 py-2.5">
+                          {isGoldCategory(group.categoryName)
+                            ? "Making Fee (%)"
+                            : "Making Fee (₹)"}
+                        </th>
                         <th className="px-4 py-2.5">Status</th>
                         <th className="px-4 py-2.5">Updated At</th>
                         <th className="px-4 py-2.5 text-right">Action</th>
@@ -410,6 +430,9 @@ const MetalFees: React.FC = () => {
                         };
                         const isSaving = savingKey === key;
                         const dirty = isRowDirty(group.categoryId, item);
+                        const isPercentage =
+                          isGoldCategory(group.categoryName) ||
+                          item.makingFeeType === "PERCENTAGE";
 
                         return (
                           <tr
@@ -423,9 +446,11 @@ const MetalFees: React.FC = () => {
                             </td>
                             <td className="px-4 py-3">
                               <div className="relative w-36">
-                                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                                  ₹
-                                </span>
+                                {!isPercentage && (
+                                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                                    ₹
+                                  </span>
+                                )}
                                 <input
                                   type="number"
                                   step="0.01"
@@ -441,8 +466,15 @@ const MetalFees: React.FC = () => {
                                       e.target.value,
                                     )
                                   }
-                                  className="w-full rounded-md border border-slate-200 bg-white py-1.5 pl-6 pr-2.5 text-[13px] font-semibold text-slate-800 transition focus:border-[#B38B22] focus:outline-none focus:ring-1 focus:ring-[#D4AF37]"
+                                  className={`w-full rounded-md border border-slate-200 bg-white py-1.5 text-[13px] font-semibold text-slate-800 transition focus:border-[#B38B22] focus:outline-none focus:ring-1 focus:ring-[#D4AF37] ${
+                                    isPercentage ? "pl-3 pr-7" : "pl-6 pr-2.5"
+                                  }`}
                                 />
+                                {isPercentage && (
+                                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                                    %
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td className="px-4 py-3">
@@ -473,7 +505,7 @@ const MetalFees: React.FC = () => {
                                   handleSaveRow(
                                     group.categoryId,
                                     group.categoryName,
-                                    item.weight,
+                                    item,
                                   )
                                 }
                               >
@@ -501,6 +533,9 @@ const MetalFees: React.FC = () => {
                     };
                     const isSaving = savingKey === key;
                     const dirty = isRowDirty(group.categoryId, item);
+                    const isPercentage =
+                      isGoldCategory(group.categoryName) ||
+                      item.makingFeeType === "PERCENTAGE";
 
                     return (
                       <div key={key} className="space-y-3 p-4">
@@ -526,7 +561,11 @@ const MetalFees: React.FC = () => {
                         <div className="grid grid-cols-1 gap-3">
                           <Input
                             className="!mb-0"
-                            label="Making Fee (₹)"
+                            label={
+                              isPercentage
+                                ? "Making Fee (%)"
+                                : "Making Fee (₹)"
+                            }
                             type="number"
                             step="0.01"
                             placeholder="0"
@@ -558,7 +597,7 @@ const MetalFees: React.FC = () => {
                               handleSaveRow(
                                 group.categoryId,
                                 group.categoryName,
-                                item.weight,
+                                item,
                               )
                             }
                           >
@@ -655,7 +694,14 @@ const MetalFees: React.FC = () => {
           />
 
           <Input
-            label="Making Fee (₹)"
+            label={
+              isGoldCategory(
+                groups.find((g) => String(g.categoryId) === customForm.categoryId)
+                  ?.categoryName,
+              )
+                ? "Making Fee (%)"
+                : "Making Fee (₹)"
+            }
             type="number"
             step="0.01"
             value={customForm.makingFee}

@@ -39,6 +39,10 @@ interface CartItem {
   variant: ProductVariant;
   product: PhysicalGoldProduct;
   quantity: number;
+  makingFeeType?: "FIXED" | "PERCENTAGE" | string | null;
+  makingFee?: number | null;
+  makingCharge?: number | null;
+  gstPercentageAmount?: number | null;
 }
 
 interface CartContextType {
@@ -192,6 +196,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                                 stockQuantity: item.stockQuantity,
                             },
                             quantity: item.quantity,
+                            makingFeeType: item.makingFeeType ?? null,
+                            makingFee:
+                              item.makingFee !== null && item.makingFee !== undefined
+                                ? Number(item.makingFee)
+                                : null,
+                            makingCharge:
+                              item.makingCharge !== null && item.makingCharge !== undefined
+                                ? Number(item.makingCharge)
+                                : null,
+                            gstPercentageAmount:
+                              item.gstPercentageAmount !== null &&
+                              item.gstPercentageAmount !== undefined
+                                ? Number(item.gstPercentageAmount)
+                                : null,
                         };
                     })
                 );

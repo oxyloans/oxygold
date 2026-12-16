@@ -70,32 +70,51 @@ const updateStoredTokens = (accessToken: string, refreshToken: string) => {
   }
 };
 
+const clearStoredUser = () => {
+  localStorage.removeItem("user");
+};
+
+let refreshPromise: Promise<string> | null = null;
+
 /**
  * API to refresh access token using refresh token
  */
-export const refreshAccessToken = async () => {
-  const rt = getRefreshToken();
-  if (!rt) throw new Error("No refresh token available");
+export const refreshAccessToken = async (): Promise<string> => {
+  if (refreshPromise) {
+    return refreshPromise;
+  }
 
-  const response = await fetch(`${BASE_URL}/auth/refresh`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ refreshToken: rt }), // or in the body, adding both to be safe as per usual patterns
+  refreshPromise = (async () => {
+    const rt = getRefreshToken();
+    if (!rt) {
+      clearStoredUser();
+      throw new Error("No refresh token available");
+    }
+
+    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ refreshToken: rt }),
+    });
+
+    const data = await response.json().catch(() => null);
+    const accessToken = data?.data?.accessToken || data?.accessToken;
+    const refreshToken = data?.data?.refreshToken || data?.refreshToken || rt;
+
+    if (response.ok && data?.success !== false && accessToken) {
+      updateStoredTokens(accessToken, refreshToken);
+      return accessToken;
+    }
+
+    clearStoredUser();
+    throw new Error(data?.message || "Failed to refresh token");
+  })().finally(() => {
+    refreshPromise = null;
   });
 
-  console.log(response);
-
-  const data = await response.json();
-  if (response.ok && data.success) {
-    updateStoredTokens(data.data.accessToken, data.data.refreshToken);
-    return data.data.accessToken;
-  } else {
-    // If refresh fails, clear storage or handle logout
-    // localStorage.removeItem("user");
-    throw new Error(data.message || "Failed to refresh token");
-  }
+  return refreshPromise;
 };
 
 /**
@@ -126,15 +145,19 @@ const authenticatedFetch = async (
   // 4. Use the headers in the fetch call
   let response = await fetch(url, { ...options, headers });
 
-  if (response.status === 401) {
+  if (response.status === 401 && authToken) {
     try {
       const newToken = await refreshAccessToken();
       headers.set("Authorization", `Bearer ${newToken}`);
-      // Retry
+      headers.delete("X-API-KEY");
+      // Retry with refreshed token
       response = await fetch(url, { ...options, headers });
     } catch (error) {
       console.error("Token refresh failed:", error);
-      throw error;
+      // Session was cleared; retry with public API key so storefront endpoints can still load
+      headers.delete("Authorization");
+      headers.set("X-API-KEY", PUBLIC_API_KEY);
+      response = await fetch(url, { ...options, headers });
     }
   }
 

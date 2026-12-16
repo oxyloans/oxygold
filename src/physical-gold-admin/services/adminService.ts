@@ -1,7 +1,5 @@
 import { API_BASE_URL } from "../../Config";
-import {
-  resolveProductImageSet,
-} from "../../PhysicalGold/physicalGoldData";
+import { resolveProductImageSet } from "../../PhysicalGold/physicalGoldData";
 
 let BASE_URL = API_BASE_URL + "/oxygold-api";
 
@@ -52,26 +50,45 @@ const updateAdminStoredTokens = (accessToken: string, refreshToken: string) => {
   }
 };
 
+let adminRefreshPromise: Promise<string> | null = null;
+
 /**
  * API to refresh admin access token
  */
-export const refreshAdminAccessToken = async () => {
-  const rt = getAdminRefreshToken();
-  if (!rt) throw new Error("No refresh token available");
+export const refreshAdminAccessToken = async (): Promise<string> => {
+  if (adminRefreshPromise) {
+    return adminRefreshPromise;
+  }
 
-  const response = await fetch(`${BASE_URL}/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken: rt }),
+  adminRefreshPromise = (async () => {
+    const rt = getAdminRefreshToken();
+    if (!rt) {
+      localStorage.removeItem("admin");
+      throw new Error("No refresh token available");
+    }
+
+    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: rt }),
+    });
+
+    const data = await response.json().catch(() => null);
+    const accessToken = data?.data?.accessToken || data?.accessToken;
+    const refreshToken = data?.data?.refreshToken || data?.refreshToken || rt;
+
+    if (response.ok && data?.success !== false && accessToken) {
+      updateAdminStoredTokens(accessToken, refreshToken);
+      return accessToken;
+    }
+
+    localStorage.removeItem("admin");
+    throw new Error(data?.message || "Failed to refresh token");
+  })().finally(() => {
+    adminRefreshPromise = null;
   });
 
-  const data = await response.json();
-  if (response.ok && data.success) {
-    updateAdminStoredTokens(data.data.accessToken, data.data.refreshToken);
-    return data.data.accessToken;
-  } else {
-    throw new Error(data.message || "Failed to refresh token");
-  }
+  return adminRefreshPromise;
 };
 
 /**
@@ -112,19 +129,14 @@ const parseApiError = async (
   defaultMessage: string,
 ) => {
   let err: any;
-  if (
-    typeof Response !== "undefined" &&
-    responseOrError instanceof Response
-  ) {
+  if (typeof Response !== "undefined" && responseOrError instanceof Response) {
     err = await responseOrError.json().catch(() => null);
   } else {
     err = responseOrError;
   }
 
   const validationErrors =
-    err?.data?.validationErrors ||
-    err?.validationErrors ||
-    undefined;
+    err?.data?.validationErrors || err?.validationErrors || undefined;
 
   let message = err?.message;
 
@@ -172,9 +184,7 @@ export interface DeliveryPricingSlab {
 
 export type DeliveryPricingSlabPayload = Omit<DeliveryPricingSlab, "id">;
 
-const normalizeDeliveryPricing = (
-  item: any,
-): DeliveryPricingConfiguration => ({
+const normalizeDeliveryPricing = (item: any): DeliveryPricingConfiguration => ({
   id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
   freeDeliveryThreshold:
     item?.freeDeliveryThreshold !== null &&
@@ -342,7 +352,6 @@ export const fetchSubCategories = async (parentId: number | string) => {
   return response.json();
 };
 
-
 export const fetchCategoryImageURL = async (categoryId: number | string) => {
   try {
     const response = await adminAuthenticatedFetch(
@@ -430,7 +439,6 @@ export const uploadImage = async (file: File) => {
   return response.json();
 };
 
-
 export const createCategory = async (data: any) => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/admin/categories/createCategory`,
@@ -499,7 +507,10 @@ export const createProduct = async (data: CreateProductPayload | any) => {
   return response.json();
 };
 
-export const updateProduct = async (productId: number | string, data: CreateProductPayload | any) => {
+export const updateProduct = async (
+  productId: number | string,
+  data: CreateProductPayload | any,
+) => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/products/updateProduct/${productId}`,
     {
@@ -876,7 +887,9 @@ export const normalizeAdminOrder = (raw: any): AdminOrder => {
   const orderNumber = String(od.orderNumber ?? raw.orderNumber ?? "");
   const createdAt = od.createdAt ?? raw.createdAt ?? "";
   const orderStatus = od.orderStatus ?? raw.orderStatus ?? "CREATED";
-  const totalItems = Number(od.totalItems ?? raw.totalItems ?? (raw.items ? raw.items.length : 0));
+  const totalItems = Number(
+    od.totalItems ?? raw.totalItems ?? (raw.items ? raw.items.length : 0),
+  );
 
   const userId = ud.userId ?? raw.userId;
   const userName = ud.userName ?? raw.userName ?? "";
@@ -900,25 +913,47 @@ export const normalizeAdminOrder = (raw: any): AdminOrder => {
   const pickedUpAt = dd.pickedUpAt ?? raw.pickedUpAt ?? null;
   const outForDeliveryAt = dd.outForDeliveryAt ?? raw.outForDeliveryAt ?? null;
   const deliveredAt = dd.deliveredAt ?? raw.deliveredAt ?? null;
-  const expectedDeliveryTime = dd.expectedDeliveryTime ?? raw.expectedDeliveryTime ?? raw.delivery?.expectedDeliveryTime ?? null;
+  const expectedDeliveryTime =
+    dd.expectedDeliveryTime ??
+    raw.expectedDeliveryTime ??
+    raw.delivery?.expectedDeliveryTime ??
+    null;
   const delivery = dd.delivery ?? raw.delivery ?? null;
 
   const paymentStatus = pd.paymentStatus ?? raw.paymentStatus ?? "PENDING";
   const paymentMode = pd.paymentMode ?? raw.paymentMode ?? "";
-  const paymentModeDisplay = pd.paymentModeDisplay ?? raw.paymentModeDisplay ?? "";
+  const paymentModeDisplay =
+    pd.paymentModeDisplay ?? raw.paymentModeDisplay ?? "";
   const paymentMethod = pd.paymentMethod ?? raw.paymentMethod ?? null;
   const paymentSessionId = pd.paymentSessionId ?? raw.paymentSessionId ?? null;
   const txnId = pd.txnId ?? raw.txnId ?? null;
   const paymentExpiry = pd.paymentExpiry ?? raw.paymentExpiry ?? null;
-  const gatewayEnvironment = pd.gatewayEnvironment ?? raw.gatewayEnvironment ?? null;
+  const gatewayEnvironment =
+    pd.gatewayEnvironment ?? raw.gatewayEnvironment ?? null;
 
   const totalAmount = Number(prd.totalAmount ?? raw.totalAmount ?? 0);
-  const totalDiscountAmount = Number(prd.totalDiscountAmount ?? raw.totalDiscountAmount ?? 0);
-  const deliveryFee = prd.deliveryFee != null ? Number(prd.deliveryFee) : (raw.deliveryFee != null ? Number(raw.deliveryFee) : null);
-  const deliveryDistanceKm = prd.deliveryDistanceKm != null ? Number(prd.deliveryDistanceKm) : (raw.deliveryDistanceKm != null ? Number(raw.deliveryDistanceKm) : null);
+  const totalDiscountAmount = Number(
+    prd.totalDiscountAmount ?? raw.totalDiscountAmount ?? 0,
+  );
+  const deliveryFee =
+    prd.deliveryFee != null
+      ? Number(prd.deliveryFee)
+      : raw.deliveryFee != null
+        ? Number(raw.deliveryFee)
+        : null;
+  const deliveryDistanceKm =
+    prd.deliveryDistanceKm != null
+      ? Number(prd.deliveryDistanceKm)
+      : raw.deliveryDistanceKm != null
+        ? Number(raw.deliveryDistanceKm)
+        : null;
   const couponCode = prd.couponCode ?? raw.couponCode ?? null;
-  const couponDiscountAmount = Number(prd.couponDiscountAmount ?? raw.couponDiscountAmount ?? 0);
-  const couponEligibleAmount = Number(prd.couponEligibleAmount ?? raw.couponEligibleAmount ?? 0);
+  const couponDiscountAmount = Number(
+    prd.couponDiscountAmount ?? raw.couponDiscountAmount ?? 0,
+  );
+  const couponEligibleAmount = Number(
+    prd.couponEligibleAmount ?? raw.couponEligibleAmount ?? 0,
+  );
 
   return {
     ...raw,
@@ -1042,10 +1077,11 @@ export const normalizePaginatedOrders = (data: any): PaginatedOrders => {
     totalElements: pageData.totalElements ?? normalizedContent.length,
     totalPages: pageData.totalPages ?? (normalizedContent.length > 0 ? 1 : 0),
     number: pageData.number ?? pageData.pageable?.pageNumber ?? 0,
-    size: pageData.size ?? pageData.pageable?.pageSize ?? normalizedContent.length,
+    size:
+      pageData.size ?? pageData.pageable?.pageSize ?? normalizedContent.length,
     first: pageData.first ?? true,
     last: pageData.last ?? true,
-    empty: pageData.empty ?? (normalizedContent.length === 0),
+    empty: pageData.empty ?? normalizedContent.length === 0,
   };
 };
 
@@ -1102,7 +1138,7 @@ export const fetchAssignedOrders = async (
   }
   const assignedJson = await response.json();
   return normalizePaginatedOrders(assignedJson);
- {
+  {
   }
   const result = await response.json();
   return result?.data ? result.data : result;
@@ -1114,9 +1150,7 @@ export const fetchOrdersByStatus = async (
   size = 10,
 ): Promise<PaginatedOrders> => {
   const statusParam =
-    status && status !== "ALL"
-      ? `status=${encodeURIComponent(status)}&`
-      : "";
+    status && status !== "ALL" ? `status=${encodeURIComponent(status)}&` : "";
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/order/orders/by-status?${statusParam}page=${page}&size=${size}`,
     {
@@ -1130,7 +1164,7 @@ export const fetchOrdersByStatus = async (
   }
   const byStatusJson = await response.json();
   return normalizePaginatedOrders(byStatusJson);
- {
+  {
   }
   const result = await response.json();
   return result?.data ? result.data : result;
@@ -1486,14 +1520,11 @@ export const updateAdminDeliveryBoy = async (
   id: number,
   payload: DeliveryBoyPayload,
 ): Promise<DeliveryBoy> => {
-  const response = await adminAuthenticatedFetch(
-    `${BASE_URL}/delivery/${id}`,
-    {
-      method: "PUT",
-      headers: { Accept: "*/*", "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    },
-  );
+  const response = await adminAuthenticatedFetch(`${BASE_URL}/delivery/${id}`, {
+    method: "PUT",
+    headers: { Accept: "*/*", "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
   return readDeliveryResponse<DeliveryBoy>(
     response,
     "Failed to update delivery boy",
@@ -1726,7 +1757,8 @@ export const adminGetAllQueries = async (
   const data = result.data ?? result;
   return {
     content: data.content ?? (Array.isArray(data) ? data : []),
-    totalElements: data.totalElements ?? data.total ?? data.content?.length ?? 0,
+    totalElements:
+      data.totalElements ?? data.total ?? data.content?.length ?? 0,
     totalPages: data.totalPages ?? 1,
     page: data.page ?? params.page,
     size: data.size ?? params.size,
@@ -1883,7 +1915,9 @@ export const fetchCoupons = async (): Promise<CouponData[]> => {
 };
 
 /** Create a new coupon */
-export const createCoupon = async (payload: CouponPayload): Promise<CouponData> => {
+export const createCoupon = async (
+  payload: CouponPayload,
+): Promise<CouponData> => {
   const response = await adminAuthenticatedFetch(`${BASE_URL}/coupons`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -1897,7 +1931,10 @@ export const createCoupon = async (payload: CouponPayload): Promise<CouponData> 
 };
 
 /** Update an existing coupon */
-export const updateCoupon = async (id: number | string, payload: CouponPayload): Promise<CouponData> => {
+export const updateCoupon = async (
+  id: number | string,
+  payload: CouponPayload,
+): Promise<CouponData> => {
   const response = await adminAuthenticatedFetch(`${BASE_URL}/coupons/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -1911,10 +1948,16 @@ export const updateCoupon = async (id: number | string, payload: CouponPayload):
 };
 
 /** Toggle coupon active status */
-export const updateCouponStatus = async (id: number | string, active: boolean): Promise<CouponData> => {
-  const response = await adminAuthenticatedFetch(`${BASE_URL}/coupons/${id}/status?active=${active}`, {
-    method: "PATCH",
-  });
+export const updateCouponStatus = async (
+  id: number | string,
+  active: boolean,
+): Promise<CouponData> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/coupons/${id}/status?active=${active}`,
+    {
+      method: "PATCH",
+    },
+  );
   const json = await response.json().catch(() => null);
   if (!response.ok || !json?.success) {
     await parseApiError(json || response, "Failed to update coupon status");
@@ -1923,10 +1966,15 @@ export const updateCouponStatus = async (id: number | string, active: boolean): 
 };
 
 /** Fetch users who applied a coupon */
-export const fetchCouponUsers = async (id: number | string): Promise<CouponUsersData> => {
-  const response = await adminAuthenticatedFetch(`${BASE_URL}/coupons/${id}/users`, {
-    method: "GET",
-  });
+export const fetchCouponUsers = async (
+  id: number | string,
+): Promise<CouponUsersData> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/coupons/${id}/users`,
+    {
+      method: "GET",
+    },
+  );
   const json = await response.json().catch(() => null);
   if (!response.ok || !json?.success) {
     await parseApiError(json || response, "Failed to fetch coupon users");
@@ -1936,10 +1984,13 @@ export const fetchCouponUsers = async (id: number | string): Promise<CouponUsers
 
 // --- Metal Fees Configuration API ---
 
+export type MakingFeeType = "FIXED" | "PERCENTAGE";
+
 export interface MetalFeeWeightItem {
   id: number | null;
   weight: number;
   makingFee: number | null;
+  makingFeeType?: MakingFeeType | null;
   configured: boolean;
   updatedAt: string | null;
 }
@@ -1954,6 +2005,7 @@ export interface MetalFeeUpdatePayload {
   categoryId: number;
   weight: number;
   makingFee: number;
+  makingFeeType?: MakingFeeType;
 }
 
 /** Fetch metal categories and their weight-wise making fees */
@@ -1968,7 +2020,10 @@ export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
   const result = await response.json().catch(() => null);
   if (
     !response.ok ||
-    (result && typeof result === "object" && !Array.isArray(result) && result.success === false)
+    (result &&
+      typeof result === "object" &&
+      !Array.isArray(result) &&
+      result.success === false)
   ) {
     await parseApiError(result || response, "Failed to fetch metal fees");
   }
@@ -1984,11 +2039,17 @@ export const fetchMetalFees = async (): Promise<MetalFeeCategoryGroup[]> => {
     categoryName: String(group.categoryName || ""),
     weights: Array.isArray(group.weights)
       ? group.weights.map((item: any) => ({
-          id: item.id !== null && item.id !== undefined ? Number(item.id) : null,
+          id:
+            item.id !== null && item.id !== undefined ? Number(item.id) : null,
           weight: Number(item.weight ?? 0),
           makingFee:
             item.makingFee !== null && item.makingFee !== undefined
               ? Number(item.makingFee)
+              : null,
+          makingFeeType:
+            item.makingFeeType === "PERCENTAGE" ||
+            item.makingFeeType === "FIXED"
+              ? item.makingFeeType
               : null,
           configured: Boolean(item.configured),
           updatedAt: item.updatedAt ?? null,
@@ -2021,7 +2082,12 @@ export const updateMetalFee = async (
       item?.makingFee !== null && item?.makingFee !== undefined
         ? Number(item.makingFee)
         : payload.makingFee,
-    configured: item?.configured !== undefined ? Boolean(item.configured) : true,
+    makingFeeType:
+      item?.makingFeeType === "PERCENTAGE" || item?.makingFeeType === "FIXED"
+        ? item.makingFeeType
+        : (payload.makingFeeType ?? null),
+    configured:
+      item?.configured !== undefined ? Boolean(item.configured) : true,
     updatedAt: item?.updatedAt ?? null,
   };
 };
@@ -2033,28 +2099,27 @@ export interface HandlingFeeConfiguration {
   updatedAt: string | null;
 }
 
-export const fetchHandlingFee =
-  async (): Promise<HandlingFeeConfiguration> => {
-    const response = await adminAuthenticatedFetch(
-      `${BASE_URL}/admin/metal-fees/handling-fee`,
-      { method: "GET", headers: { Accept: "*/*" } },
-    );
-    const result = await response.json().catch(() => null);
-    if (!response.ok || result?.success === false) {
-      await parseApiError(result || response, "Failed to fetch handling fee");
-    }
+export const fetchHandlingFee = async (): Promise<HandlingFeeConfiguration> => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/admin/metal-fees/handling-fee`,
+    { method: "GET", headers: { Accept: "*/*" } },
+  );
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    await parseApiError(result || response, "Failed to fetch handling fee");
+  }
 
-    const item = result?.data ?? result;
-    return {
-      id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
-      handlingFee:
-        item?.handlingFee !== null && item?.handlingFee !== undefined
-          ? Number(item.handlingFee)
-          : null,
-      configured: Boolean(item?.configured),
-      updatedAt: item?.updatedAt ?? null,
-    };
+  const item = result?.data ?? result;
+  return {
+    id: item?.id !== null && item?.id !== undefined ? Number(item.id) : null,
+    handlingFee:
+      item?.handlingFee !== null && item?.handlingFee !== undefined
+        ? Number(item.handlingFee)
+        : null,
+    configured: Boolean(item?.configured),
+    updatedAt: item?.updatedAt ?? null,
   };
+};
 
 export const updateHandlingFee = async (
   handlingFee: number,
@@ -2079,9 +2144,8 @@ export const updateHandlingFee = async (
       item?.handlingFee !== null && item?.handlingFee !== undefined
         ? Number(item.handlingFee)
         : handlingFee,
-    configured: item?.configured !== undefined ? Boolean(item.configured) : true,
+    configured:
+      item?.configured !== undefined ? Boolean(item.configured) : true,
     updatedAt: item?.updatedAt ?? null,
   };
 };
-
-

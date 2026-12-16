@@ -291,6 +291,32 @@ const CouponCountdown: React.FC<{ endDateTime?: string }> = ({
 /* ────────────────────────────────────────────────────────── */
 /*  CartPage                                                  */
 /* ────────────────────────────────────────────────────────── */
+const detectMetalType = (
+  productName?: string,
+  purity?: string,
+  categoryName?: string,
+): "GOLD" | "SILVER" | "OTHER" => {
+  const cat = (categoryName ?? "").trim().toLowerCase();
+  if (cat === "gold" || /\bgold\b/.test(cat)) return "GOLD";
+  if (cat === "silver" || /\bsilver\b/.test(cat)) return "SILVER";
+
+  const name = (productName ?? "").toLowerCase();
+  if (/\bsilver\b/.test(name)) return "SILVER";
+  if (/\bgold\b/.test(name)) return "GOLD";
+
+  const p = (purity ?? "").toLowerCase();
+  if (/22k|24k|18k|916|995/.test(p)) return "GOLD";
+  if (/999|925/.test(p)) return "SILVER";
+
+  return "OTHER";
+};
+
+const formatCurrency2 = (val: number): string =>
+  val.toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 const CartPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -335,6 +361,7 @@ const CartPage: React.FC = () => {
   >(null);
   const [showAllCartItems, setShowAllCartItems] = useState(false);
   const [showAllSummaryItems, setShowAllSummaryItems] = useState(false);
+  const [showFeeBreakdown, setShowFeeBreakdown] = useState(false);
   const [showAllAddresses, setShowAllAddresses] = useState(false);
   const [isCouponsModalOpen, setIsCouponsModalOpen] = useState(false);
   const [testuser, setTestuser] = useState(false);
@@ -1882,33 +1909,203 @@ const CartPage: React.FC = () => {
                 ref={priceBreakdownRef}
                 className="rounded-xl border border-[#F0EBE1] bg-[#FAF8F5] p-4 mb-5 space-y-2.5"
               >
-                <div className="flex justify-between items-center text-[13px]">
-                  <span className="text-[#6B6B6B] font-medium">
-                    Subtotal ({totalItems} {totalItems === 1 ? "item" : "items"}
-                    )
-                  </span>
-                  <span className="font-semibold text-[#1A1A1A]">
-                    ₹{cartSubtotal.toLocaleString("en-IN")}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-[12px]">
-                  <span className="text-[#8A8A8A]">Making Charges</span>
-                  <span className="font-medium text-[#1A1A1A]">
-                    ₹{totalMakingCharges.toLocaleString("en-IN")}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-[12px]">
-                  <span className="text-[#8A8A8A]">Handling Charges</span>
-                  <span className="font-medium text-[#1A1A1A]">
-                    ₹{totalHandlingCharges.toLocaleString("en-IN")}
-                  </span>
-                </div>
-                <div className="flex justify-between items-center text-[12px]">
-                  <span className="text-[#8A8A8A]">GST (3%)</span>
-                  <span className="font-medium text-[#1A1A1A]">
-                    ₹{totalGstCharges.toLocaleString("en-IN")}
-                  </span>
-                </div>
+                {(() => {
+                  let hasGold = false;
+                  let hasSilver = false;
+                  let rawGoldMaking = 0;
+                  let rawSilverMaking = 0;
+                  let qtyGoldMaking = 0;
+                  let qtySilverMaking = 0;
+                  let rawGoldGst = 0;
+                  let rawSilverGst = 0;
+                  let qtyGoldGst = 0;
+                  let qtySilverGst = 0;
+                  const goldMakingPcts = new Set<number>();
+                  const silverMakingPcts = new Set<number>();
+
+                  cartItems.forEach((item) => {
+                    const metal = detectMetalType(
+                      item.product.productName,
+                      item.variant.purity,
+                      item.product.categoryName,
+                    );
+                    const qty = Number(item.quantity || 1);
+                    const mc = Number(item.makingCharge ?? 0);
+                    const gst = Number(item.gstPercentageAmount ?? 0);
+                    const isPct =
+                      item.makingFeeType === "PERCENTAGE" &&
+                      item.makingFee !== null &&
+                      item.makingFee !== undefined &&
+                      item.makingFee > 0;
+
+                    if (metal === "GOLD") {
+                      hasGold = true;
+                      rawGoldMaking += mc;
+                      qtyGoldMaking += mc * qty;
+                      rawGoldGst += gst;
+                      qtyGoldGst += gst * qty;
+                      if (isPct) goldMakingPcts.add(Number(item.makingFee));
+                    } else if (metal === "SILVER") {
+                      hasSilver = true;
+                      rawSilverMaking += mc;
+                      qtySilverMaking += mc * qty;
+                      rawSilverGst += gst;
+                      qtySilverGst += gst * qty;
+                      if (isPct) silverMakingPcts.add(Number(item.makingFee));
+                    }
+                  });
+
+                  const useQtyMaking =
+                    Math.abs(rawGoldMaking + rawSilverMaking - totalMakingCharges) > 0.05 &&
+                    Math.abs(qtyGoldMaking + qtySilverMaking - totalMakingCharges) <= 0.05;
+                  const goldMaking = useQtyMaking ? qtyGoldMaking : rawGoldMaking;
+                  const silverMaking = useQtyMaking ? qtySilverMaking : rawSilverMaking;
+
+                  const useQtyGst =
+                    Math.abs(rawGoldGst + rawSilverGst - totalGstCharges) > 0.05 &&
+                    Math.abs(qtyGoldGst + qtySilverGst - totalGstCharges) <= 0.05;
+                  const goldGst = useQtyGst ? qtyGoldGst : rawGoldGst;
+                  const silverGst = useQtyGst ? qtySilverGst : rawSilverGst;
+
+                  const formatMakingPctLabel = (
+                    prefix: string,
+                    pcts: Set<number>,
+                  ): string => {
+                    if (pcts.size === 0) return prefix;
+                    const list = Array.from(pcts)
+                      .map((p) => `${Number(p.toFixed(2))}%`)
+                      .join(", ");
+                    return `${prefix} (${list})`;
+                  };
+
+                  const goldMakingLabel = formatMakingPctLabel(
+                    "Gold Making Charges",
+                    goldMakingPcts,
+                  );
+                  const silverMakingLabel = formatMakingPctLabel(
+                    "Silver Making Charges",
+                    silverMakingPcts,
+                  );
+                  const itemTotalWithGst =
+                    cartSubtotal +
+                    totalMakingCharges +
+                    totalHandlingCharges +
+                    totalGstCharges;
+
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowFeeBreakdown((prev) => !prev)}
+                        aria-expanded={showFeeBreakdown}
+                        className="w-full flex justify-between items-center text-[13px] cursor-pointer group"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-[#1A1A1A] font-medium">
+                          <span className="border-b border-dashed border-[#8A8A8A]/70 pb-0.5 group-hover:border-[#8B6914] group-hover:text-[#8B6914] transition-colors">
+                            Item Total &amp; GST
+                          </span>
+                          {showFeeBreakdown ? (
+                            <ChevronUp size={14} className="text-[#8B6914]" />
+                          ) : (
+                            <ChevronDown size={14} className="text-[#8A8A8A] group-hover:text-[#8B6914]" />
+                          )}
+                        </span>
+                        <span className="font-semibold text-[#1A1A1A]">
+                          ₹{formatCurrency2(itemTotalWithGst)}
+                        </span>
+                      </button>
+
+                      {showFeeBreakdown && (
+                        <div className="rounded-xl border border-[#E8E0D5] bg-white p-3 space-y-2">
+                          <div className="flex justify-between items-center text-[12px]">
+                            <span className="text-[#6B6B6B]">
+                              Item Cost ({totalItems}{" "}
+                              {totalItems === 1 ? "item" : "items"})
+                            </span>
+                            <span className="font-medium text-[#1A1A1A]">
+                              ₹{formatCurrency2(cartSubtotal)}
+                            </span>
+                          </div>
+
+                          {hasGold || hasSilver ? (
+                            <>
+                              {hasGold && (
+                                <div className="flex justify-between items-center text-[12px]">
+                                  <span className="text-[#6B6B6B]">
+                                    {goldMakingLabel}
+                                  </span>
+                                  <span className="font-medium text-[#1A1A1A]">
+                                    ₹{formatCurrency2(goldMaking)}
+                                  </span>
+                                </div>
+                              )}
+                              {hasSilver && (
+                                <div className="flex justify-between items-center text-[12px]">
+                                  <span className="text-[#6B6B6B]">
+                                    {silverMakingLabel}
+                                  </span>
+                                  <span className="font-medium text-[#1A1A1A]">
+                                    ₹{formatCurrency2(silverMaking)}
+                                  </span>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="flex justify-between items-center text-[12px]">
+                              <span className="text-[#6B6B6B]">
+                                Making Charges
+                              </span>
+                              <span className="font-medium text-[#1A1A1A]">
+                                ₹{formatCurrency2(totalMakingCharges)}
+                              </span>
+                            </div>
+                          )}
+
+                          {hasGold || hasSilver ? (
+                            <>
+                              {hasGold && (
+                                <div className="flex justify-between items-center text-[12px]">
+                                  <span className="text-[#6B6B6B]">
+                                    Gold GST (3%)
+                                  </span>
+                                  <span className="font-medium text-[#1A1A1A]">
+                                    ₹{formatCurrency2(goldGst)}
+                                  </span>
+                                </div>
+                              )}
+                              {hasSilver && (
+                                <div className="flex justify-between items-center text-[12px]">
+                                  <span className="text-[#6B6B6B]">
+                                    Silver GST (3%)
+                                  </span>
+                                  <span className="font-medium text-[#1A1A1A]">
+                                    ₹{formatCurrency2(silverGst)}
+                                  </span>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="flex justify-between items-center text-[12px]">
+                              <span className="text-[#6B6B6B]">GST (3%)</span>
+                              <span className="font-medium text-[#1A1A1A]">
+                                ₹{formatCurrency2(totalGstCharges)}
+                              </span>
+                            </div>
+                          )}
+
+                          <div className="flex justify-between items-center text-[12px]">
+                            <span className="text-[#6B6B6B]">
+                              Handling Charges
+                            </span>
+                            <span className="font-medium text-[#1A1A1A]">
+                              ₹{formatCurrency2(totalHandlingCharges)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
 
                 {/* Delivery Fee: Display ONLY if fee > 0 */}
                 {/* {deliveryFee > 0 && ( */}
@@ -1957,16 +2154,20 @@ const CartPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="border-t border-[#E8E0D5] pt-3 mt-3 flex justify-between items-center">
-                  <span className="text-[14px] font-semibold text-[#1A1A1A]">
-                    Total To Pay
-                  </span>
+                <div className="border-t border-[#E8E0D5] pt-3 mt-3 flex justify-between items-start">
+                  <div>
+                    <span className="text-[14px] font-semibold text-[#1A1A1A] block">
+                      Total To Pay
+                    </span>
+                    <span className="text-[11px] text-[#8A8A8A]">
+                      (incl. of all taxes and fees)
+                    </span>
+                  </div>
                   <span className="text-[18px] font-bold text-[#8B6914]">
                     ₹
-                    {Math.max(
-                      0,
-                      totalPayableAmount - couponDiscountAmount,
-                    ).toLocaleString("en-IN")}
+                    {formatCurrency2(
+                      Math.max(0, totalPayableAmount - couponDiscountAmount),
+                    )}
                   </span>
                 </div>
               </div>
