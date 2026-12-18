@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   AlertTriangle,
@@ -31,11 +31,19 @@ import {
 
 import { motion } from "framer-motion";
 import { load } from "@cashfreepayments/cashfree-js";
+import {
+  analyzeCampaignCart,
+  clearCampaignCheckoutContext,
+  getCampaignCheckoutContext,
+  type CampaignCheckoutContext,
+} from "./campaignCheckoutContext";
+import { confirmCampaignAvailability } from "./campaignAvailability";
 import { QuantitySelector } from "./components/ui/QuantitySelector";
 import { useCart } from "./CartContext";
 import { useWishlist } from "./WishlistContext";
 import {
     fetchAddresses,
+    fetchCampaignDetail,
     createOrder,
     fetchWalletBalance,
     confirmOrder,
@@ -614,8 +622,47 @@ const CartPage: React.FC = () => {
     patch({ removeConfirmVariantId: null });
   };
 
+  const [campaignCtx, setCampaignCtx] = useState<CampaignCheckoutContext | null>(() =>
+    getCampaignCheckoutContext(),
+  );
+
+  const campaignAnalysis = useMemo(() => {
+    if (!campaignCtx) return null;
+    const items = cartItems.map(({ cartId, product, variant, quantity }) => ({
+      cartItemId: cartId,
+      productId: product.id,
+      variantId: variant.id,
+      productName: product.productName,
+      metal: (product as any).metal || (product as any).categoryName || "",
+      weight: variant.weight,
+      quantity,
+    }));
+    return analyzeCampaignCart(items, campaignCtx);
+  }, [campaignCtx, cartItems]);
+
+  useEffect(() => {
+    if (campaignCtx && cartItems.length === 0) {
+      clearCampaignCheckoutContext();
+      setCampaignCtx(null);
+    }
+  }, [campaignCtx, cartItems.length]);
+
+  const exitCampaignCheckout = useCallback(() => {
+    clearCampaignCheckoutContext();
+    setCampaignCtx(null);
+    patch({ cartError: "" });
+  }, [patch]);
+
   const handleCheckoutClick = () => {
     if (!s.selectedAddressId) return;
+    if (campaignCtx && campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign) {
+      patch({
+        cartError:
+          campaignAnalysis.blockingReason ||
+          "Cart is not eligible for campaign checkout.",
+      });
+      return;
+    }
     const selectedAddr = s.addresses.find((a) => a.id === s.selectedAddressId);
     const missingLocation =
       !!selectedAddr && !hasValidLocationCoordinates(selectedAddr);
@@ -654,23 +701,59 @@ const CartPage: React.FC = () => {
         return;
       }
 
+      const effectivePaymentMode = campaignCtx ? "CASHFREE" : s.paymentMode;
       const redirectionUrl =
-        s.paymentMode === "CASHFREE"
+        effectivePaymentMode === "CASHFREE"
           ? `${window.location.origin}/physical-gold/payment-status`
           : undefined;
+
+      if (campaignCtx) {
+        const freshCheck = analyzeCampaignCart(
+          cartItems.map(({ cartId, product, variant, quantity }) => ({
+            cartItemId: cartId,
+            productId: product.id,
+            variantId: variant.id,
+            productName: product.productName,
+            metal: (product as any).metal || (product as any).categoryName || "",
+            weight: variant.weight,
+            quantity,
+          })),
+          campaignCtx,
+        );
+        if (!freshCheck.canCheckoutForCampaign) {
+          patch({
+            cartError:
+              freshCheck.blockingReason ||
+              "Cart is not eligible for campaign checkout.",
+            loadingCheckout: false,
+          });
+          return;
+        }
+      }
+
+      if (campaignCtx) {
+        await confirmCampaignAvailability(campaignCtx.campaignId, fetchCampaignDetail);
+      }
 
       const res = await createOrder({
         userId,
         addressId: parseInt(s.selectedAddressId),
-        notes: "Physical Gold Order",
-        paymentMode: s.paymentMode,
+        notes: campaignCtx
+          ? `Campaign Order (#${campaignCtx.campaignId})`
+          : "Physical Gold Order",
+        paymentMode: effectivePaymentMode,
         ...(appliedCoupon?.couponCode && {
           couponCode: appliedCoupon.couponCode,
         }),
         ...(redirectionUrl && { returnUrl: redirectionUrl }),
+        ...(campaignCtx ? { campaignId: campaignCtx.campaignId } : {}),
       });
 
       if (res.success) {
+        if (campaignCtx) {
+          clearCampaignCheckoutContext();
+          setCampaignCtx(null);
+        }
         const orderId = res.data.id || res.data.orderId;
         const orderNumber = res.data.orderNumber;
 
@@ -1324,7 +1407,10 @@ const CartPage: React.FC = () => {
       <main className="pt-24 md:pt-36 lg:pt-36 pb-16 max-w-6xl mx-auto px-4 sm:px-6">
         {/* Back to Store */}
         <button
-          onClick={() => navigate("/physical-gold")}
+          onClick={() => {
+            if (campaignCtx) exitCampaignCheckout();
+            navigate("/physical-gold");
+          }}
           className="mb-2 mt-2 cursor-pointer inline-flex items-center gap-1.5 text-[14px] font-medium text-[#8A8A8A] hover:text-[#8B6914] transition"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Store
@@ -1356,6 +1442,58 @@ const CartPage: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {campaignCtx && (
+          <div
+            className={`mb-4 rounded-xl border p-4 text-xs ${
+              campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
+                ? "border-amber-300 bg-amber-50 text-amber-950"
+                : "border-[#C9B87A] bg-[#FBF7EC] text-[#3A2D0B]"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="font-bold text-[13px] text-[#1A1A1A]">
+                  {campaignCtx.campaignName} — Lucky Draw Checkout
+                </div>
+                <p className="text-[12px] text-[#5A544C]">
+                  {campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
+                    ? campaignAnalysis.blockingReason
+                    : `Your cart qualifies (minimum ${campaignCtx.minimumWeightGrams}g). Complete your online payment via Cashfree to confirm your draw entry.`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={exitCampaignCheckout}
+                className="px-3 py-1.5 rounded-lg border border-[#D4AF37]/50 bg-white text-[#1A1A1A] text-[11px] font-semibold hover:bg-[#FAF6EA] transition-colors shrink-0"
+              >
+                Continue as Standard Order
+              </button>
+            </div>
+            {campaignAnalysis?.ineligibleItems.length ? (
+              <div className="mt-2.5 pt-2.5 border-t border-amber-200 space-y-1.5">
+                <div className="font-semibold text-[11px]">
+                  Items not eligible for this draw:
+                </div>
+                {campaignAnalysis.ineligibleItems.map((item) => (
+                  <div
+                    key={String(item.variantId)}
+                    className="flex items-center justify-between gap-2 bg-white/80 px-2.5 py-1.5 rounded-lg"
+                  >
+                    <span className="truncate font-medium">{item.productName}</span>
+                    <button
+                      type="button"
+                      onClick={() => void removeFromCart(String(item.variantId))}
+                      className="text-rose-700 font-semibold hover:underline shrink-0"
+                    >
+                      Remove item
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
                     {/* LEFT — Cart Items or Checkout */}

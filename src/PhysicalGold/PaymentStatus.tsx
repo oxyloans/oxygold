@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, XCircle, Clock, Package, ShoppingBag, ArrowLeft } from "lucide-react";
 import { paymentWebhook, generateInvoice, getInvoicePdfUrl, getInvoicePreviewUrl, downloadInvoiceFromResponse } from "./physicalGoldService";
 import { useCart } from "./CartContext";
+import { clearCampaignCheckoutContext } from "./campaignCheckoutContext";
 import PhysicalGoldHeader from "./components/Header";
 
 const PaymentStatusPage: React.FC = () => {
@@ -36,10 +37,13 @@ const PaymentStatusPage: React.FC = () => {
                         console.error("Invoice generation failed:", invoiceErr);
                     }
                     clearCart();
+                    clearCampaignCheckoutContext();
                     setStatus("SUCCESS");
                 } else if (paymentStatus === "PENDING") {
+                    clearCampaignCheckoutContext();
                     setStatus("PENDING");
                 } else {
+                    clearCampaignCheckoutContext();
                     setStatus("FAILED");
                 }
             } catch (err) {

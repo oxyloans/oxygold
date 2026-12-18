@@ -5,6 +5,7 @@ import {
   Search,
   ShoppingCart,
   Sparkles,
+  Trophy,
   User,
   UserCircle,
   X,
@@ -101,15 +102,19 @@ const PhysicalGoldHeader: React.FC<PhysicalGoldHeaderProps> = ({
           <button
             type="button"
             onClick={() => navigate("/how-it-works")}
-            className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 rounded-full 
-  bg-gradient-to-r from-yellow-400 via-amber-500 to-yellow-600 
-  px-3.5 py-1.5 text-[11px] font-bold text-black 
-  shadow-lg shadow-yellow-500/30 
-  transition hover:scale-[1.05] hover:shadow-yellow-500/50 
-  focus:outline-none"
+            className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-yellow-400 via-amber-500 to-yellow-600 px-3.5 py-1.5 text-[11px] font-bold text-black shadow-lg shadow-yellow-500/30 transition hover:scale-[1.05] hover:shadow-yellow-500/50 focus:outline-none"
           >
-            {/* <Sparkles className="h-3.5 w-3.5 text-yellow-900" /> */}
             <span>Buy Digital Gold</span>
+          </button>
+
+          {/* Campaigns */}
+          <button
+            type="button"
+            onClick={() => navigate("/physical-gold/campaigns")}
+            className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-amber-300/30 px-3.5 py-1.5 text-[11px] font-bold text-amber-200 shadow-lg transition hover:scale-[1.03] hover:bg-white/15 hover:border-amber-300/60 hover:text-amber-100 focus:outline-none"
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            <span>Campaigns</span>
           </button>
 
           {/* Search button – mobile */}
@@ -183,6 +188,16 @@ const PhysicalGoldHeader: React.FC<PhysicalGoldHeaderProps> = ({
                   >
                     <Package className="h-4 w-4 text-emerald-400" />
                     <span className="font-semibold">My Orders</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsProfileOpen(false);
+                      navigate("/physical-gold/campaigns");
+                    }}
+                    className="cursor-pointer flex w-full items-center gap-3 px-4 py-3 text-sm text-white/85 hover:bg-white/8 transition-colors border-t border-white/10"
+                  >
+                    <Trophy className="h-4 w-4 text-amber-400" />
+                    <span className="font-semibold">Campaigns</span>
                   </button>
                   <button
                     onClick={() => {

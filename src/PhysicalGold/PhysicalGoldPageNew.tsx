@@ -9,8 +9,14 @@ import {
   ShoppingCart, 
   SlidersHorizontal, 
   Tag, 
+  Trophy,
   X, 
 } from "lucide-react";
+import { fetchCampaignDetail, fetchCampaigns, type CampaignDetail, type CampaignSummary } from "./physicalGoldService";
+import { watchCampaignAvailability } from "./campaignAvailability";
+import { campaignCustomerStage, selectedDrawStage } from "./campaignCustomerUi";
+import { CampaignHeroCard, useServerClock } from "./CampaignHeroCard";
+import "./campaignCustomer.css";
 import { FaBagShopping } from "react-icons/fa6";
 import { useCart, isPhysicalGoldUserLoggedIn, ProfileIncompleteError } from "./CartContext";
 import FilterSidebar from "./components/FilterSidebar";
@@ -740,6 +746,141 @@ const CompactProductCard: React.FC<{
   );
 };
 
+// ── Campaign Entry Banner ─────────────────────────────────────────────────────
+const CampaignEntryBanner: React.FC<{ navigate: ReturnType<typeof useNavigate> }> = ({ navigate }) => {
+  const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [singleDetail, setSingleDetail] = useState<CampaignDetail | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchCampaigns(0, 10).then((d) => {
+      if (!active) return;
+      const running = (d.content || []).filter(
+        (c) => c.displayStatus === "ACTIVE" || c.displayStatus === "UPCOMING" || c.participationAvailability === "OPEN"
+      );
+      setCampaigns(running);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const singleCampaign = campaigns.length === 1 ? campaigns[0] : null;
+  const singleCampaignId = singleCampaign?.campaignId;
+
+  useEffect(() => {
+    setSingleDetail(null);
+    if (!singleCampaignId) return;
+    let active = true;
+    const watcher = watchCampaignAvailability(
+      singleCampaignId,
+      fetchCampaignDetail,
+      (detail) => {
+        if (active && detail) setSingleDetail(detail);
+      },
+    );
+    const refresh = () => { void watcher.refresh(); };
+    const visible = () => { if (document.visibilityState === "visible") refresh(); };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      active = false;
+      watcher.stop();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [singleCampaignId]);
+
+  const activeSubject = singleDetail ?? singleCampaign;
+  const now = useServerClock(activeSubject?.serverTime);
+
+  if (!campaigns.length) return null;
+
+  if (singleCampaign && activeSubject) {
+    const currentDraw = singleDetail?.luckyDrawSchedule?.find(
+      (d) => d.drawId === singleDetail.currentDrawId,
+    );
+    const stage = singleDetail
+      ? selectedDrawStage(singleDetail, currentDraw, now)
+      : campaignCustomerStage(singleCampaign);
+    const opensAt = currentDraw?.purchaseOpensAt || activeSubject.purchaseStartsAt;
+    const closesAt = currentDraw?.purchaseClosesAt || activeSubject.purchaseEndsAt;
+    const banners = singleDetail?.banners?.length
+      ? [...singleDetail.banners].sort((a, b) => a.displayOrder - b.displayOrder)
+      : activeSubject.primaryBanner
+        ? [activeSubject.primaryBanner]
+        : [];
+    const targetUrl = `/physical-gold/campaigns/${singleCampaign.campaignId}?view=${
+      stage === "ACTIVE" || stage === "UPCOMING" ? "details" : "draw"
+    }`;
+    const ctaLabel =
+      stage === "ACTIVE"
+        ? "Shop Eligible Products"
+        : stage === "UPCOMING"
+          ? "View Details"
+          : stage === "COMPLETED"
+            ? "View Winners"
+            : "View Draw Details";
+
+    return (
+      <CampaignHeroCard
+        campaign={activeSubject}
+        banners={banners}
+        stage={stage}
+        opensAt={opensAt}
+        closesAt={closesAt}
+        now={now}
+        ctaLabel={ctaLabel}
+        onCtaClick={() => navigate(targetUrl)}
+        onBannerClick={() => navigate(targetUrl)}
+        className="mb-4"
+      />
+    );
+  }
+
+  const first = campaigns[0];
+  const bannerUrl = first.primaryBanner?.url;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => navigate("/physical-gold/campaigns")}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigate("/physical-gold/campaigns");
+        }
+      }}
+      className="relative mb-4 h-[170px] sm:h-[210px] md:h-[250px] w-full overflow-hidden rounded-2xl border border-[#D4AF37]/40 shadow-md hover:shadow-xl transition-shadow cursor-pointer group"
+    >
+      {bannerUrl ? (
+        <img
+          src={bannerUrl}
+          alt={first.primaryBanner?.altText || first.name || "OxyGold Campaign"}
+          loading="eager"
+          decoding="async"
+          className="block w-full h-full object-fill select-none"
+          draggable={false}
+        />
+      ) : (
+        <div className="w-full h-36 bg-gradient-to-r from-[#1A1200] via-[#2C2000] to-[#1A1200] flex items-center justify-center">
+          <Trophy className="h-14 w-14 text-[#D4AF37]" />
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          navigate("/physical-gold/campaigns");
+        }}
+        className="absolute z-10 right-3 sm:right-6 top-1/2 -translate-y-1/2 px-3 sm:px-6 py-2 sm:py-2.5 rounded-xl bg-gradient-to-r from-[#E5C158] to-[#C29B27] text-[#1A1200] text-[11px] sm:text-sm font-bold shadow-lg hover:from-[#F5D36C] hover:to-[#D4AF37] active:scale-95 transition-all whitespace-nowrap"
+      >
+        Shop &amp; Participate Now →
+      </button>
+    </div>
+  );
+};
+
 const PhysicalGoldPageNew: React.FC = () => {
   const navigate = useNavigate();
   const { categoryId: routeCategoryId, subCategoryId: routeSubCategoryId } = useParams();
@@ -1117,6 +1258,9 @@ const PhysicalGoldPageNew: React.FC = () => {
                 </picture>
               </div>
             )} */}
+            {/* Campaign Entry Banner */}
+            <CampaignEntryBanner navigate={navigate} />
+
             <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-[#8A8A8A]">
               <button onClick={handleLogoClick} className="min-h-8 font-medium hover:text-[#C29B27] transition-colors">Home</button>
               <span className="text-[#D1C7BB]">›</span>

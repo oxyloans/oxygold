@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import { isAdminLoggedIn } from '../../services/adminService';
@@ -32,6 +33,7 @@ const AdminLayout: React.FC = () => {
 
   return (
     <div className="admin-portal min-h-screen bg-[#FCFBF8] font-sans text-slate-900">
+      <Toaster position="top-right" richColors closeButton />
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}

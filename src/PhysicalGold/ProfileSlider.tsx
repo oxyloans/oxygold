@@ -31,6 +31,8 @@ import {
     Truck,
     Tag,
     Ban,
+    Trophy,
+    Gift,
 } from "lucide-react";
 import {
     addAddress,
@@ -57,10 +59,13 @@ import {
     uploadRatingMedia,
     fetchOrderDeliveryTracking,
     retryOrderPayment,
+    fetchMyPrizes,
     type DeliveryTracking,
     type ProductReview,
     type HelpdeskQuery,
+    type MyPrize,
 } from "./physicalGoldService";
+import { PrizeClaimModal } from "./CampaignPage";
 import { load } from "@cashfreepayments/cashfree-js";
 import { type Order, type OrderItem, resolveS3ImageUrl } from "./physicalGoldData";
 
@@ -119,7 +124,7 @@ interface Address {
     latitude: string;
 }
 
-type Tab = "info" | "address" | "wallet" | "orders" | "support";
+type Tab = "info" | "address" | "wallet" | "orders" | "support" | "rewards";
 
 interface PageState {
     activeTab: Tab;
@@ -673,6 +678,22 @@ const ProfilePage: React.FC = () => {
         fetchProfile();
     }, [fetchProfile]);
 
+    const [myPrizes, setMyPrizes] = useState<MyPrize[]>([]);
+    const [loadingPrizes, setLoadingPrizes] = useState(false);
+    const [claimingPrize, setClaimingPrize] = useState<MyPrize | null>(null);
+
+    const loadMyPrizes = useCallback(async () => {
+        setLoadingPrizes(true);
+        try {
+            const res = await fetchMyPrizes(0, 30);
+            setMyPrizes(res?.content ?? []);
+        } catch {
+            setMyPrizes([]);
+        } finally {
+            setLoadingPrizes(false);
+        }
+    }, []);
+
     useEffect(() => {
         if (s.activeTab === "info") {
             if (didMountInfoFetchRef.current) {
@@ -684,13 +705,14 @@ const ProfilePage: React.FC = () => {
         if (s.activeTab === "address") loadAddresses();
         if (s.activeTab === "wallet") fetchWalletInfo();
         if (s.activeTab === "orders") loadOrders();
+        if (s.activeTab === "rewards") void loadMyPrizes();
         if (s.activeTab === "support") {
             loadQueries();
             if (!profileFormRef.current.email || !profileFormRef.current.mobileNumber) {
                 fetchProfile();
             }
         }
-    }, [s.activeTab, fetchProfile, loadAddresses, fetchWalletInfo, loadOrders, loadQueries]);
+    }, [s.activeTab, fetchProfile, loadAddresses, fetchWalletInfo, loadOrders, loadQueries, loadMyPrizes]);
 
     /* ── actions ── */
     const validatePan = (pan: string): boolean => {
@@ -1522,6 +1544,7 @@ const ProfilePage: React.FC = () => {
         { id: "info", label: "Profile", icon: User },
         { id: "orders", label: "My Orders", icon: Package },
         { id: "address", label: "Address", icon: MapPin },
+        { id: "rewards", label: "My Prizes", icon: Trophy },
         // { id: "wallet", label: "Wallet", icon: Wallet },
         { id: "support", label: "Write to Us", icon: MessageSquare },
     ];
@@ -2575,6 +2598,74 @@ const ProfilePage: React.FC = () => {
                             )}
                         </div>
                     )}
+                    {/* ── MY PRIZES TAB ── */}
+                    {s.activeTab === "rewards" && (
+                        <div className="p-6 space-y-4">
+                            <div className="flex items-center justify-between gap-3">
+                                <div>
+                                    <h3 className="text-[18px] font-semibold text-[#1A1A1A]">My Campaign Prizes</h3>
+                                    <p className="text-[12px] text-[#6B655D]">
+                                        Claim won campaign prizes and track delivery status.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => navigate("/physical-gold/campaigns")}
+                                    className="px-3 py-1.5 rounded-lg border border-[#D4AF37] text-[#8B6914] text-[12px] font-semibold hover:bg-[#FAF6EA]"
+                                >
+                                    Browse Campaigns
+                                </button>
+                            </div>
+
+                            {loadingPrizes ? (
+                                <div className="py-10 text-center text-[13px] text-[#6B655D]">
+                                    Loading prizes…
+                                </div>
+                            ) : myPrizes.length === 0 ? (
+                                <div className="py-10 text-center rounded-xl border border-[#EFEAE2] bg-[#FAF8F4] text-[13px] text-[#6B655D]">
+                                    You haven't won any campaign prizes yet.
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {myPrizes.map((prize) => (
+                                        <div
+                                            key={prize.winnerId}
+                                            className="p-4 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] flex flex-wrap items-center justify-between gap-3"
+                                        >
+                                            <div>
+                                                <div className="text-[11px] font-bold text-[#8B6914] uppercase">
+                                                    Rank #{prize.winningRank} · {prize.customerStatus?.replace(/_/g, " ")}
+                                                </div>
+                                                <div className="text-[14px] font-semibold text-[#1A1A1A] mt-0.5">
+                                                    {prize.rewardProductName} ({prize.rewardWeightGrams}g × {prize.rewardQuantity})
+                                                </div>
+                                                <div className="text-[12px] text-[#6B655D]">
+                                                    {prize.campaignName} · Draw {prize.drawDate}
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setClaimingPrize(prize)}
+                                                className="px-4 py-2 rounded-lg bg-[#8B6914] text-white text-[12px] font-semibold hover:bg-[#745610]"
+                                            >
+                                                {prize.claimAvailable ? "Claim Prize" : "View Delivery"}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {claimingPrize && (
+                                <PrizeClaimModal
+                                    prize={claimingPrize}
+                                    onClose={() => setClaimingPrize(null)}
+                                    onClaimed={() => void loadMyPrizes()}
+                                    setToast={(t) => patch({ toast: t })}
+                                />
+                            )}
+                        </div>
+                    )}
+
                     {/* ── SUPPORT TAB ── */}
                     {s.activeTab === "support" && (
                         <div className="p-6">
