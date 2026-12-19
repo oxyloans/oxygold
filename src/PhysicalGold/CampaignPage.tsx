@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -67,6 +68,7 @@ import { firstProductImageUrl, resolveS3ImageUrl } from "./physicalGoldData";
 import Toast, { type ToastType } from "./components/Toast";
 import { CAMPAIGN_FILTERS, STAGE_PRESENTATION, campaignCustomerStage, selectedDrawStage, countdownParts, publishedWinners, createClaimIdempotencyKey, type CustomerStage } from "./campaignCustomerUi";
 import { CampaignArtwork, CampaignHeroCard, Countdown, SafeImage, StagePill, useServerClock } from "./CampaignHeroCard";
+import { NaturalFireworks } from "./NaturalFireworks";
 import "./campaignCustomer.css";
 
 const GET_USER_ID = (): number | null => {
@@ -150,6 +152,7 @@ function StatusBadge({ status }: { status?: string | null }) {
     DRAW_PENDING: "bg-amber-50 text-amber-700 border-amber-200",
     DRAWING: "bg-purple-50 text-purple-700 border-purple-200",
     REWARD_WON: "bg-amber-50 text-amber-800 border-amber-300",
+    WINNER: "bg-gradient-to-r from-amber-100 to-yellow-200 text-amber-950 border-amber-400 shadow-sm font-bold",
     CLAIM_PENDING: "bg-amber-50 text-amber-700 border-amber-200",
     PURCHASE_CLOSED: "bg-zinc-100 text-zinc-700 border-zinc-200",
     CANCELLED: "bg-rose-50 text-rose-700 border-rose-200",
@@ -657,47 +660,52 @@ export function PrizeClaimModal({
                   })()}
 
                   {filteredGifts.length > 0 && (
-                    <div className="space-y-2">
-                      <div className="text-xs font-semibold text-[#1A1A1A] flex items-center gap-1.5">
-                        <Gift size={14} className="text-[#8B6914]" /> Self-Pickup Gifts
+                    <div className="space-y-2 rounded-xl border border-[#EFEAE2] bg-[#FAF8F4] p-3">
+                      <div className="text-xs font-semibold text-[#166534] flex items-center gap-1.5">
+                        <Gift size={14} className="text-[#16A34A]" /> Complimentary gift
                       </div>
-                      {filteredGifts.map(g => (
-                        <div
-                          key={g.giftId}
-                          className="flex items-center gap-3 p-2.5 rounded-xl border border-[#EFEAE2] bg-[#FAF8F4]"
-                        >
-                          {g.productImages?.[0]?.url ? (
-                            <img
-                              src={g.productImages[0].url}
-                              alt={g.productName}
-                              className="w-12 h-12 rounded-lg object-cover border border-zinc-200"
-                            />
-                          ) : (
-                            <div className="w-12 h-12 rounded-lg bg-amber-50 flex items-center justify-center text-[#8B6914]">
-                              <Gift size={18} />
-                            </div>
-                          )}
-                          <div className="min-w-0 flex-1 text-xs">
-                            <div className="font-semibold text-[#1A1A1A] truncate">
-                              {g.productName}
-                            </div>
-                            <div className="text-zinc-500">
-                              {[g.variantLabel, g.weightGrams ? `${g.weightGrams}g` : "", `Qty ${g.quantityPerWinner}`]
-                                .filter(Boolean)
-                                .join(" Â· ")}{" "}
-                              {g.giftPolicy ? `Â· ${g.giftPolicy.replace(/_/g, " ")}` : ""}
-                            </div>
-                            <div
-                              className={`text-[11px] font-medium mt-0.5 ${
-                                g.available ? "text-emerald-700" : "text-amber-700"
-                              }`}
-                            >
-                              {g.availabilityMessage ||
-                                (g.available ? "Available at pickup" : "Currently unavailable")}
+                      {filteredGifts.map(g => {
+                        const rawImg = g.images?.front || g.productImages?.[0]?.url || "";
+                        const giftImg = rawImg ? resolveS3ImageUrl(rawImg) || rawImg : "";
+                        const giftTitle = g.giftName || g.productName || `Gift #${g.giftId}`;
+                        return (
+                          <div
+                            key={g.pickupGiftId ?? g.giftId}
+                            className="flex items-center gap-3 pt-1"
+                          >
+                            {giftImg ? (
+                              <img
+                                src={giftImg}
+                                alt={giftTitle}
+                                className="w-14 h-14 rounded-lg object-contain bg-white border border-[#EFEAE2] p-1 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-14 h-14 rounded-lg bg-amber-50 border border-amber-200/70 flex items-center justify-center text-[#8B6914] shrink-0">
+                                <Gift size={20} />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1 text-xs space-y-0.5">
+                              <div className="font-semibold text-[#1A1A1A] truncate">
+                                {giftTitle}
+                              </div>
+                              {g.description && (
+                                <div className="text-[#5A544C] line-clamp-2">{g.description}</div>
+                              )}
+                              <div className="text-[#16A34A] font-semibold">
+                                FREE · Qty: {g.quantityPerWinner}
+                              </div>
+                              <div
+                                className={`text-[11px] font-medium ${
+                                  g.available ? "text-[#5A544C]" : "text-amber-700"
+                                }`}
+                              >
+                                {g.availabilityMessage ||
+                                  (g.available ? "Guaranteed on self-pickup" : "Currently unavailable")}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -804,6 +812,8 @@ export default function CampaignPage() {
   const [prizesLast, setPrizesLast] = useState(true);
   const [loadingMorePrizes, setLoadingMorePrizes] = useState(false);
   const [claimingPrize, setClaimingPrize] = useState<MyPrize | null>(null);
+  const [previewProductImage, setPreviewProductImage] = useState<{ src: string; alt: string } | null>(null);
+  const [identifiedWinner, setIdentifiedWinner] = useState<IdentifiedWinnerInfo | null>(null);
 
   const parsedCampaignId = routeCampaignId ? Number(routeCampaignId) : null;
   const requestedView = searchParams.get("view");
@@ -1161,7 +1171,9 @@ export default function CampaignPage() {
     [detail, selectedDrawId],
   );
 
-  const now = useServerClock(detail?.serverTime);
+  const now = useServerClock(
+    detail?.serverTime ?? (campaigns.length === 1 ? campaigns[0].serverTime : undefined),
+  );
   const stage = detail ? selectedDrawStage(detail, selectedScheduleRow, now) : "UPCOMING";
   const isOpen = !!detail && availabilityConfirmed && stage === "ACTIVE"
     && detail.participationAvailability === "OPEN" && selectedDrawId === detail.currentDrawId;
@@ -1202,18 +1214,79 @@ export default function CampaignPage() {
   const closesAt = selectedScheduleRow?.purchaseClosesAt || detail?.purchaseEndsAt;
   const shopProducts = () => document.getElementById("qualifying-products")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
+  const openWinnerFromParticipant = (p: PublicParticipant) => {
+    const published = detail && selectedDrawId
+      ? publishedWinners(safeResults, detail.campaignId, selectedDrawId)
+      : [];
+    const matched =
+      published.find((w) => w.maskedWinnerName === p.maskedName) ??
+      published.find((w) => String(w.publicWinnerId).includes(String(p.publicParticipantId))) ??
+      (published.length === 1 ? published[0] : undefined);
+    setIdentifiedWinner(buildIdentifiedWinner(matched, p, rewards));
+  };
+
+  const renderParticipantCard = (p: PublicParticipant, key: string, extraClass = "") => {
+    const isWinner = (p.participationStatus || "").toUpperCase() === "WINNER";
+    if (isWinner) {
+      return (
+        <button
+          type="button"
+          key={key}
+          className={`og-person og-person-winner ${extraClass}`}
+          onClick={() => openWinnerFromParticipant(p)}
+          aria-label={`View winner details for ${p.maskedName}`}
+        >
+          <span className="og-winner-avatar-wrap" aria-hidden="true">
+            <span className="og-winner-crown-badge"><Crown size={11} strokeWidth={2.4} /></span>
+            <Avatar name={p.maskedName} />
+          </span>
+          <div className="og-person-text">
+            <strong>{p.maskedName}</strong>
+            <small>Entry #{p.publicParticipantId} · Tap to view</small>
+          </div>
+          <span className="og-winner-pill-inline">
+            <Crown size={11} /> WINNER
+          </span>
+        </button>
+      );
+    }
+    return (
+      <div className={`og-person ${extraClass}`} key={key}>
+        <Avatar name={p.maskedName} />
+        <div className="og-person-text">
+          <strong>{p.maskedName}</strong>
+          <small>Entry #{p.publicParticipantId}</small>
+        </div>
+        <StatusBadge status={p.participationStatus} />
+      </div>
+    );
+  };
+
   const participantsPanel = <section className="og-panel og-participant-panel" aria-label="Public verified entries">
     <div className="og-section-head">
       <h2><Users size={20} /> Verified Entries{!participantsError && !drawLoading ? ` (${participantsTotal})` : ""}</h2>
       {publicParticipants.length > 3 && <button className="og-button og-outline og-small-btn" type="button" onClick={() => setShowAllParticipants(v => !v)}>{showAllParticipants ? "Show Less" : "View All"} <ChevronRight size={15} /></button>}
     </div>
-    {drawLoading ? <LoadingState text="Loading participantsâ€¦" /> : participantsError && publicParticipants.length === 0 ?
+    {drawLoading ? <LoadingState text="Loading participants…" /> : participantsError && publicParticipants.length === 0 ?
       <EmptyState text="Unable to load verified entries." onRetry={() => setDrawRefresh(v => v + 1)} /> : publicParticipants.length === 0 ?
       <div className="og-empty-inline">No public entries are available for this draw yet.</div> :
+      showAllParticipants || publicParticipants.length < 2 ?
       <><div className="og-participants">{publicParticipants.slice(0, showAllParticipants ? undefined : 3).map(p =>
-        <div className="og-person" key={p.publicParticipantId}><Avatar name={p.maskedName} /><div className="og-person-text"><strong>{p.maskedName}</strong><small>Entry #{p.publicParticipantId}</small></div><StatusBadge status={p.participationStatus} /></div>
+        renderParticipantCard(p, String(p.publicParticipantId))
       )}</div>
       {!participantsLast && (showAllParticipants || publicParticipants.length <= 3) && loadMore(() => { setShowAllParticipants(true); void loadMoreParticipants(); }, loadingMoreParticipants, "Load More Entries")}
+      </> :
+      <><div className="og-participants-marquee" aria-label="Auto-scrolling verified entries">
+        <div className="og-participants-marquee-track">
+          {(publicParticipants.length < 5
+            ? [...publicParticipants, ...publicParticipants, ...publicParticipants, ...publicParticipants]
+            : [...publicParticipants, ...publicParticipants]
+          ).map((p, idx) =>
+            renderParticipantCard(p, `${p.publicParticipantId}-${idx}`, "og-person-marquee")
+          )}
+        </div>
+      </div>
+      {!participantsLast && loadMore(() => { setShowAllParticipants(true); void loadMoreParticipants(); }, loadingMoreParticipants, "Load More Entries")}
       </>}
   </section>;
 
@@ -1232,16 +1305,18 @@ export default function CampaignPage() {
     <div className="og-rewards">
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <main className="og-container">
-        <div className="og-page-title">
-          <div className="og-heading-block">
-            <button type="button" className="og-back" onClick={parsedCampaignId ? backToRewards : () => navigate("/physical-gold")} aria-label={parsedCampaignId ? "Back to campaigns" : "Back to shop"}><ArrowLeft size={20} /></button>
-            <div><h1>{parsedCampaignId ? (isDrawView ? "Lucky Draw" : "Campaign Details") : activeTab === "entries" ? "My Entries" : activeTab === "prizes" ? "My Prizes" : "OxyGold Rewards"}</h1>
-            <p>{parsedCampaignId ? detail?.name || "Campaign information" : activeTab === "entries" ? "Track your verified entries and results." : activeTab === "prizes" ? "Claim your prizes and track delivery." : "Shop, participate and discover your rewards."}</p></div>
+        {!(isDrawView && detail) && (
+          <div className="og-page-title">
+            <div className="og-heading-block">
+              <button type="button" className="og-back" onClick={parsedCampaignId ? backToRewards : () => navigate("/physical-gold")} aria-label={parsedCampaignId ? "Back to campaigns" : "Back to shop"}><ArrowLeft size={20} /></button>
+              <div><h1>{parsedCampaignId ? (detail?.name || (isDrawView ? "Lucky Draw" : "Campaign Details")) : activeTab === "entries" ? "My Entries" : activeTab === "prizes" ? "My Prizes" : "OxyGold Rewards"}</h1>
+              <p>{parsedCampaignId ? (isDrawView ? "Lucky Draw" : "Campaign Details") : activeTab === "entries" ? "Track your verified entries and results." : activeTab === "prizes" ? "Claim your prizes and track delivery." : "Shop, participate and discover your rewards."}</p></div>
+            </div>
+            {!parsedCampaignId && <nav className="og-account-nav" aria-label="Rewards navigation">
+              {([{ id:"campaigns", label:"Campaigns", icon:Trophy }, { id:"entries", label:"My Entries", icon:Ticket }, { id:"prizes", label:"My Prizes", icon:Gift }] as const).map(tab => <button type="button" key={tab.id} aria-pressed={activeTab === tab.id} className={activeTab === tab.id ? "selected" : ""} onClick={() => setActiveTab(tab.id)}><tab.icon size={17}/>{tab.label}</button>)}
+            </nav>}
           </div>
-          {!parsedCampaignId && <nav className="og-account-nav" aria-label="Rewards navigation">
-            {([{ id:"campaigns", label:"Campaigns", icon:Trophy }, { id:"entries", label:"My Entries", icon:Ticket }, { id:"prizes", label:"My Prizes", icon:Gift }] as const).map(tab => <button type="button" key={tab.id} aria-pressed={activeTab === tab.id} className={activeTab === tab.id ? "selected" : ""} onClick={() => setActiveTab(tab.id)}><tab.icon size={17}/>{tab.label}</button>)}
-          </nav>}
-        </div>
+        )}
 
         {parsedCampaignId ? detailLoading && !detail ? <LoadingState text="Loading campaign detailsâ€¦" /> : !detail ? <EmptyState text={detailError || "Campaign not found or unavailable."} onRetry={() => setDetailRetry(v => v + 1)} /> : (
           <div className="og-detail-flow">
@@ -1249,11 +1324,54 @@ export default function CampaignPage() {
             {drawSelector}
             {isDrawView ? (
               <>
-                {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} /> :
+                <section className="og-draw-prize-header" aria-label="Lucky draw prize overview">
+                  <div className="og-draw-prize-showcase">
+                    <button
+                      type="button"
+                      className="og-back og-draw-header-back"
+                      onClick={backToRewards}
+                      aria-label="Back to campaigns"
+                    >
+                      <ArrowLeft size={19} />
+                    </button>
+                    <div className="og-draw-prize-thumb">
+                      <SafeImage
+                        src={rewards[0] ? rewardImage(rewards[0]) : undefined}
+                        alt={rewards[0]?.productName || detail.name}
+                        fallback={<Trophy size={24} />}
+                      />
+                    </div>
+                    <div className="og-draw-prize-copy">
+                      <span className="og-draw-prize-eyebrow">
+                        <Crown size={12} /> {detail.name} · {rewards[0] ? `Rank #${rewards[0].rank} Grand Prize` : "Lucky Draw"}
+                      </span>
+                      <h1>{rewards[0]?.productName || detail.name}</h1>
+                      <p>{rewards[0] ? rewardInfo(rewards[0]) : "Lucky Draw"}</p>
+                    </div>
+                  </div>
+                  <div className="og-draw-header-status">
+                    <StagePill stage={stage} label={stage === campaignCustomerStage(detail) ? detail.customerStageLabel : undefined}/>
+                  </div>
+                  <div className="og-draw-hero-meta">
+                    <div>
+                      <span><Users size={13}/> Verified Entries</span>
+                      <strong>{drawLoading ? "—" : (safeResults?.totalEligibleEntries ?? participantsTotal)}</strong>
+                    </div>
+                    <div>
+                      <span><Trophy size={13}/> Draw Time (IST)</span>
+                      <strong>{fmtDateTime(drawAt)}</strong>
+                    </div>
+                  </div>
+                </section>
+                {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} onIdentifyWinner={(info) => setIdentifiedWinner(info)} /> :
                   <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={28}/></div><h2>{stage === "COMPLETED" ? "Campaign Completed" : "Lucky Draw Schedule"}</h2><p>{detail.availabilityMessage || "No draw has been scheduled for this campaign."}</p></section>}
                 {participantsPanel}
-                {rewards.length > 0 && <RewardPanel rewards={rewards} onProductClick={id => navigate(`/physical-gold/product/${id}`)} />}
-                {participationForDraw && <ProgressPanel participation={participationForDraw} />}
+                {rewards.length > 0 && (
+                  <RewardPanel
+                    rewards={rewards}
+                    onPreviewImage={(src, alt) => setPreviewProductImage({ src, alt })}
+                  />
+                )}
                 <div className="og-footer-actions">
                   <button type="button" className="og-button og-outline" onClick={() => changeView("details")}>View Campaign Details <ArrowRight size={16}/></button>
                   {stage === "COMPLETED" && <button type="button" className="og-button og-gold" onClick={() => {setActiveTab("prizes"); navigate("/physical-gold/campaigns");}}>My Prizes <Gift size={16}/></button>}
@@ -1268,6 +1386,13 @@ export default function CampaignPage() {
                   opensAt={opensAt}
                   closesAt={closesAt}
                   now={now}
+                  chips={[
+                    ...(detail.minimumWeightGrams ? [`Min ${detail.minimumWeightGrams}g`] : []),
+                    ...((selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount)
+                      ? [`${selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount} ${(selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount) === 1 ? "Winner" : "Winners"}`]
+                      : []),
+                    ...(detail.prizeCollectionMethods?.selfPickup ? ["Bonus Pickup Gift"] : []),
+                  ]}
                   ctaLabel={
                     stage === "UPCOMING"
                       ? "Purchases Not Open"
@@ -1312,10 +1437,21 @@ export default function CampaignPage() {
                   onLoadMore={() => void loadMoreEligibleProducts()}
                   onRetry={() => setDetailRetry(v => v + 1)}
                 />
-                <div className="og-detail-two-col">
-                  <ProgressPanel participation={participationForDraw} minimum={detail.minimumWeightGrams} drawLoading={drawLoading}/>
-                  <RewardPanel rewards={rewards} onProductClick={id => navigate(`/physical-gold/product/${id}`)} />
-                </div>
+                {stage === "COMPLETED" || stage === "AWAITING_RESULTS" ? (
+                  <RewardPanel
+                    rewards={rewards}
+                    onPreviewImage={(src, alt) => setPreviewProductImage({ src, alt })}
+                  />
+                ) : (
+                  <div className="og-detail-two-col">
+                    <ProgressPanel participation={participationForDraw} minimum={detail.minimumWeightGrams} drawLoading={drawLoading}/>
+                    <RewardPanel
+                      rewards={rewards}
+                      onPreviewImage={(src, alt) => setPreviewProductImage({ src, alt })}
+                    />
+                  </div>
+                )}
+                <HowToParticipatePanel minimumWeightGrams={detail.minimumWeightGrams} />
                 {detail.termsAndConditions && <section className="og-panel og-terms"><button className="og-terms-toggle" type="button" aria-expanded={showTerms} onClick={() => setShowTerms(v => !v)}><span><ShieldCheck size={20}/> Terms &amp; Conditions</span>{showTerms ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}</button>{showTerms && <p>{stripMarkdown(detail.termsAndConditions)}</p>}</section>}
               </>
             )}
@@ -1327,6 +1463,24 @@ export default function CampaignPage() {
               listError && campaigns.length === 0 ? <EmptyState text={listError} onRetry={() => void loadCampaignList(0, false)} /> :
               campaigns.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={27}/></div><h2>No {CAMPAIGN_FILTERS.find(f => f.value === filter)?.label.toLowerCase()} campaigns</h2><p>Check another campaign status for available rewards.</p><button type="button" className="og-button og-outline" onClick={() => void loadCampaignList(0, false)}><RefreshCw size={16}/> Refresh</button></section> : <>
               <div className="og-list-caption"><span>{campaigns.length} of {campaignsTotal} campaigns</span><span>All times in IST</span></div>
+              {campaigns.length === 1 ? (() => {
+                const c = campaigns[0];
+                const cstage = campaignCustomerStage(c);
+                const pres = STAGE_PRESENTATION[cstage];
+                return (
+                  <CampaignHeroCard
+                    campaign={c}
+                    banners={c.primaryBanner ? [c.primaryBanner] : []}
+                    stage={cstage}
+                    opensAt={c.purchaseStartsAt}
+                    closesAt={c.purchaseEndsAt}
+                    now={now}
+                    ctaLabel={pres.action}
+                    onCtaClick={() => openCampaign(c)}
+                    onBannerClick={() => openCampaign(c)}
+                  />
+                );
+              })() : (
               <div className="og-card-grid">{campaigns.map(c => {
                 const cstage = campaignCustomerStage(c);
                 const pres = STAGE_PRESENTATION[cstage];
@@ -1340,6 +1494,7 @@ export default function CampaignPage() {
                   </div>
                 </article>;
               })}</div>
+              )}
               {listError && <div className="og-notice"><AlertCircle size={17}/>{listError}</div>}
               {!campaignsLast && loadMore(() => void loadCampaignList(campaignPage + 1, true), loadingMoreCampaigns, "Load More Campaigns")}
             </>}
@@ -1372,6 +1527,33 @@ export default function CampaignPage() {
         )}
       </main>
       {claimingPrize && <PrizeClaimModal prize={claimingPrize} onClose={() => setClaimingPrize(null)} onClaimed={() => void loadMyEntriesAndPrizes()} setToast={setToast}/>}
+      {identifiedWinner && (
+        <WinnerIdentifiedModal
+          winner={identifiedWinner}
+          onClose={() => setIdentifiedWinner(null)}
+        />
+      )}
+      {previewProductImage && (
+        <div
+          className="og-img-modal-mask"
+          onClick={() => setPreviewProductImage(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewProductImage.alt}
+        >
+          <div className="og-img-modal-box" onClick={e => e.stopPropagation()}>
+            <button
+              type="button"
+              className="og-img-modal-close"
+              aria-label="Close product image"
+              onClick={() => setPreviewProductImage(null)}
+            >
+              <X size={18} />
+            </button>
+            <img src={previewProductImage.src} alt={previewProductImage.alt} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1506,10 +1688,64 @@ function EligibleProductsSection({
     </section>
   );
 }
-function rewardInfo(r: RankReward) {return [r.metal ?? r.metalCode, r.purity ?? r.purityCode, (r.weightGrams ?? r.unitWeightGrams) != null ? `${r.weightGrams ?? r.unitWeightGrams}g` : null, `Qty ${r.quantity}`].filter(Boolean).join(" Â· ");}
-function RewardPanel({rewards,onProductClick}: {rewards: RankReward[];onProductClick:(id:number)=>void}) {
-  return <section className="og-reward-panel"><div className="og-section-head"><h2><Gift size={22}/> Lucky Draw Prize</h2></div>{!rewards.length ? <p className="og-muted-light">No prize information is available for this draw yet.</p> : rewards.map(r => <div className="og-reward-row" key={r.rewardId ?? r.rank}><div><span className="og-rank">Rank #{r.rank}</span><h3>{r.productName || r.productNameSnapshot || "Reward"}</h3><p>{rewardInfo(r)}</p>{r.expectedDeliveryDate && <small>Expected delivery: {fmtDate(r.expectedDeliveryDate)}</small>}{r.productId && <button type="button" className="og-reward-link" onClick={() => onProductClick(r.productId!)}>View Product <ChevronRight size={14}/></button>}</div><div className="og-reward-image"><SafeImage src={rewardImage(r)} alt={r.productName} fallback={<Gift size={42} strokeWidth={1.3}/>}/></div></div>)}</section>;
+function rewardInfo(r: RankReward) {return [r.metal ?? r.metalCode, r.purity ?? r.purityCode, (r.weightGrams ?? r.unitWeightGrams) != null ? `${r.weightGrams ?? r.unitWeightGrams}g` : null, `Qty ${r.quantity}`].filter(Boolean).join(" · ");}
+function RewardPanel({rewards, onPreviewImage}: {rewards: RankReward[]; onPreviewImage: (src: string, alt: string) => void}) {
+  return (
+    <section className="og-reward-panel">
+      <div className="og-section-head"><h2><Gift size={22}/> Lucky Draw Prize</h2></div>
+      {!rewards.length ? <p className="og-muted-light">No prize information is available for this draw yet.</p> : rewards.map(r => {
+        const imgSrc = rewardImage(r);
+        const title = r.productName || r.productNameSnapshot || "Reward";
+        return (
+          <div className="og-reward-row" key={r.rewardId ?? r.rank}>
+            <div>
+              <span className="og-rank">Rank #{r.rank}</span>
+              <h3>{title}</h3>
+              <p>{rewardInfo(r)}</p>
+              {r.expectedDeliveryDate && <small>Expected delivery: {fmtDate(r.expectedDeliveryDate)}</small>}
+              {imgSrc && (
+                <button type="button" className="og-reward-link" onClick={() => onPreviewImage(imgSrc, title)}>
+                  View Product <ChevronRight size={14}/>
+                </button>
+              )}
+            </div>
+            <div className="og-reward-image">
+              <SafeImage src={imgSrc} alt={title} fallback={<Gift size={42} strokeWidth={1.3}/>}/>
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
 }
+function HowToParticipatePanel({ minimumWeightGrams }: { minimumWeightGrams?: number }) {
+  const steps = [
+    { icon: ShoppingBag, text: "Choose from eligible gold or silver products above" },
+    { icon: ShoppingCart, text: minimumWeightGrams != null ? `Purchase at least ${minimumWeightGrams}g within the campaign window` : "Complete a qualifying purchase within the window" },
+    { icon: ShieldCheck, text: "Complete checkout and payment verification" },
+    { icon: Ticket, text: "Receive your verified lucky draw entry code" },
+    { icon: Trophy, text: "Watch the draw results and claim your prize" },
+  ];
+  return (
+    <section className="og-panel">
+      <div className="og-section-head">
+        <h2><Sparkles size={19}/> How to Participate</h2>
+      </div>
+      <div className="og-how">
+        {steps.map((s, idx) => (
+          <div key={idx}>
+            <div className="og-how-icon">
+              <s.icon size={19} />
+              <span>{idx + 1}</span>
+            </div>
+            <p>{s.text}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function ProgressPanel({participation:p,minimum,drawLoading}: {participation:MyParticipation|null;minimum?:number;drawLoading?:boolean}) {
   const total = p?.minimumWeightGrams ?? minimum;
   const verified = p?.verifiedQualifyingWeight;
@@ -1524,72 +1760,741 @@ function ProgressPanel({participation:p,minimum,drawLoading}: {participation:MyP
     </>}
   </section>;
 }
-function WinnerPanel({winners, rewards, drawAt, result}: {winners:PublishedWinner[];rewards:RankReward[];drawAt?:string|null;result:PublicLuckyDrawResults|null}) {
-  return <section className="og-winner-panel"><div className="og-winner-head"><div className="og-trophy-medal"><Trophy size={48} strokeWidth={1.4}/></div><div><h2>Draw Winners</h2><p>Congratulations to our lucky {winners.length === 1 ? "winner" : "winners"}!</p>{drawAt && <span className="og-winner-date"><Calendar size={15}/> {fmtDateTime(drawAt)}</span>}</div>{result && <span className="og-winners-count">{result.winnersAnnounced} / {result.totalWinners} announced</span>}</div>
-    <div className="og-winner-list">{winners.map(w => {
-      const r = rewards.find(r => r.rank === w.rank);
-      return <article className="og-winner-card" key={`${w.rank}:${w.publicWinnerId}`}>
-        <div className="og-winner-name"><div className="og-winner-avatar"><Crown size={24}/></div><div><span className="og-rank">Rank #{w.rank}</span><h3>{w.maskedWinnerName}</h3><small>Winner ID: {w.publicWinnerId}</small></div><span className="og-locked"><Lock size={14}/> Published</span></div>
-        <div className="og-winner-product">{r && <div className="og-winner-image"><SafeImage src={rewardImage(r)} alt={w.rewardProductName} fallback={<Gift size={30}/>}/></div>}<div><strong>{w.rewardProductName}</strong><p>{[w.rewardMetal,w.rewardPurity,`${w.rewardUnitWeightGrams}g Ã— ${w.rewardQuantity}`, w.totalRewardWeightGrams != null ? `${w.totalRewardWeightGrams}g total` : null].filter(Boolean).join(" Â· ")}</p><small>Expected delivery: {fmtDate(w.expectedDeliveryDate)} Â· Published: {fmtDateTime(w.publishedAt)}</small></div></div>
-      </article>;
-    })}</div>{result && result.winnersRemaining > 0 && <p className="og-muted">{result.winnersRemaining} winner announcement{result.winnersRemaining === 1 ? "" : "s"} remaining.</p>}
-  </section>;
+function formatElapsed(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return hrs > 0 ? `${hrs}h ${pad(mins)}m ${pad(secs)}s` : `${pad(mins)}:${pad(secs)}`;
 }
 
-function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh}: {
-  campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;
+function DrawStageEmbers({ mode }: { mode: "calm" | "active" | "celebrate" }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let width = 0;
+    let height = 0;
+    let rafId = 0;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = Math.max(1, rect.width);
+      height = Math.max(1, rect.height);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const count = mode === "active" ? 36 : mode === "celebrate" ? 42 : 22;
+    const palette = mode === "celebrate"
+      ? ["#FFF3B0", "#F5D36C", "#F59E0B", "#34D399"]
+      : ["#FFF3B0", "#F5D36C", "#D4AF37", "#FDE68A"];
+
+    const embers = Array.from({ length: count }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: (mode === "celebrate" ? 1.4 : 1.0) + Math.random() * 2.2,
+      vy: -(mode === "active" ? 0.55 + Math.random() * 1.1 : 0.22 + Math.random() * 0.48),
+      vx: (Math.random() - 0.5) * 0.35,
+      alpha: 0.25 + Math.random() * 0.65,
+      phase: Math.random() * Math.PI * 2,
+      color: palette[Math.floor(Math.random() * palette.length)],
+    }));
+
+    const burstParticles: Array<{
+      x: number; y: number; vx: number; vy: number; life: number; maxLife: number; color: string; size: number;
+    }> = [];
+    if (mode === "celebrate") {
+      const centers = [
+        [width * 0.14, height * 0.34],
+        [width * 0.86, height * 0.3],
+      ];
+      for (const [cx, cy] of centers) {
+        for (let i = 0; i < 24; i++) {
+          const angle = (i / 24) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+          const speed = 1.4 + Math.random() * 2.8;
+          const maxLife = 52 + Math.floor(Math.random() * 28);
+          burstParticles.push({
+            x: cx, y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 0.3,
+            life: maxLife, maxLife,
+            color: palette[Math.floor(Math.random() * palette.length)],
+            size: 1.8 + Math.random() * 2.2,
+          });
+        }
+      }
+    }
+
+    const tick = (t: number) => {
+      ctx.clearRect(0, 0, width, height);
+      ctx.globalCompositeOperation = mode === "celebrate" ? "source-over" : "lighter";
+
+      for (const e of embers) {
+        e.x += e.vx + Math.sin(t * 0.001 + e.phase) * 0.18;
+        e.y += e.vy;
+        if (e.y < -8) {
+          e.y = height + 8;
+          e.x = Math.random() * width;
+        }
+        if (e.x < -8) e.x = width + 8;
+        if (e.x > width + 8) e.x = -8;
+        const pulse = 0.55 + 0.45 * Math.sin(t * 0.0028 + e.phase);
+        ctx.globalAlpha = e.alpha * pulse * (mode === "celebrate" ? 0.55 : 0.75);
+        ctx.fillStyle = e.color;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i];
+        p.life -= 1;
+        if (p.life <= 0) { burstParticles.splice(i, 1); continue; }
+        p.vx *= 0.96;
+        p.vy *= 0.96;
+        p.vy += 0.045;
+        p.x += p.vx;
+        p.y += p.vy;
+        const ratio = p.life / p.maxLife;
+        ctx.globalAlpha = ratio * 0.9;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.9, p.size * ratio), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.globalAlpha = 1;
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(rafId); ro.disconnect(); };
+  }, [mode]);
+
+  return <canvas ref={canvasRef} className="og-draw-embers" aria-hidden="true" />;
+}
+
+interface IdentifiedWinnerInfo {
+  rank: number;
+  name: string;
+  entryLabel: string;
+  publishedAt?: string | null;
+  address?: string | null;
+  rewardName?: string | null;
+  rewardMeta?: string | null;
+  rewardImageUrl?: string | null;
+}
+
+function buildIdentifiedWinner(
+  winner: PublishedWinner | undefined,
+  participant: PublicParticipant | undefined,
+  rewards: RankReward[],
+): IdentifiedWinnerInfo {
+  const rank = winner?.rank ?? 1;
+  const matchedReward = rewards.find((r) => r.rank === rank) ?? rewards[0];
+  const rewardMeta = winner
+    ? [
+        winner.rewardMetal,
+        winner.rewardPurity,
+        winner.rewardUnitWeightGrams != null ? `${winner.rewardUnitWeightGrams}g × ${winner.rewardQuantity}` : null,
+      ].filter(Boolean).join(" · ")
+    : matchedReward
+      ? rewardInfo(matchedReward)
+      : null;
+
+  return {
+    rank,
+    name: winner?.maskedWinnerName || participant?.maskedName || "Official Winner",
+    entryLabel: winner?.publicWinnerId
+      ? `Entry #${winner.publicWinnerId}`
+      : participant
+        ? `Entry #${participant.publicParticipantId}`
+        : "Verified Entry",
+    publishedAt: winner?.publishedAt ?? null,
+    address: winner?.address ?? null,
+    rewardName: winner?.rewardProductName || matchedReward?.productName || null,
+    rewardMeta: rewardMeta || null,
+    rewardImageUrl: matchedReward ? rewardImage(matchedReward) : null,
+  };
+}
+
+function WinnerIdentifiedModal({
+  winner,
+  onClose,
+}: {
+  winner: IdentifiedWinnerInfo;
+  onClose: () => void;
 }) {
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div
+      className="og-winner-modal-mask"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="og-winner-modal-title"
+    >
+      <motion.div
+        className="og-winner-modal-card"
+        onClick={(e) => e.stopPropagation()}
+        initial={reduced ? false : { opacity: 0, scale: 0.92, y: 16 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: reduced ? 0 : 0.36, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <div className="og-winner-modal-hero">
+          {!reduced && <NaturalFireworks variant="card" />}
+          <button
+            type="button"
+            className="og-winner-modal-close"
+            onClick={onClose}
+            aria-label="Close winner modal"
+          >
+            <X size={18} />
+          </button>
+          <div className="og-winner-modal-hero-inner">
+            <span className="og-winner-modal-rank">
+              <Crown size={13} /> Rank #{winner.rank} Official Winner
+            </span>
+            <div className="og-winner-modal-trophy">
+              <Trophy size={30} strokeWidth={1.8} />
+            </div>
+            <h2 id="og-winner-modal-title">{winner.name}</h2>
+            <p className="og-winner-modal-entry">{winner.entryLabel}</p>
+          </div>
+        </div>
+
+        <div className="og-winner-modal-body">
+          {winner.rewardName && (
+            <div className="og-winner-modal-prize">
+              <div className="og-winner-modal-prize-img">
+                <SafeImage
+                  src={winner.rewardImageUrl}
+                  alt={winner.rewardName}
+                  fallback={<Gift size={24} />}
+                />
+              </div>
+              <div className="min-w-0">
+                <span>Awarded Prize</span>
+                <strong>{winner.rewardName}</strong>
+                {winner.rewardMeta && <small>{winner.rewardMeta}</small>}
+              </div>
+            </div>
+          )}
+
+          {(winner.publishedAt || winner.address) && (
+            <dl className="og-winner-modal-meta">
+              {winner.publishedAt && (
+                <div>
+                  <dt><Calendar size={13} /> Announced</dt>
+                  <dd>{fmtDateTime(winner.publishedAt)}</dd>
+                </div>
+              )}
+              {winner.address && (
+                <div>
+                  <dt><MapPin size={13} /> Location</dt>
+                  <dd>{winner.address}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+
+          <div className="og-winner-modal-verified">
+            <ShieldCheck size={15} /> Official backend-verified lucky draw winner
+          </div>
+
+          <button type="button" className="og-button og-gold og-winner-modal-btn" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSelectWinner}: {winners:PublishedWinner[];rewards:RankReward[];drawAt?:string|null;result:PublicLuckyDrawResults|null;celebrate?:boolean;onSelectWinner?:(info:IdentifiedWinnerInfo)=>void}) {
+  const reduced = useReducedMotion();
+  return (
+    <motion.section
+      className="og-winner-panel"
+      initial={reduced ? false : { opacity: 0, y: 14, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: reduced ? 0 : 0.48, ease: [0.22, 1, 0.36, 1] }}
+      style={{ position: "relative", overflow: "hidden" }}
+    >
+      {celebrate && !reduced && <DrawStageEmbers mode="celebrate" />}
+      <div className="og-winner-head" style={{ position: "relative", zIndex: 1 }}>
+        <motion.div
+          className="og-trophy-medal"
+          initial={reduced ? false : { scale: 0.7, rotate: -12 }}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ duration: reduced ? 0 : 0.52, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <Trophy size={26} strokeWidth={1.8}/>
+        </motion.div>
+        <div>
+          <h2>Draw Winners</h2>
+          <p>Congratulations to our lucky {winners.length === 1 ? "winner" : "winners"}!</p>
+          {drawAt && <span className="og-winner-date"><Calendar size={13}/> {fmtDateTime(drawAt)}</span>}
+        </div>
+        {result && (
+          <span className="og-winners-count">
+            {result.winnersAnnounced} {result.winnersAnnounced === 1 ? "Winner" : "Winners"} Announced
+          </span>
+        )}
+      </div>
+      <div className="og-winner-list" style={{ position: "relative", zIndex: 1 }}>
+        {winners.map((w, idx) => {
+          const r = rewards.find(item => item.rank === w.rank);
+          const prizeSummary = [
+            w.rewardProductName,
+            w.rewardUnitWeightGrams != null ? `${w.rewardUnitWeightGrams}g × ${w.rewardQuantity}` : null,
+          ].filter(Boolean).join(" · ");
+          return (
+            <motion.article
+              className={`og-winner-row ${onSelectWinner ? "is-clickable" : ""}`}
+              key={`${w.rank}:${w.publicWinnerId}`}
+              initial={reduced ? false : { opacity: 0, x: -10 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: reduced ? 0 : 0.38, delay: reduced ? 0 : 0.1 + idx * 0.08 }}
+              onClick={onSelectWinner ? () => onSelectWinner(buildIdentifiedWinner(w, undefined, rewards)) : undefined}
+              role={onSelectWinner ? "button" : undefined}
+              tabIndex={onSelectWinner ? 0 : undefined}
+              onKeyDown={onSelectWinner ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelectWinner(buildIdentifiedWinner(w, undefined, rewards)); } } : undefined}
+            >
+              <div className="og-winner-rank-badge" aria-label={`Rank ${w.rank}`}>{w.rank}</div>
+              <div className="og-winner-row-info">
+                <h3>{w.maskedWinnerName}</h3>
+                <p>Entry #{w.publicWinnerId}</p>
+                {w.publishedAt && <p>{fmtDateTime(w.publishedAt)}</p>}
+                {w.address && (
+                  <p style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <MapPin size={12} /> {w.address}
+                  </p>
+                )}
+                {prizeSummary && (
+                  <small className="og-winner-prize-line">
+                    {r && rewardImage(r) ? <Gift size={12} /> : <Crown size={12} />} {prizeSummary}
+                  </small>
+                )}
+              </div>
+              <span className="og-winner-awarded">
+                <CheckCircle2 size={14} /> Prize Awarded
+              </span>
+            </motion.article>
+          );
+        })}
+      </div>
+      {result && result.winnersRemaining > 0 && (
+        <p className="og-muted" style={{ position: "relative", zIndex: 1 }}>{result.winnersRemaining} winner announcement{result.winnersRemaining === 1 ? "" : "s"} remaining.</p>
+      )}
+    </motion.section>
+  );
+}
+
+const WHEEL_COLORS = ["#171207", "#2b1f09", "#0f2920", "#3a290b"];
+
+function buildWheelSlices(
+  participants: PublicParticipant[],
+  winner?: PublishedWinner,
+): { slices: Array<{ id: string; label: string; isWinner: boolean }>; winnerIndex: number } {
+  const winnerLabel = winner?.maskedWinnerName || "Winner";
+  const winnerId = winner ? `win-${winner.rank}-${winner.publicWinnerId}` : "win-0";
+  const pool: Array<{ id: string; label: string; isWinner: boolean }> = [];
+  const seen = new Set<string>();
+
+  for (const p of participants) {
+    if (pool.length >= 7) break;
+    if (winner && p.maskedName === winner.maskedWinnerName && seen.size === 0) {
+      // Avoid duplicating exact winner label consecutively
+      seen.add(p.maskedName);
+      continue;
+    }
+    pool.push({
+      id: `p-${p.publicParticipantId}`,
+      label: p.maskedName,
+      isWinner: false,
+    });
+  }
+
+  // Build at least 6 alternating slices, guaranteeing the backend winner slice is always present
+  const slices: Array<{ id: string; label: string; isWinner: boolean }> = [
+    { id: winnerId, label: winnerLabel, isWinner: true },
+    ...pool,
+  ];
+  let padIdx = 0;
+  while (slices.length < 6) {
+    const fallback = pool.length > 0 ? pool[padIdx % pool.length] : { id: `slot-${padIdx}`, label: `Entry #${padIdx + 1}`, isWinner: false };
+    slices.push({
+      id: `pad-${padIdx}-${fallback.id}`,
+      label: fallback.label,
+      isWinner: false,
+    });
+    padIdx += 1;
+  }
+
+  // Place winner slice at a balanced index (e.g. index 2) so spin visually passes it naturally
+  const targetIdx = Math.min(2, slices.length - 1);
+  const [winSlice] = slices.splice(0, 1);
+  slices.splice(targetIdx, 0, winSlice);
+
+  return { slices: slices.slice(0, 10), winnerIndex: targetIdx };
+}
+
+function LuckyDrawWheel({
+  participants,
+  winner,
+  locked,
+  reduced,
+}: {
+  participants: PublicParticipant[];
+  winner?: PublishedWinner;
+  locked: boolean;
+  reduced: boolean;
+}) {
+  const { slices, winnerIndex } = useMemo(
+    () => buildWheelSlices(participants, winner),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [winner?.publicWinnerId, winner?.rank],
+  );
+  const count = slices.length;
+  const sliceDeg = 360 / count;
+  const targetRotation = useMemo(
+    () => 6 * 360 + (360 - (winnerIndex * sliceDeg + sliceDeg / 2)),
+    [winnerIndex, sliceDeg],
+  );
+
+  const cx = 170;
+  const cy = 170;
+  const r = 148;
+  const toRad = (deg: number) => ((deg - 90) * Math.PI) / 180;
+  const polar = (radius: number, deg: number) => ({
+    x: cx + radius * Math.cos(toRad(deg)),
+    y: cy + radius * Math.sin(toRad(deg)),
+  });
+
+  const bulbCount = 24;
+  const bulbs = Array.from({ length: bulbCount }, (_, i) => polar(158, (i * 360) / bulbCount));
+
+  return (
+    <div className={`og-wheel-stage ${locked ? "is-locked" : ""}`} aria-label="Lucky draw spinning wheel">
+      <div className={`og-wheel-pointer ${!reduced && !locked ? "is-ticking" : ""}`} aria-hidden="true" />
+      <div className="og-wheel-bezel">
+        <motion.svg
+          viewBox="0 0 340 340"
+          className="og-wheel-svg"
+          initial={reduced ? { rotate: targetRotation } : { rotate: 0 }}
+          animate={{ rotate: targetRotation }}
+          transition={
+            reduced
+              ? { duration: 0 }
+              : { duration: 8.2, ease: [0.12, 0.88, 0.16, 1] }
+          }
+        >
+          <defs>
+            <linearGradient id="ogWinnerSliceGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fde047" />
+              <stop offset="55%" stopColor="#d4af37" />
+              <stop offset="100%" stopColor="#92400e" />
+            </linearGradient>
+            <radialGradient id="ogHubGrad" cx="35%" cy="30%" r="75%">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="55%" stopColor="#d4af37" />
+              <stop offset="100%" stopColor="#78350f" />
+            </radialGradient>
+          </defs>
+
+          {slices.map((slice, i) => {
+            const startDeg = i * sliceDeg;
+            const endDeg = startDeg + sliceDeg;
+            const p1 = polar(r, startDeg);
+            const p2 = polar(r, endDeg);
+            const largeArc = sliceDeg > 180 ? 1 : 0;
+            const pathD = `M ${cx} ${cy} L ${p1.x} ${p1.y} A ${r} ${r} 0 ${largeArc} 1 ${p2.x} ${p2.y} Z`;
+            const midDeg = startDeg + sliceDeg / 2;
+            const isWin = locked && i === winnerIndex;
+            const fill = isWin ? "url(#ogWinnerSliceGrad)" : WHEEL_COLORS[i % WHEEL_COLORS.length];
+            const label = slice.label.length > 13 ? `${slice.label.slice(0, 12)}…` : slice.label;
+
+            return (
+              <g key={slice.id}>
+                <path
+                  d={pathD}
+                  fill={fill}
+                  stroke={isWin ? "#fef08a" : "#d4af37"}
+                  strokeWidth={isWin ? 2.5 : 1.1}
+                  strokeOpacity={isWin ? 1 : 0.55}
+                />
+                <g transform={`translate(${cx} ${cy}) rotate(${midDeg - 90})`}>
+                  <text
+                    x={92}
+                    y={4}
+                    textAnchor="middle"
+                    fill={isWin ? "#1a1200" : "#fef3c7"}
+                    fontSize={count > 8 ? "10.5" : "11.5"}
+                    fontWeight={isWin ? "800" : "600"}
+                    fontFamily="system-ui, -apple-system, sans-serif"
+                  >
+                    {label}
+                  </text>
+                </g>
+              </g>
+            );
+          })}
+
+          {/* Outer gold bezel ring + marquee bulbs */}
+          <circle cx={cx} cy={cy} r={154} fill="none" stroke="#d4af37" strokeWidth="10" />
+          <circle cx={cx} cy={cy} r={149} fill="none" stroke="#fde68a" strokeWidth="1" strokeOpacity="0.6" />
+          {bulbs.map((b, i) => (
+            <circle
+              key={i}
+              cx={b.x}
+              cy={b.y}
+              r={i % 2 === 0 ? 3 : 2.2}
+              fill={i % 2 === 0 ? "#fef9c3" : "#f59e0b"}
+            />
+          ))}
+
+          {/* Center metallic gold hub */}
+          <circle cx={cx} cy={cy} r={34} fill="url(#ogHubGrad)" stroke="#1a1200" strokeWidth="3" />
+          <circle cx={cx} cy={cy} r={24} fill="#161106" stroke="#fde68a" strokeWidth="1.2" strokeOpacity="0.7" />
+        </motion.svg>
+        <div className="og-wheel-hub-icon" aria-hidden="true">
+          {locked ? <Trophy size={22} /> : <Sparkles size={22} />}
+        </div>
+      </div>
+      {locked && winner && (
+        <motion.div
+          className="og-wheel-winner-tag"
+          initial={reduced ? false : { opacity: 0, scale: 0.9, y: 6 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ duration: reduced ? 0 : 0.35 }}
+        >
+          <Crown size={14} /> Winner: <strong>{winner.maskedWinnerName}</strong>
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh, onIdentifyWinner}: {
+  campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;onIdentifyWinner?:(info:IdentifiedWinnerInfo)=>void;
+}) {
+  const reduced = useReducedMotion();
   const winners = useMemo(() => publishedWinners(results,campaign.campaignId,drawId),[results,campaign.campaignId,drawId]);
   const signature = winners.map(w => `${w.rank}:${w.publicWinnerId}`).join("|");
   const historical = useRef(stage === "COMPLETED");
   const [revealed,setRevealed] = useState("");
   const [rolling,setRolling] = useState(false);
-  const [reelIndex,setReelIndex] = useState(0);
-  // A five-second presentation begins ONLY after the results API returns published winners.
-  // Historical completed results are shown immediately. Polling cannot restart the same reveal.
+  const [revealPhase, setRevealPhase] = useState<"spin" | "slow" | "lock">("spin");
+  const [justRevealed, setJustRevealed] = useState(false);
+  const announcedModalSigRef = useRef("");
+
+  // 10s spinning-wheel winner presentation begins ONLY after the results API returns published winners.
+  // Historical completed results show immediately. Polling cannot restart the same reveal.
   useEffect(() => {
     if (!signature || signature === revealed) return;
     if (historical.current) {setRevealed(signature);setRolling(false);return;}
     setRolling(true);
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const animation = reduced ? undefined : window.setInterval(() => setReelIndex(i => i + 1),220);
-    const timer = window.setTimeout(() => {setRevealed(signature);setRolling(false);},5000);
-    return () => {window.clearTimeout(timer);if (animation !== undefined) window.clearInterval(animation);};
-  }, [signature,revealed]);
+    setRevealPhase("spin");
+    if (reduced) {
+      const quickTimer = window.setTimeout(() => {
+        setRevealed(signature);
+        setRolling(false);
+        setJustRevealed(true);
+        if (winners[0] && onIdentifyWinner && announcedModalSigRef.current !== signature) {
+          announcedModalSigRef.current = signature;
+          onIdentifyWinner(buildIdentifiedWinner(winners[0], undefined, rewards));
+        }
+      }, 600);
+      return () => window.clearTimeout(quickTimer);
+    }
+
+    const slowTimer = window.setTimeout(() => setRevealPhase("slow"), 3500);
+    const lockTimer = window.setTimeout(() => setRevealPhase("lock"), 8200);
+    const endTimer = window.setTimeout(() => {
+      setRevealed(signature);
+      setRolling(false);
+      setJustRevealed(true);
+      if (winners[0] && onIdentifyWinner && announcedModalSigRef.current !== signature) {
+        announcedModalSigRef.current = signature;
+        onIdentifyWinner(buildIdentifiedWinner(winners[0], undefined, rewards));
+      }
+    }, 10000);
+
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearTimeout(lockTimer);
+      window.clearTimeout(endTimer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature, revealed, reduced]);
+
   const drawAt = row?.scheduledDrawAt || campaign.currentScheduledDrawAt;
+  const drawAtMs = drawAt ? new Date(drawAt).getTime() : NaN;
   const time = countdownParts(drawAt, now);
   const waiting = !rolling && winners.length === 0;
   const resultComplete = stage === "COMPLETED" || (results != null && results.winnersRemaining === 0 && results.totalWinners > 0);
   const revealComplete = winners.length > 0 && signature === revealed && !rolling;
   const past = !time || time.total === 0;
+  const elapsedMs = past && Number.isFinite(drawAtMs) ? Math.max(0, now - drawAtMs) : 0;
+  const isFinalMinute = !past && time !== null && time.total > 0 && time.total <= 60_000;
+
   // No participant is drawn by the frontend. While the draw is pending, simply display the server's state.
   const drawing = rolling || (!revealComplete && past && !resultComplete && (row?.drawStatus === "DRAWING" || results?.luckyDrawStatus === "DRAWING"));
-  const drawTitle = rolling ? "Revealing the winnerâ€¦" : stage === "COMPLETED" && waiting ? "Results not published" : !past ? "Awaiting Lucky Draw" : drawing ? "Draw in progress" : "Awaiting Results";
-  const visiblePeople = participants.slice(0, Math.min(participants.length,5));
-  const reelPeople = visiblePeople.length ? Array.from({length:Math.min(visiblePeople.length,5)},(_,i) => visiblePeople[(reelIndex + i) % visiblePeople.length]) : [];
+  const drawTitle = rolling
+    ? revealPhase === "lock"
+      ? "Official Winner Verified!"
+      : revealPhase === "slow"
+        ? "Closing in on the result…"
+        : "Revealing the winner…"
+    : stage === "COMPLETED" && waiting
+      ? "Results not published"
+      : !past
+        ? isFinalMinute
+          ? "Draw Opening Soon!"
+          : "Awaiting Lucky Draw"
+        : drawing
+          ? "Draw in progress"
+          : "Awaiting Results";
+
+  const beaconLabel = rolling
+    ? revealPhase === "lock" ? "VERIFIED RESULT" : "REVEAL LIVE"
+    : drawing
+      ? "LIVE · OFFICIAL DRAW"
+      : isFinalMinute
+        ? "OPENING SHORTLY"
+        : past && !resultComplete
+          ? "AWAITING PUBLICATION"
+          : resultComplete
+            ? "DRAW CLOSED"
+            : "SCHEDULED DRAW";
+
+  const visiblePeople = participants.slice(0, Math.min(participants.length, 5));
+  const marqueeSource = participants.slice(0, 12);
+  const marqueePeople = marqueeSource.length >= 2
+    ? marqueeSource.length < 4
+      ? [...marqueeSource, ...marqueeSource, ...marqueeSource, ...marqueeSource]
+      : [...marqueeSource, ...marqueeSource]
+    : [];
+
   return <div className="og-draw-flow">
-    {revealComplete ? <WinnerPanel winners={winners} rewards={rewards} drawAt={drawAt} result={results}/> : <section className="og-draw-stage">
+    {!reduced && ((rolling && revealPhase === "lock") || (revealComplete && justRevealed)) && (
+      <NaturalFireworks variant="screen" className="pointer-events-none fixed inset-0 h-full w-full z-40" />
+    )}
+    {revealComplete ? <WinnerPanel winners={winners} rewards={rewards} drawAt={drawAt} result={results} celebrate={justRevealed} onSelectWinner={onIdentifyWinner}/> : <motion.section
+      className="og-draw-stage"
+      initial={reduced ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduced ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="og-draw-topline"><div className="og-stepper">
-        <div className={!drawing ? "current" : "done"}><span><Hourglass size={18}/></span><small>Awaiting Draw</small></div>
+        <div className={!drawing ? "current" : "done"}><span>{!drawing ? <Hourglass size={18}/> : <CheckCircle2 size={18}/>}</span><small>Awaiting Draw</small></div>
         <div className={drawing ? "current" : ""}><span><Sparkles size={18}/></span><small>Drawing / Reveal</small></div>
-        <div><span><Trophy size={18}/></span><small>Winner Announced</small></div>
+        <div className={revealPhase === "lock" && rolling ? "current" : ""}><span><Trophy size={18}/></span><small>Winner Announced</small></div>
       </div><div className="og-draw-count"><Users size={17}/>{loading ? "Loading entries" : `${results?.totalEligibleEntries ?? participantsTotal} eligible entries`}</div></div>
       <div className="og-draw-layout">
-        <div className="og-draw-center">
-          <div className="og-draw-emblem">{rolling ? <Sparkles size={31}/> : <Gift size={32}/>}</div>
-          <h2>{drawTitle}</h2>
-          {rolling ? <><p>Published result received. Revealing the winner nowâ€¦</p><div className="og-reel" aria-label="Participant reveal animation">{reelPeople.length ? reelPeople.map((p,i) => <div className={`og-reel-person ${i === Math.floor(reelPeople.length/2) ? "highlight" : ""}`} key={`${p.publicParticipantId}-${i}`}><Avatar name={p.maskedName}/><strong>{p.maskedName}</strong><small>#{p.publicParticipantId}</small></div>) : <Loader2 size={32} className="animate-spin"/>}</div><span className="og-draw-lock"><Lock size={15}/> Backend-confirmed result</span></> :
-            <>{!past ? <><p>The draw is scheduled to start in</p><Countdown target={drawAt} now={now}/></> : <><p>{resultComplete ? "No winner information has been published for this draw." : "The scheduled draw time has passed. Waiting for the official result."}</p><div className="og-wait-status"><Clock size={19}/>{drawing ? "Waiting for winner publication" : resultComplete ? "Check published results" : "Results pending"}</div></>}
-              {visiblePeople.length > 0 && <div className="og-reel">{visiblePeople.map(p => <div className="og-reel-person" key={p.publicParticipantId}><Avatar name={p.maskedName}/><strong>{p.maskedName}</strong><small>#{p.publicParticipantId}</small></div>)}</div>}
+        <div className={`og-draw-center ${drawing || isFinalMinute ? "is-live" : ""} ${rolling ? `is-rolling phase-${revealPhase}` : ""}`}>
+          {!reduced && (rolling
+            ? <NaturalFireworks variant="card" className="og-draw-embers" />
+            : <DrawStageEmbers mode={drawing || isFinalMinute ? "active" : "calm"} />
+          )}
+          <div className="og-draw-spotlight" aria-hidden="true" />
+          <div className="og-draw-stage-inner">
+            <span className={`og-live-beacon ${drawing || isFinalMinute || rolling ? "is-pulsing" : ""}`}>
+              <i aria-hidden="true" /> {beaconLabel}
+            </span>
+
+            <div className="og-draw-emblem-wrap" style={rolling ? { display: "none" } : undefined}>
+              {!reduced && (drawing || isFinalMinute) && <span className="og-draw-orbit" aria-hidden="true" />}
+              {!reduced && drawing && <span className="og-draw-halo" aria-hidden="true" />}
+              <div className="og-draw-emblem">
+                {drawing ? <Sparkles size={30}/> : <Gift size={30}/>}
+              </div>
+            </div>
+
+            <h2>{drawTitle}</h2>
+
+            {rolling ? <>
+              <p>{revealPhase === "lock" ? "Server-verified winner locked. Opening results now…" : "Published result received from server. Spinning to the official winner…"}</p>
+              <LuckyDrawWheel
+                participants={participants}
+                winner={winners[0]}
+                locked={revealPhase === "lock"}
+                reduced={Boolean(reduced)}
+              />
+              <span className="og-draw-lock"><Lock size={14}/> Official backend-confirmed result</span>
+            </> : <>
+              {!past ? <>
+                <p>{isFinalMinute ? "Draw window is about to open — stay right here!" : "The draw is scheduled to start in"}</p>
+                <Countdown target={drawAt} now={now}/>
+              </> : <>
+                <p>{resultComplete ? "No winner information has been published for this draw." : "The scheduled draw time has passed. Watching live for the official winner announcement."}</p>
+                <div className="og-draw-status-row">
+                  <div className={`og-wait-status ${drawing ? "is-live" : ""}`}>
+                    <Clock size={16}/>{drawing ? "Waiting for winner publication" : resultComplete ? "Check published results" : "Results pending"}
+                  </div>
+                  {!resultComplete && elapsedMs > 0 && (
+                    <span className="og-elapsed-pill" aria-label="Elapsed time since scheduled draw">
+                      Elapsed {formatElapsed(elapsedMs)}
+                    </span>
+                  )}
+                </div>
+
+                {!resultComplete && (
+                  <div className="og-draw-microsteps" aria-label="Draw progress">
+                    <span className="is-done"><CheckCircle2 size={13}/> Entries Locked</span>
+                    <span className={drawing ? "is-active" : "is-pending"}><span className="og-micro-dot" aria-hidden="true" /> Official Draw</span>
+                    <span className="is-pending"><Trophy size={13}/> Publish Winner</span>
+                  </div>
+                )}
+              </>}
+
+              {marqueePeople.length > 0 ? (
+                <div className="og-marquee-wrap" aria-label="Verified entries in this draw">
+                  <span className="og-marquee-label">Verified entries in this draw</span>
+                  <div className="og-marquee-track">
+                    {marqueePeople.map((p, idx) => (
+                      <div className="og-marquee-chip" key={`${p.publicParticipantId}-${idx}`}>
+                        <Avatar name={p.maskedName}/>
+                        <div><strong>{p.maskedName}</strong><small>#{p.publicParticipantId}</small></div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : visiblePeople.length > 0 ? (
+                <div className="og-reel">{visiblePeople.map(p => <div className="og-reel-person" key={p.publicParticipantId}><Avatar name={p.maskedName}/><strong>{p.maskedName}</strong><small>#{p.publicParticipantId}</small></div>)}</div>
+              ) : null}
+
               <small>{resultsError ? "Results could not be refreshed. Please try again." : "Results refresh automatically."}</small>
-              <button type="button" className="og-button og-draw-refresh" onClick={onRefresh}><RefreshCw size={15}/> Refresh Results</button>
+
+              <button type="button" className="og-button og-draw-refresh" onClick={onRefresh}>
+                <RefreshCw size={15} className={loading ? "animate-spin" : ""}/> Refresh Results
+              </button>
             </>}
+          </div>
         </div>
         <aside className="og-draw-aside"><div className="og-dark-panel"><h3><Gift size={19}/> Prize Reward</h3>{rewards.length ? rewards.slice(0,3).map(r => <div key={r.rewardId ?? r.rank} className="og-draw-prize"><SafeImage src={rewardImage(r)} alt={r.productName} fallback={<Gift size={28}/>}/><div><span>Rank #{r.rank}</span><strong>{r.productName}</strong><small>{rewardInfo(r)}</small></div></div>) : <p>Reward details not published.</p>}</div>
-          <div className="og-dark-panel"><h3><Calendar size={19}/> Draw Details</h3><dl><div><dt>Draw time</dt><dd>{fmtDateTime(drawAt)}</dd></div><div><dt>Verified entries</dt><dd>{loading ? "â€”" : results?.totalEligibleEntries ?? participantsTotal}</dd></div><div><dt>Configured winners</dt><dd>{row?.configuredWinnerCount ?? campaign.configuredWinnerCount}</dd></div><div><dt>Draw status</dt><dd>{(results?.luckyDrawStatus || row?.drawStatus || stage).replace(/_/g," ")}</dd></div></dl></div>
+          <div className="og-dark-panel"><h3><Calendar size={19}/> Draw Details</h3><dl><div><dt>Draw time</dt><dd>{fmtDateTime(drawAt)}</dd></div><div><dt>Verified entries</dt><dd>{loading ? "—" : results?.totalEligibleEntries ?? participantsTotal}</dd></div><div><dt>Configured winners</dt><dd>{row?.configuredWinnerCount ?? campaign.configuredWinnerCount}</dd></div><div><dt>Draw status</dt><dd>{(results?.luckyDrawStatus || row?.drawStatus || stage).replace(/_/g," ")}</dd></div></dl></div>
         </aside>
       </div>
-    </section>}
+    </motion.section>}
     {revealComplete && results && results.winnersRemaining > 0 && <div className="og-notice"><Clock size={17}/> Waiting for the remaining published winners; this page refreshes automatically.</div>}
   </div>;
 }

@@ -84,6 +84,76 @@ export function clearCampaignCheckoutContext(): void {
   }
 }
 
+export interface LastCampaignOrder {
+  userId: number;
+  campaignId: number;
+  campaignName: string;
+  minimumWeightGrams: number;
+  createdAt: number;
+}
+
+const LAST_ORDER_KEY = "oxygold_last_campaign_order_v1";
+const LAST_ORDER_TTL_MS = 15 * 60 * 1000; // 15 minutes
+
+export function setLastCampaignOrder(
+  order: Omit<LastCampaignOrder, "createdAt">,
+): void {
+  try {
+    sessionStorage.setItem(
+      LAST_ORDER_KEY,
+      JSON.stringify({ ...order, createdAt: Date.now() }),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getLastCampaignOrder(
+  expectedUserId?: number | null,
+): LastCampaignOrder | null {
+  try {
+    const raw = sessionStorage.getItem(LAST_ORDER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LastCampaignOrder>;
+    const activeUserId =
+      expectedUserId !== undefined ? expectedUserId : readActiveUserId();
+    if (
+      typeof parsed.userId !== "number" ||
+      !Number.isFinite(parsed.userId) ||
+      activeUserId == null ||
+      parsed.userId !== activeUserId ||
+      typeof parsed.campaignId !== "number" ||
+      !Number.isFinite(parsed.campaignId) ||
+      typeof parsed.createdAt !== "number" ||
+      Date.now() - parsed.createdAt > LAST_ORDER_TTL_MS
+    ) {
+      clearLastCampaignOrder();
+      return null;
+    }
+    return {
+      userId: parsed.userId,
+      campaignId: parsed.campaignId,
+      campaignName: parsed.campaignName || `Campaign #${parsed.campaignId}`,
+      minimumWeightGrams:
+        typeof parsed.minimumWeightGrams === "number"
+          ? parsed.minimumWeightGrams
+          : 0,
+      createdAt: parsed.createdAt,
+    };
+  } catch {
+    clearLastCampaignOrder();
+    return null;
+  }
+}
+
+export function clearLastCampaignOrder(): void {
+  try {
+    sessionStorage.removeItem(LAST_ORDER_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export interface CartItemLike {
   cartItemId?: number | string;
   productId?: number | string;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
+  Gift,
   LayoutDashboard,
   List,
   LogOut,
@@ -41,6 +42,7 @@ const SECTION_ICONS: Record<AdminSectionSlug, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
   campaigns: List,
   create: PlusCircle,
+  gifts: Gift,
   'lucky-draws': Sparkles,
   participants: Users,
   purchases: ShoppingBag,

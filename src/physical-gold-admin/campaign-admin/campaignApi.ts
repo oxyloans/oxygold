@@ -16,18 +16,26 @@ import {
 } from '../services/adminService';
 import {
   ADMIN_CAMPAIGN_OPERATIONS,
+  type AdjustGiftStockRequest,
   type AdminDashboard,
   type AdminPurchaseRow,
   type BannerPreview,
   type CampaignBanner,
   type CampaignConfiguration,
   type CampaignDetails,
+  type CampaignGift,
+  type CampaignGiftImages,
+  type CampaignGiftImageUploadResult,
+  type CampaignGiftInventory,
+  type CampaignGiftStatus,
   type CampaignPublication,
   type CampaignStatus,
   type CampaignType,
+  type CreateCampaignGiftRequest,
   type CreateCampaignRequest,
   type DrawView,
   type ExecuteResult,
+  type GiftImageViewType,
   type LuckyDrawResults,
   type Operation,
   type PageResponse,
@@ -37,7 +45,10 @@ import {
   type PrizeDeliveryView,
   type RevealResult,
   type Template,
+  type UpdateCampaignGiftRequest,
+  type UpdateCampaignGiftStatusRequest,
   type UpdateCampaignRequest,
+  type UpdateGiftStockThresholdRequest,
 } from './operations';
 import { v4 as uuidv4 } from "uuid";
 
@@ -538,5 +549,126 @@ export const previewCampaignBanner = (
     { campaignId: String(campaignId), bannerId: String(bannerId) },
     {},
     undefined,
+    signal,
+  );
+
+// ── Campaign Gifts APIs ──────────────────────────────────────────────────────
+
+export const listCampaignGifts = (
+  query: {
+    query?: string;
+    status?: CampaignGiftStatus | '';
+    category?: string;
+    page?: number;
+    size?: number;
+    sort?: string;
+  } = {},
+  signal?: AbortSignal,
+) =>
+  campaignRequest<PageResponse<CampaignGift>>(
+    ADMIN_CAMPAIGN_OPERATIONS.listGifts,
+    {},
+    {
+      query: query.query,
+      status: query.status,
+      category: query.category,
+      page: query.page ?? 0,
+      size: query.size ?? 20,
+      sort: query.sort ?? 'id,DESC',
+    },
+    undefined,
+    signal,
+  );
+
+export const createCampaignGift = (
+  body: CreateCampaignGiftRequest,
+  signal?: AbortSignal,
+) =>
+  campaignRequest<CampaignGift>(
+    ADMIN_CAMPAIGN_OPERATIONS.createGift,
+    {},
+    {},
+    body,
+    signal,
+  );
+
+export const updateCampaignGift = (
+  giftId: number | string,
+  body: UpdateCampaignGiftRequest,
+  signal?: AbortSignal,
+) =>
+  campaignRequest<CampaignGift>(
+    ADMIN_CAMPAIGN_OPERATIONS.updateGift,
+    { giftId: String(giftId) },
+    {},
+    body,
+    signal,
+  );
+
+export const updateCampaignGiftStatus = (
+  giftId: number | string,
+  body: UpdateCampaignGiftStatusRequest,
+  signal?: AbortSignal,
+) =>
+  campaignRequest<CampaignGift>(
+    ADMIN_CAMPAIGN_OPERATIONS.updateGiftStatus,
+    { giftId: String(giftId) },
+    {},
+    body,
+    signal,
+  );
+
+export const uploadCampaignGiftImage = (
+  giftId: number | string,
+  viewType: GiftImageViewType,
+  file: File,
+  signal?: AbortSignal,
+) => {
+  const form = new FormData();
+  form.append('file', file);
+  return campaignRequest<CampaignGiftImageUploadResult>(
+    ADMIN_CAMPAIGN_OPERATIONS.uploadGiftImage,
+    { giftId: String(giftId) },
+    { viewType },
+    form,
+    signal,
+  );
+};
+
+export const getCampaignGiftImages = (
+  giftId: number | string,
+  signal?: AbortSignal,
+) =>
+  campaignRequest<CampaignGiftImages>(
+    ADMIN_CAMPAIGN_OPERATIONS.getGiftImages,
+    { giftId: String(giftId) },
+    {},
+    undefined,
+    signal,
+  );
+
+export const adjustCampaignGiftStock = (
+  giftId: number | string,
+  body: AdjustGiftStockRequest,
+  signal?: AbortSignal,
+) =>
+  campaignRequest<CampaignGiftInventory>(
+    ADMIN_CAMPAIGN_OPERATIONS.adjustGiftStock,
+    { giftId: String(giftId) },
+    {},
+    body,
+    signal,
+  );
+
+export const updateCampaignGiftStockThreshold = (
+  giftId: number | string,
+  body: UpdateGiftStockThresholdRequest,
+  signal?: AbortSignal,
+) =>
+  campaignRequest<CampaignGiftInventory>(
+    ADMIN_CAMPAIGN_OPERATIONS.updateGiftStockThreshold,
+    { giftId: String(giftId) },
+    {},
+    body,
     signal,
   );

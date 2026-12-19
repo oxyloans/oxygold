@@ -253,7 +253,7 @@ const Header: React.FC<HeaderProps> = ({
                     : "text-[#27272A] hover:text-primary"
                     }`}
                 >
-                  All jewellery
+                  All Coins
                   <span
                     className={`absolute bottom-0 left-0 h-[3px] rounded-t bg-primary transition-all duration-300 ${selectedCategoryId === ALL_CATEGORY_ID || selectedCategoryId === "all" ? "w-full" : "w-0"
                       }`}

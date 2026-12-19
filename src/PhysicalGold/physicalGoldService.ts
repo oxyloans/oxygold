@@ -956,6 +956,20 @@ export const fetchUserOrders = async (userId: number): Promise<Order[]> => {
   return data.data;
 };
 
+export interface CampaignEligibility {
+  campaignName: string;
+  status: string;
+}
+
+export const viewOrder = async (orderId: string | number) => {
+  const response = await authenticatedFetch(`${BASE_URL}/order/viewOrder/${orderId}`);
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || "Failed to fetch order details");
+  }
+  return data;
+};
+
 export interface DeliveryTrackingEvent {
   status: string;
   statusLabel: string;
@@ -1715,6 +1729,7 @@ export const fetchPrizeDetail = async (winnerId: number, addressId?: number) =>
     await authenticatedFetch(`${BASE_URL}/campaigns/my-prizes/${winnerId}${addressId ? `?addressId=${addressId}` : ""}`),
   );
 
+
 export const claimPrize = async (winnerId: number, payload: {
   prizeCollectionType: "HOME_DELIVERY" | "NOMINEE_COLLECTION" | "SELF_PICKUP";
   idempotencyKey: string;
@@ -1779,6 +1794,7 @@ export interface PublishedWinner {
   rank: number;
   publicWinnerId: string;
   maskedWinnerName: string;
+  address?: string | null;
   rewardProductName: string;
   rewardMetal: string;
   rewardPurity: string;
@@ -1813,17 +1829,30 @@ export interface DeliveryQuote {
 }
 
 export interface PickupGiftView {
+  pickupGiftId?: number;
   giftId: number;
   pickupLocationId: number | null;
+  giftName?: string;
+  giftCode?: string;
+  description?: string | null;
+  images?: {
+    front?: string | null;
+    left?: string | null;
+    right?: string | null;
+    back?: string | null;
+    top?: string | null;
+    bottom?: string | null;
+    expiresIn?: number;
+  } | null;
   productId?: number;
-  productName: string;
-  productImages: { imageViewId?: number; url: string; expiresInSeconds?: number }[];
+  productName?: string;
+  productImages?: { imageViewId?: number; url: string; expiresInSeconds?: number }[];
   variantId?: number;
-  sku: string;
-  variantLabel: string;
-  metal: string;
-  purity: string;
-  weightGrams: number;
+  sku?: string;
+  variantLabel?: string;
+  metal?: string;
+  purity?: string;
+  weightGrams?: number;
   quantityPerWinner: number;
   giftPolicy: string;
   available: boolean;

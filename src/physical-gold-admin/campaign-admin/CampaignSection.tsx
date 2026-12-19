@@ -41,6 +41,7 @@ import {
 import { CreateCampaign } from './CreateCampaign';
 import { DrawPicker, useDrawChoices } from './DrawPicker';
 import { EditCampaign } from './EditCampaign';
+import { GiftsSection } from './GiftsSection';
 import type {
   AdminDashboard,
   AdminPurchaseRow,
@@ -874,33 +875,78 @@ function LuckyDrawsSection({ campaignId }: { campaignId?: number }) {
                 </div>
               ) : null}
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  disabled={
-                    selecting || !nextRank || exec?.executionPermitted === false
-                  }
-                  onClick={() => void handleSelectWinner()}
-                >
-                  <Sparkles size={15} />
-                  {selecting
-                    ? 'Selecting…'
-                    : nextRank
-                      ? `Select Rank #${nextRank} Winner`
-                      : 'All winners selected'}
-                </Button>
-                {winners.some((w) => w.status === 'SELECTED') && (
-                  <Button
-                    variant="outline"
-                    disabled={announcingId !== null}
-                    onClick={() => void handleAnnounce()}
-                  >
-                    <Megaphone size={15} />
-                    {announcingId === 'all'
-                      ? 'Announcing…'
-                      : 'Announce next selected'}
-                  </Button>
-                )}
-              </div>
+              {/* Clear 2-Step Winner Execution Controls */}
+              {(() => {
+                const unannouncedWinners = winners.filter((w) => w.status === 'SELECTED');
+                const configuredCount =
+                  exec?.configuredWinnerCount ?? drawDetail.configuration.winnerCount ?? 0;
+                const selectedCount = exec?.selectedWinnerCount ?? winners.length;
+                const publishedCount =
+                  exec?.publishedWinnerCount ?? winners.filter((w) => w.status === 'PUBLISHED').length;
+                const allSelected =
+                  !nextRank || (configuredCount > 0 && selectedCount >= configuredCount);
+                const allPublished =
+                  configuredCount > 0 && publishedCount >= configuredCount;
+
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${
+                          allSelected
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-purple-50 text-purple-700 border border-purple-200'
+                        }`}
+                      >
+                        1. Select Winners ({selectedCount}/{configuredCount || '—'})
+                        {allSelected && <CheckCircle2 size={13} />}
+                      </span>
+                      <ChevronRight size={14} className="text-slate-400" />
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${
+                          allPublished
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : unannouncedWinners.length > 0
+                              ? 'bg-amber-50 text-amber-800 border border-amber-300'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200'
+                        }`}
+                      >
+                        2. Announce to Users ({publishedCount}/{configuredCount || '—'})
+                        {allPublished && <CheckCircle2 size={13} />}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {!allSelected && nextRank && (
+                        <Button
+                          disabled={selecting || exec?.executionPermitted === false}
+                          onClick={() => void handleSelectWinner()}
+                        >
+                          <Sparkles size={15} />
+                          {selecting ? 'Selecting…' : `Step 1: Select Rank #${nextRank} Winner`}
+                        </Button>
+                      )}
+                      {unannouncedWinners.length > 0 && (
+                        <Button
+                          variant={allSelected ? 'default' : 'outline'}
+                          disabled={announcingId !== null}
+                          onClick={() => void handleAnnounce()}
+                        >
+                          <Megaphone size={15} />
+                          {announcingId === 'all'
+                            ? 'Announcing…'
+                            : `Step 2: Announce Rank #${unannouncedWinners[0].rank} Winner (Visible to Users)`}
+                        </Button>
+                      )}
+                      {allPublished && (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                          <CheckCircle2 size={14} /> All winners selected &amp; announced
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
         </CardContent>
@@ -965,13 +1011,31 @@ function LuckyDrawsSection({ campaignId }: { campaignId?: number }) {
                   <TableCell>#{w.rank}</TableCell>
                   <TableCell>
                     <div className="font-semibold text-slate-900">
-                      User #{w.userId}
+                      {w.userName ? `${w.userName} (#${w.userId})` : `User #${w.userId}`}
                     </div>
                     <div className="text-xs text-slate-500">{w.winnerCode}</div>
                   </TableCell>
                   <TableCell>{w.entryCode || '—'}</TableCell>
                   <TableCell>
-                    {w.reward?.productName || 'Configured prize'}
+                    <div className="font-medium text-slate-900">
+                      {w.reward?.productName || 'Configured prize'}
+                    </div>
+                    {w.reward && (
+                      <div className="text-xs text-slate-500">
+                        {[
+                          w.reward.metalCode,
+                          w.reward.purityCode,
+                          w.reward.unitWeightGrams != null
+                            ? `${w.reward.unitWeightGrams}g × ${w.reward.quantity ?? 1}`
+                            : null,
+                          w.reward.expectedDeliveryDate
+                            ? `Delivery ${w.reward.expectedDeliveryDate}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell>
                     <StatusBadge status={w.status} />
@@ -1581,6 +1645,8 @@ export function CampaignSection({
           }}
         />
       );
+    case 'gifts':
+      return <GiftsSection />;
     case 'lucky-draws':
       return <LuckyDrawsSection campaignId={selectedCampaignId} />;
     case 'participants':

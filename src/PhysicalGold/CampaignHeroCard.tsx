@@ -164,6 +164,7 @@ export interface CampaignHeroCardProps {
   ctaLabel: string;
   ctaDisabled?: boolean;
   showCtaArrow?: boolean;
+  chips?: string[];
   onCtaClick: () => void;
   onBannerClick?: () => void;
   className?: string;
@@ -179,6 +180,7 @@ export function CampaignHeroCard({
   ctaLabel,
   ctaDisabled = false,
   showCtaArrow = true,
+  chips = [],
   onCtaClick,
   onBannerClick,
   className = "",
@@ -270,32 +272,31 @@ export function CampaignHeroCard({
               target={stage === "UPCOMING" ? opensAt : closesAt}
               now={now}
             />
-            <button
-              className="og-button og-gold"
-              type="button"
-              onClick={onCtaClick}
-              disabled={ctaDisabled}
-            >
-              {ctaLabel} {showCtaArrow && <ArrowRight size={17} />}
-            </button>
           </>
         ) : (
-          <>
-            <p>
-              {stage === "COMPLETED"
-                ? "Campaign ended"
-                : "The purchase window has closed."}
-            </p>
-            <button
-              type="button"
-              className="og-button og-gold"
-              onClick={onCtaClick}
-              disabled={ctaDisabled}
-            >
-              {ctaLabel} {showCtaArrow && <ArrowRight size={17} />}
-            </button>
-          </>
+          <p>
+            {stage === "COMPLETED"
+              ? "Campaign ended"
+              : "The purchase window has closed."}
+          </p>
         )}
+        {chips.length > 0 && (
+          <div className="og-hero-chips" aria-label="Campaign highlights">
+            {chips.map((chip) => (
+              <span key={chip} className="og-hero-chip">
+                {chip}
+              </span>
+            ))}
+          </div>
+        )}
+        <button
+          className="og-button og-gold"
+          type="button"
+          onClick={onCtaClick}
+          disabled={ctaDisabled}
+        >
+          {ctaLabel} {showCtaArrow && <ArrowRight size={17} />}
+        </button>
       </div>
     </section>
   );

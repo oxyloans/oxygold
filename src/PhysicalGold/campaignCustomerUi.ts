@@ -3,8 +3,8 @@ import type { CampaignDetail, CampaignFilter, CampaignSummary, DrawScheduleItem,
 export type CustomerStage = "ACTIVE" | "UPCOMING" | "AWAITING_RESULTS" | "COMPLETED";
 
 export const CAMPAIGN_FILTERS: ReadonlyArray<{ value: CampaignFilter; label: string; stage: CustomerStage }> = [
-  { value: "active", label: "Active", stage: "ACTIVE" },
   { value: "upcoming", label: "Upcoming", stage: "UPCOMING" },
+  { value: "active", label: "Active", stage: "ACTIVE" },
   { value: "awaiting_results", label: "Awaiting Results", stage: "AWAITING_RESULTS" },
   { value: "completed", label: "Completed", stage: "COMPLETED" },
 ];

@@ -819,6 +819,11 @@ const CampaignEntryBanner: React.FC<{ navigate: ReturnType<typeof useNavigate> }
           : stage === "COMPLETED"
             ? "View Winners"
             : "View Draw Details";
+    const winnerCount = currentDraw?.configuredWinnerCount ?? singleDetail?.configuredWinnerCount;
+    const chips: string[] = [];
+    if (singleDetail?.minimumWeightGrams) chips.push(`Min ${singleDetail.minimumWeightGrams}g`);
+    if (winnerCount) chips.push(`${winnerCount} ${winnerCount === 1 ? "Winner" : "Winners"}`);
+    if (singleDetail?.prizeCollectionMethods?.selfPickup) chips.push("Bonus Pickup Gift");
 
     return (
       <CampaignHeroCard
@@ -828,6 +833,7 @@ const CampaignEntryBanner: React.FC<{ navigate: ReturnType<typeof useNavigate> }
         opensAt={opensAt}
         closesAt={closesAt}
         now={now}
+        chips={chips}
         ctaLabel={ctaLabel}
         onCtaClick={() => navigate(targetUrl)}
         onBannerClick={() => navigate(targetUrl)}
@@ -1264,7 +1270,7 @@ const PhysicalGoldPageNew: React.FC = () => {
             <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-[#8A8A8A]">
               <button onClick={handleLogoClick} className="min-h-8 font-medium hover:text-[#C29B27] transition-colors">Home</button>
               <span className="text-[#D1C7BB]">›</span>
-              <span className="font-semibold text-[#1A1A1A]">{categoryName}</span>
+              <span className="font-semibold text-[#1A1A1A]">{categoryName == "All Jewellery" ? "All Coins" : categoryName}</span>
               {selectedSubCategoryId && (
                 <>
                   <span className="text-[#D1C7BB]">›</span>
@@ -1272,7 +1278,7 @@ const PhysicalGoldPageNew: React.FC = () => {
                 </>
               )}
             </nav>
-            <h1 className="mb-2 text-2xl font-bold tracking-tight text-[#1A1A1A]">{categoryName}</h1>
+            <h1 className="mb-2 text-2xl font-bold tracking-tight text-[#1A1A1A]">{categoryName == "All Jewellery" ? "All Coins" : categoryName}</h1>
             {/* <section
               aria-label="Promotional banners"
               className="mb-3 sm:mb-4 w-full"

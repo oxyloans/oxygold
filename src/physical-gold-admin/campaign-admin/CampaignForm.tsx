@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button } from './ui/button';
 import {
   Card,
@@ -10,11 +10,17 @@ import { Badge } from './ui/badge';
 import { Input, Select, Textarea } from './ui/input';
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Gift,
   MapPin,
+  Monitor,
   Plus,
   RefreshCw,
+  Rocket,
   Save,
+  Smartphone,
+  Sparkles,
   Trash2,
   Trophy,
   XCircle,
@@ -26,11 +32,13 @@ import {
   cancelCampaign,
   createCampaign,
   getCampaignDetails,
+  listCampaignGifts,
   notifyToast,
   updateCampaign,
   updateCampaignStatus,
   uploadCampaignBanner,
 } from './campaignApi';
+import { resolveS3ImageUrl } from '../../PhysicalGold/physicalGoldData';
 import { CatalogueThumbnail, CatalogueVariantPicker } from './EligibleProducts';
 import {
   fromCampaignVariantViews,
@@ -39,6 +47,7 @@ import {
 } from './eligibility';
 import type {
   CampaignDetails,
+  CampaignGift,
   CampaignType,
   CampaignVisibility,
   CreateCampaignRequest,
@@ -68,15 +77,14 @@ interface PrizeDraft {
 
 interface GiftDraft {
   id: string;
-  giftId?: number | null;
+  giftId: number;
   pickupLocationId?: number | null;
-  productVariantId: number;
   quantityPerWinner: number;
   configuredStockLimit?: number | null;
   giftPolicy: GiftPolicy;
   active: boolean;
-  productName: string;
-  sku: string;
+  giftName: string;
+  giftCode: string;
   image: string;
 }
 
@@ -294,14 +302,16 @@ function formFromDetails(details: CampaignDetails): FormState {
       id: uuidv4(),
       giftId: g.giftId,
       pickupLocationId: g.pickupLocationId,
-      productVariantId: g.variantId,
       quantityPerWinner: g.quantityPerWinner || 1,
       configuredStockLimit: g.configuredStockLimit,
       giftPolicy: g.giftPolicy ?? 'WHILE_STOCK_LASTS',
       active: g.active ?? true,
-      productName: g.productName || g.giftNameSnapshot || `Variant #${g.variantId}`,
-      sku: g.sku || g.giftSkuSnapshot || '',
-      image: g.productImages?.[0]?.url ?? '',
+      giftName: g.giftName || g.giftNameSnapshot || g.productName || `Gift #${g.giftId}`,
+      giftCode: g.giftCode || g.giftSkuSnapshot || g.sku || '',
+      image:
+        (g.images?.front ? resolveS3ImageUrl(g.images.front) : '') ||
+        (g.productImages?.[0]?.url ? resolveS3ImageUrl(g.productImages[0].url) : '') ||
+        '',
     })),
     eligibleVariants: fromCampaignVariantViews(details.eligibleVariants ?? []),
     prizes: existingPrizes,
@@ -331,6 +341,91 @@ export function CampaignForm({
   const [statusBusy, setStatusBusy] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [showCancelBox, setShowCancelBox] = useState(false);
+  const [wizardStep, setWizardStep] = useState<number>(1);
+  const [previewMode, setPreviewMode] = useState<'desktop' | 'mobile'>('desktop');
+  const activateAfterSaveRef = useRef(false);
+
+  const WIZARD_STEPS = [
+    { id: 1, label: 'Basics' },
+    { id: 2, label: 'Schedule' },
+    { id: 3, label: 'Products & Prizes' },
+    { id: 4, label: 'Delivery & Gifts' },
+    { id: 5, label: 'Preview & Publish' },
+  ] as const;
+
+  function applySchedulePreset(preset: 'test20' | 'evening' | 'weekly') {
+    if (!editable) return;
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+    if (preset === 'test20') {
+      const start = new Date(now.getTime() + 2 * 60_000);
+      const end = new Date(start.getTime() + 20 * 60_000);
+      const draw = new Date(end.getTime() + 5 * 60_000);
+      setForm(prev => ({
+        ...prev,
+        campaignType: 'CUSTOM',
+        purchaseStartsAt: fmt(start),
+        purchaseEndsAt: fmt(end),
+        singleDrawAt: fmt(draw),
+      }));
+      notifyToast('Applied 20-minute quick test schedule.', 'success');
+    } else if (preset === 'evening') {
+      const start = new Date(now.getTime() + 5 * 60_000);
+      const end = new Date(now);
+      end.setHours(20, 0, 0, 0);
+      if (end <= start) end.setDate(end.getDate() + 1);
+      const draw = new Date(end.getTime() + 30 * 60_000);
+      setForm(prev => ({
+        ...prev,
+        campaignType: 'CUSTOM',
+        purchaseStartsAt: fmt(start),
+        purchaseEndsAt: fmt(end),
+        singleDrawAt: fmt(draw),
+      }));
+      notifyToast('Applied Today Evening draw schedule.', 'success');
+    } else {
+      const start = new Date(now.getTime() + 5 * 60_000);
+      const end = new Date(start.getTime() + 7 * 24 * 60 * 60_000);
+      const draw = new Date(end.getTime() + 60 * 60_000);
+      setForm(prev => ({
+        ...prev,
+        campaignType: 'WEEKLY',
+        purchaseStartsAt: fmt(start),
+        purchaseEndsAt: fmt(end),
+        singleDrawAt: fmt(draw),
+      }));
+      notifyToast('Applied 7-day weekly campaign schedule.', 'success');
+    }
+  }
+
+  function copyEligibleToRankOne() {
+    const first = form.eligibleVariants[0];
+    if (!first) return;
+    const defaultDate = form.singleDrawAt
+      ? form.singleDrawAt.slice(0, 10)
+      : new Date(Date.now() + 3 * 24 * 60 * 60_000).toISOString().slice(0, 10);
+    setForm(prev => ({
+      ...prev,
+      prizes: prev.prizes.map(p =>
+        p.rank === 1
+          ? {
+              ...p,
+              productId: first.productId,
+              variantId: first.variantId,
+              productName: first.productName,
+              sku: first.sku,
+              weight: first.weight,
+              image: first.image,
+              expectedDeliveryDate: p.expectedDeliveryDate || defaultDate,
+            }
+          : p,
+      ),
+    }));
+    notifyToast(`Copied "${first.productName}" as Rank #1 Prize.`, 'success');
+  }
 
   useEffect(() => {
     if (initialDetails) {
@@ -431,6 +526,34 @@ export function CampaignForm({
     form.minimumWeightGrams,
     isDaily,
   ]);
+
+  const readinessItems = [
+    { label: 'Name & description', ok: Boolean(form.name.trim()), step: 1 },
+    {
+      label: 'Valid schedule & min weight',
+      ok:
+        Boolean(form.purchaseStartsAt && form.purchaseEndsAt && form.minimumWeightGrams) &&
+        liveValidationErrors.length === 0 &&
+        (isDaily || Boolean(form.singleDrawAt)),
+      step: 2,
+    },
+    { label: `${form.eligibleVariants.length} eligible product(s)`, ok: form.eligibleVariants.length > 0, step: 3 },
+    { label: `${validPrizes.length} rank prize(s) ready`, ok: validPrizes.length > 0, step: 3 },
+    {
+      label: 'Delivery / pickup configured',
+      ok:
+        (form.homeDeliveryEnabled || form.nomineeCollectionEnabled || form.selfPickupEnabled) &&
+        (!form.selfPickupEnabled || form.pickupLocations.length > 0),
+      step: 4,
+    },
+    {
+      label: 'Terms & Conditions added',
+      ok: Boolean(form.termsAndConditions.trim()),
+      step: 5,
+    },
+  ];
+  const allReady = readinessItems.every(item => item.ok);
+  const previewBannerUrl = queuedBanners[0]?.previewUrl || '';
 
   function toggleCollectionMethod(
     key: 'homeDeliveryEnabled' | 'nomineeCollectionEnabled' | 'selfPickupEnabled',
@@ -566,9 +689,8 @@ export function CampaignForm({
         l => l.locationName.trim() && l.addressLine.trim(),
       ),
       pickupGifts: form.pickupGifts.map(g => ({
-        giftId: g.giftId ?? null,
+        giftId: g.giftId,
         pickupLocationId: g.pickupLocationId ?? null,
-        productVariantId: g.productVariantId,
         quantityPerWinner: Math.max(1, g.quantityPerWinner || 1),
         configuredStockLimit: g.configuredStockLimit ?? null,
         giftPolicy: g.giftPolicy,
@@ -605,9 +727,17 @@ export function CampaignForm({
     e.preventDefault();
     const validationError = validate();
     if (validationError) {
+      if (validationError.includes('name')) setWizardStep(1);
+      else if (validationError.includes('Purchase') || validationError.includes('weight') || validationError.includes('draw') || validationError.includes('Daily') || validationError.includes('Winner')) setWizardStep(2);
+      else if (validationError.includes('pickup') || validationError.includes('collection')) setWizardStep(4);
+      else if (validationError.includes('Terms')) setWizardStep(5);
       notifyToast(validationError, 'error');
+      activateAfterSaveRef.current = false;
       return;
     }
+
+    const shouldActivate = activateAfterSaveRef.current;
+    activateAfterSaveRef.current = false;
 
     setSaving(true);
     let activeCampaignId = details?.configuration?.id;
@@ -682,7 +812,16 @@ export function CampaignForm({
 
         // STEP 4: Refresh authoritative campaign details
         setSaveStep('Refreshing saved campaign…');
-        const refreshed = await getCampaignDetails(currentDetails.configuration.id);
+        let refreshed = await getCampaignDetails(currentDetails.configuration.id);
+        if (shouldActivate && refreshed.configuration.status === 'INACTIVE') {
+          setSaveStep('Activating campaign…');
+          await updateCampaignStatus(
+            refreshed.configuration.id,
+            refreshed.configuration.version,
+            'ACTIVE',
+          );
+          refreshed = await getCampaignDetails(refreshed.configuration.id);
+        }
         setDetails(refreshed);
         setForm(formFromDetails(refreshed));
         onSaved(refreshed);
@@ -753,7 +892,16 @@ export function CampaignForm({
         }
 
         setSaveStep('Refreshing campaign details…');
-        const refreshed = await getCampaignDetails(currentDetails.configuration.id);
+        let refreshed = await getCampaignDetails(currentDetails.configuration.id);
+        if (shouldActivate && refreshed.configuration.status === 'INACTIVE') {
+          setSaveStep('Activating campaign…');
+          await updateCampaignStatus(
+            refreshed.configuration.id,
+            refreshed.configuration.version,
+            'ACTIVE',
+          );
+          refreshed = await getCampaignDetails(refreshed.configuration.id);
+        }
         setDetails(refreshed);
         setForm(formFromDetails(refreshed));
         onSaved(refreshed);
@@ -839,7 +987,57 @@ export function CampaignForm({
   }
 
   return (
-    <form className="ca-stack" onSubmit={e => void handleSubmit(e)}>
+    <form className="ca-stack" noValidate onSubmit={e => void handleSubmit(e)}>
+      {/* 5-Step Guided Wizard Stepper */}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+          {WIZARD_STEPS.map((step, idx) => {
+            const active = wizardStep === step.id;
+            const completed =
+              step.id === 1
+                ? Boolean(form.name.trim())
+                : step.id === 2
+                  ? readinessItems[1].ok
+                  : step.id === 3
+                    ? readinessItems[2].ok && readinessItems[3].ok
+                    : step.id === 4
+                      ? readinessItems[4].ok
+                      : readinessItems[5].ok;
+            return (
+              <div key={step.id} className="flex items-center gap-2 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={() => setWizardStep(step.id)}
+                  className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors w-full text-left cursor-pointer ${
+                    active
+                      ? 'bg-[#6339b4] text-white shadow-sm'
+                      : completed
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                        : 'bg-[#faf8fd] text-[#635a73] border border-[#e4ddef] hover:border-[#cbb8ef]'
+                  }`}
+                >
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                      active
+                        ? 'bg-white/20 text-white'
+                        : completed
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#e4ddef] text-[#3a2b56]'
+                    }`}
+                  >
+                    {completed && !active ? '✓' : step.id}
+                  </span>
+                  <span className="truncate">{step.label}</span>
+                </button>
+                {idx < WIZARD_STEPS.length - 1 && (
+                  <ChevronRight size={14} className="hidden md:block shrink-0 text-slate-300" aria-hidden="true" />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+
       {details && (
         <Card>
           <CardHeader>
@@ -932,7 +1130,10 @@ export function CampaignForm({
         </Card>
       )}
 
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_330px] items-start">
+        <div className="ca-stack min-w-0">
       {/* 1. Core details */}
+      <div className={wizardStep === 1 ? 'ca-stack' : 'hidden'}>
       <Card>
         <CardHeader>
           <CardTitle>1. Campaign Details</CardTitle>
@@ -1034,11 +1235,29 @@ export function CampaignForm({
           </label>
         </div>
       </Card>
+      </div>
 
       {/* 2. Schedule & Eligibility */}
+      <div className={wizardStep === 2 ? 'ca-stack' : 'hidden'}>
       <Card>
         <CardHeader>
-          <CardTitle>2. Schedule, Eligibility &amp; Payment Cutoff</CardTitle>
+          <div className="space-y-1">
+            <CardTitle>2. Schedule, Eligibility &amp; Payment Cutoff</CardTitle>
+            {editable && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[11px] font-medium text-[#635a73]">Quick presets:</span>
+                <Button type="button" variant="outline" size="sm" onClick={() => applySchedulePreset('test20')}>
+                  <Sparkles size={12} /> +20 min Test
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => applySchedulePreset('evening')}>
+                  Today Evening
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => applySchedulePreset('weekly')}>
+                  7-Day Weekly
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         {liveValidationErrors.length > 0 && (
           <div
@@ -1199,8 +1418,10 @@ export function CampaignForm({
           )}
         </div>
       </Card>
+      </div>
 
       {/* 3. Eligible Purchase Products */}
+      <div className={wizardStep === 3 ? 'ca-stack' : 'hidden'}>
       <CatalogueVariantPicker
         mode="multi"
         title="3. Eligible Purchase Products"
@@ -1224,13 +1445,26 @@ export function CampaignForm({
             </CardDescription>
           </div>
           {editable && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => syncWinnerCount(form.winnerCount + 1)}
-            >
-              <Plus size={14} aria-hidden="true" /> Add rank
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {form.eligibleVariants.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={copyEligibleToRankOne}
+                >
+                  <Sparkles size={14} aria-hidden="true" /> Use Eligible Product as Rank #1
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => syncWinnerCount(form.winnerCount + 1)}
+              >
+                <Plus size={14} aria-hidden="true" /> Add rank
+              </Button>
+            </div>
           )}
         </CardHeader>
 
@@ -1336,8 +1570,10 @@ export function CampaignForm({
           ))}
         </div>
       </Card>
+      </div>
 
       {/* 5. Prize Delivery & Pickup Configuration */}
+      <div className={wizardStep === 4 ? 'ca-stack' : 'hidden'}>
       <Card>
         <CardHeader>
           <div>
@@ -1721,18 +1957,35 @@ export function CampaignForm({
                     <table className="ca-record-table">
                       <thead>
                         <tr>
-                          <th>Gift Product</th>
-                          <th>SKU</th>
+                          <th>Gift</th>
+                          <th>Gift Code</th>
                           <th>Qty / Winner</th>
                           <th>Policy</th>
                           <th>Action</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {form.pickupGifts.map(g => (
-                          <tr key={g.id}>
-                            <td>{g.productName}</td>
-                            <td>{g.sku || '—'}</td>
+                        {form.pickupGifts.map(g => {
+                          const imgUrl = g.image ? resolveS3ImageUrl(g.image) || g.image : '';
+                          return (
+                            <tr key={g.id}>
+                              <td>
+                                <div className="flex items-center gap-2.5 min-w-[160px]">
+                                  <div className="w-9 h-9 rounded-md border border-zinc-200 bg-zinc-50 flex items-center justify-center overflow-hidden shrink-0">
+                                    {imgUrl ? (
+                                      <img
+                                        src={imgUrl}
+                                        alt={g.giftName}
+                                        className="w-full h-full object-contain"
+                                      />
+                                    ) : (
+                                      <Gift size={16} className="text-zinc-400" aria-hidden="true" />
+                                    )}
+                                  </div>
+                                  <span className="font-medium text-zinc-900">{g.giftName}</span>
+                                </div>
+                              </td>
+                              <td>{g.giftCode || `Gift #${g.giftId}`}</td>
                             <td>
                               <Input
                                 type="number"
@@ -1789,8 +2042,9 @@ export function CampaignForm({
                                 <Trash2 size={14} aria-hidden="true" /> Remove
                               </Button>
                             </td>
-                          </tr>
-                        ))}
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1798,21 +2052,24 @@ export function CampaignForm({
 
                 {pickingGift && (
                   <div style={{ padding: '0 14px 14px' }}>
-                    <CatalogueVariantPicker
-                      mode="single"
-                      title="Select Self-Pickup Gift Variant"
-                      onPickSingle={choice => {
+                    <CampaignGiftPicker
+                      existingGiftIds={form.pickupGifts
+                        .map(g => g.giftId)
+                        .filter((id): id is number => typeof id === 'number')}
+                      onPick={gift => {
                         updateField('pickupGifts', [
                           ...form.pickupGifts,
                           {
                             id: uuidv4(),
-                            productVariantId: choice.variantId,
+                            giftId: gift.giftId,
                             quantityPerWinner: 1,
                             giftPolicy: 'WHILE_STOCK_LASTS',
                             active: true,
-                            productName: choice.productName,
-                            sku: choice.sku,
-                            image: choice.image,
+                            giftName: gift.giftName,
+                            giftCode: gift.giftCode,
+                            image: gift.images?.front
+                              ? resolveS3ImageUrl(gift.images.front) || gift.images.front
+                              : '',
                           },
                         ]);
                         setPickingGift(false);
@@ -1825,8 +2082,13 @@ export function CampaignForm({
           )}
         </div>
       </Card>
+      </div>
 
-      {/* 6. Banners */}
+      {/* 6. Banners + 7. Terms (Step 5: Preview & Publish) */}
+      <div className={wizardStep === 5 ? 'ca-stack' : 'hidden'}>
+      <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900">
+        <strong>Best practice:</strong> Upload a clean <strong>16:9 text-free banner image</strong> (no baked-in buttons or titles). OxyGold renders the campaign name, countdown timer, and CTA button automatically beside it with zero overlap.
+      </div>
       <BannerManager
         campaignId={details?.configuration.id}
         existingBanners={details?.banners ?? []}
@@ -1858,26 +2120,241 @@ export function CampaignForm({
           </label>
         </div>
       </Card>
+      </div>
+        </div>
+
+        {/* Sticky Live Preview & Readiness Checklist */}
+        <aside className="ca-stack xl:sticky xl:top-20">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Live Customer Preview</CardTitle>
+              <div className="flex items-center gap-1 rounded-lg border border-[#e4ddef] bg-[#faf8fd] p-0.5">
+                <button
+                  type="button"
+                  aria-pressed={previewMode === 'desktop'}
+                  onClick={() => setPreviewMode('desktop')}
+                  className={`rounded-md p-1.5 cursor-pointer ${previewMode === 'desktop' ? 'bg-white text-[#6339b4] shadow-sm' : 'text-[#635a73]'}`}
+                  title="Desktop preview"
+                >
+                  <Monitor size={14} />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={previewMode === 'mobile'}
+                  onClick={() => setPreviewMode('mobile')}
+                  className={`rounded-md p-1.5 cursor-pointer ${previewMode === 'mobile' ? 'bg-white text-[#6339b4] shadow-sm' : 'text-[#635a73]'}`}
+                  title="Mobile preview"
+                >
+                  <Smartphone size={14} />
+                </button>
+              </div>
+            </CardHeader>
+            <div className="p-3.5 pt-0">
+              <div
+                className={`overflow-hidden rounded-xl border border-[#d4af37]/40 bg-[#fffdf8] shadow-sm mx-auto ${
+                  previewMode === 'mobile' ? 'max-w-[230px]' : 'w-full'
+                }`}
+              >
+                <div
+                  className={`grid ${previewMode === 'mobile' ? 'grid-cols-1' : 'grid-cols-[1.15fr_1fr]'}`}
+                >
+                  <div className="relative h-28 bg-[#141117] flex items-center justify-center overflow-hidden">
+                    {previewBannerUrl ? (
+                      <img src={previewBannerUrl} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <div className="text-center px-2">
+                        <Trophy size={20} className="mx-auto text-[#d4af37] mb-1" />
+                        <span className="block text-[10px] text-[#f4d89c]/80">
+                          {details?.banners.length ? `${details.banners.length} banner(s) saved` : 'Upload 16:9 artwork'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-2.5 flex flex-col items-center justify-center text-center gap-1.5 bg-gradient-to-br from-[#fffdf8] to-[#fdf5e3]">
+                    <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[9px] font-semibold text-emerald-700">
+                      ● {details?.configuration.status === 'ACTIVE' ? 'Purchase Open' : 'Draft Preview'}
+                    </span>
+                    <div className="font-serif text-xs font-semibold text-[#1a1a1a] line-clamp-2">
+                      {form.name.trim() || 'Your Campaign Name'}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1 w-full max-w-[140px]">
+                      {['00', '12', '45', '08'].map((n, i) => (
+                        <div key={i} className="rounded border border-[#d4af37]/30 bg-white py-0.5 text-[9px] font-bold text-[#1a1a1a]">
+                          {n}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="w-full rounded-md bg-gradient-to-r from-[#c29b27] to-[#8b6914] py-1 text-[9px] font-semibold text-white">
+                      Shop Eligible Products →
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Readiness Checklist</CardTitle>
+            </CardHeader>
+            <div className="p-4 pt-0 space-y-2">
+              {readinessItems.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => setWizardStep(item.step)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[#faf8fd] cursor-pointer"
+                >
+                  <span className={item.ok ? 'text-emerald-800 font-medium' : 'text-[#635a73]'}>
+                    {item.ok ? '✓ ' : '○ '}
+                    {item.label}
+                  </span>
+                  <span className="text-[10px] font-semibold text-[#6339b4]">Step {item.step}</span>
+                </button>
+              ))}
+              <div
+                className={`mt-2 rounded-lg px-3 py-2 text-xs font-semibold text-center ${
+                  allReady
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {allReady ? '● Ready to Publish' : 'Complete remaining items to publish'}
+              </div>
+            </div>
+          </Card>
+        </aside>
+      </div>
 
       <div className="ca-sticky-bar">
-        <div className="ca-muted-sm">
-          {saveStep ||
-            (isEdit
-              ? `Editing campaign #${details!.configuration.id} (v${details!.configuration.version})`
-              : 'New campaigns are created as INACTIVE until you activate them.')}
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={wizardStep <= 1 || saving}
+            onClick={() => setWizardStep(s => Math.max(1, s - 1))}
+          >
+            <ChevronLeft size={15} aria-hidden="true" /> Previous
+          </Button>
+          <span className="ca-muted-sm">
+            {saveStep ||
+              `Step ${wizardStep} of ${WIZARD_STEPS.length}${
+                isEdit ? ` · #${details!.configuration.id} (v${details!.configuration.version})` : ''
+              }`}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {onCancel && (
-            <Button variant="outline" disabled={saving} onClick={onCancel}>
+            <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
               Back
             </Button>
           )}
-          <Button type="submit" disabled={saving}>
-            <Save size={15} aria-hidden="true" />
-            {saving ? saveStep || 'Saving…' : isEdit ? 'Save changes' : 'Create campaign'}
-          </Button>
+          {wizardStep < WIZARD_STEPS.length ? (
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => setWizardStep(s => Math.min(WIZARD_STEPS.length, s + 1))}
+            >
+              Next Step <ChevronRight size={15} aria-hidden="true" />
+            </Button>
+          ) : (
+            <>
+              <Button type="submit" variant={allReady && (!details || details.configuration.status === 'INACTIVE') ? 'outline' : 'default'} disabled={saving}>
+                <Save size={15} aria-hidden="true" />
+                {saving ? saveStep || 'Saving…' : isEdit ? 'Save Draft Changes' : 'Save as Draft'}
+              </Button>
+              {(!details || details.configuration.status === 'INACTIVE') && (
+                <Button
+                  type="submit"
+                  disabled={saving || !allReady}
+                  onClick={() => {
+                    activateAfterSaveRef.current = true;
+                  }}
+                >
+                  <Rocket size={15} aria-hidden="true" />
+                  {saving ? saveStep || 'Publishing…' : 'Save & Activate'}
+                </Button>
+              )}
+            </>
+          )}
         </div>
       </div>
     </form>
+  );
+}
+
+function CampaignGiftPicker({
+  existingGiftIds,
+  onPick,
+}: {
+  existingGiftIds: number[];
+  onPick: (gift: CampaignGift) => void;
+}) {
+  const [gifts, setGifts] = useState<CampaignGift[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    listCampaignGifts({ status: 'ACTIVE', size: 50, sort: 'id,DESC' }, controller.signal)
+      .then(res => setGifts(res.content ?? []))
+      .catch(err => {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setError(err instanceof Error ? err.message : 'Unable to load campaign gifts.');
+      })
+      .finally(() => setLoading(false));
+    return () => controller.abort();
+  }, []);
+
+  if (loading) {
+    return <div className="p-4 text-xs text-zinc-500">Loading Campaign Gifts &amp; Inventory…</div>;
+  }
+  if (error) {
+    return <div className="p-3 rounded bg-red-50 border border-red-200 text-xs text-red-700">{error}</div>;
+  }
+  if (gifts.length === 0) {
+    return (
+      <div className="p-4 rounded border border-zinc-200 bg-zinc-50 text-xs text-zinc-600">
+        No active gifts found in Campaign Gifts &amp; Inventory.
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 space-y-2">
+      <div className="text-xs font-semibold text-zinc-700">Select from Campaign Gifts &amp; Inventory</div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto">
+        {gifts.map(gift => {
+          const thumb = gift.images?.front ? resolveS3ImageUrl(gift.images.front) || gift.images.front : '';
+          const alreadyAdded = existingGiftIds.includes(gift.giftId);
+          return (
+            <button
+              key={gift.giftId}
+              type="button"
+              disabled={alreadyAdded}
+              onClick={() => onPick(gift)}
+              className="flex items-center gap-2.5 p-2 rounded-lg border border-zinc-200 bg-white text-left hover:border-amber-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              <div className="w-10 h-10 rounded border border-zinc-200 bg-zinc-50 flex items-center justify-center overflow-hidden shrink-0">
+                {thumb ? (
+                  <img src={thumb} alt={gift.giftName} className="w-full h-full object-contain" />
+                ) : (
+                  <Gift size={16} className="text-zinc-400" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-zinc-900 truncate">{gift.giftName}</div>
+                <div className="text-[11px] text-zinc-500 font-mono truncate">{gift.giftCode}</div>
+                <div className="text-[11px] text-zinc-500">
+                  Avail: {gift.inventory.availableQuantity} · {gift.category}
+                </div>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

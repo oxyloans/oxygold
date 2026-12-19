@@ -35,6 +35,7 @@ import {
   analyzeCampaignCart,
   clearCampaignCheckoutContext,
   getCampaignCheckoutContext,
+  setLastCampaignOrder,
   type CampaignCheckoutContext,
 } from "./campaignCheckoutContext";
 import { confirmCampaignAvailability } from "./campaignAvailability";
@@ -751,6 +752,12 @@ const CartPage: React.FC = () => {
 
       if (res.success) {
         if (campaignCtx) {
+          setLastCampaignOrder({
+            userId,
+            campaignId: campaignCtx.campaignId,
+            campaignName: campaignCtx.campaignName,
+            minimumWeightGrams: campaignCtx.minimumWeightGrams,
+          });
           clearCampaignCheckoutContext();
           setCampaignCtx(null);
         }
@@ -1461,6 +1468,49 @@ const CartPage: React.FC = () => {
                     ? campaignAnalysis.blockingReason
                     : `Your cart qualifies (minimum ${campaignCtx.minimumWeightGrams}g). Complete your online payment via Cashfree to confirm your draw entry.`}
                 </p>
+                {campaignAnalysis && campaignCtx.minimumWeightGrams > 0 && (() => {
+                  const eligibleGrams = campaignAnalysis.eligibleItems.reduce(
+                    (sum, item) => sum + (Number(item.weight) || 0) * (Number(item.quantity) || 1),
+                    0,
+                  );
+                  const pct = Math.max(
+                    0,
+                    Math.min(100, (eligibleGrams / campaignCtx.minimumWeightGrams) * 100),
+                  );
+                  const meetsMin = eligibleGrams >= campaignCtx.minimumWeightGrams;
+                  return (
+                    <div className="pt-1.5 max-w-sm">
+                      <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <span className={meetsMin ? "text-emerald-700" : "text-[#8B6914]"}>
+                          {meetsMin
+                            ? "✓ Qualifies for Lucky Draw Entry after payment"
+                            : `${Math.max(0, Number((campaignCtx.minimumWeightGrams - eligibleGrams).toFixed(3)))}g more to qualify`}
+                        </span>
+                        <span className="text-[#5A544C] tabular-nums">
+                          {Number(eligibleGrams.toFixed(3))}g / {campaignCtx.minimumWeightGrams}g
+                        </span>
+                      </div>
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-[#EDE3C4]"
+                        role="progressbar"
+                        aria-label="Campaign qualifying weight"
+                        aria-valuenow={Math.round(pct)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all duration-500 ease-out"
+                          style={{
+                            width: `${pct}%`,
+                            background: meetsMin
+                              ? "linear-gradient(90deg, #15803d, #22c55e)"
+                              : "linear-gradient(90deg, #8B6914, #D4AF37)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
               <button
                 type="button"

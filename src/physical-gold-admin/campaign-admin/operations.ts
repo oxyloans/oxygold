@@ -233,17 +233,22 @@ export interface PickupLocationView {
 }
 
 export interface PickupGiftView {
+  pickupGiftId?: number;
   giftId: number;
   pickupLocationId: number | null;
-  productId: number | null;
-  productName: string;
-  productImages: ProductImageView[];
-  variantId: number;
-  sku: string;
-  variantLabel: string | null;
-  metal: string | null;
-  purity: string | null;
-  weightGrams: number | null;
+  giftName?: string;
+  giftCode?: string;
+  description?: string | null;
+  images?: CampaignGiftImages | null;
+  productId?: number | null;
+  productName?: string;
+  productImages?: ProductImageView[];
+  variantId?: number;
+  sku?: string;
+  variantLabel?: string | null;
+  metal?: string | null;
+  purity?: string | null;
+  weightGrams?: number | null;
   quantityPerWinner: number;
   configuredStockLimit: number | null;
   giftPolicy: GiftPolicy;
@@ -313,6 +318,7 @@ export interface AdminWinnerSummary {
   winnerId: number;
   rank: number;
   userId: number;
+  userName?: string | null;
   entryCode: string;
   winnerCode: string;
   status: 'SELECTED' | 'PUBLISHED' | string;
@@ -540,9 +546,8 @@ export interface DeliveryConfigUpsert {
 }
 
 export interface PickupGiftWrite {
-  giftId?: number | null;
+  giftId: number;
   pickupLocationId?: number | null;
-  productVariantId: number;
   quantityPerWinner: number;
   configuredStockLimit?: number | null;
   giftPolicy: GiftPolicy;
@@ -580,7 +585,89 @@ export interface PrizeDeliveryStatusUpdateRequest {
   idempotencyKey?: string;
 }
 
-// Exact 19 Admin Campaign API definitions (AdminCampaignController.java)
+export type CampaignGiftStatus = 'ACTIVE' | 'INACTIVE';
+export type GiftImageViewType = 'FRONT' | 'LEFT' | 'RIGHT' | 'BACK' | 'TOP' | 'BOTTOM';
+export type GiftStockAdjustmentType = 'ADD' | 'REMOVE';
+
+export interface CampaignGiftInventory {
+  giftId: number;
+  availableQuantity: number;
+  reservedQuantity: number;
+  distributedQuantity: number;
+  physicalStockQuantity: number;
+  lowStockThreshold: number;
+  lowStock: boolean;
+  updatedAt?: string | null;
+  version: number;
+}
+
+export interface CampaignGiftImages {
+  front?: string | null;
+  left?: string | null;
+  right?: string | null;
+  back?: string | null;
+  top?: string | null;
+  bottom?: string | null;
+  expiresIn?: number;
+}
+
+export interface CampaignGift {
+  giftId: number;
+  giftCode: string;
+  giftName: string;
+  description?: string | null;
+  category: string;
+  status: CampaignGiftStatus;
+  inventory: CampaignGiftInventory;
+  images?: CampaignGiftImages | null;
+  createdBy?: number;
+  createdAt?: string;
+  updatedAt?: string;
+  version: number;
+}
+
+export interface CampaignGiftImageUploadResult {
+  imageId: number;
+  giftId: number;
+  documentName: string;
+  viewType: GiftImageViewType;
+  downloadUrl: string;
+  expiresIn: number;
+}
+
+export interface CreateCampaignGiftRequest {
+  giftCode: string;
+  giftName: string;
+  description: string;
+  category: string;
+  initialStockQuantity: number;
+  lowStockThreshold: number;
+}
+
+export interface UpdateCampaignGiftRequest {
+  version: number;
+  giftName: string;
+  description: string;
+  category: string;
+}
+
+export interface UpdateCampaignGiftStatusRequest {
+  version: number;
+  status: CampaignGiftStatus;
+}
+
+export interface AdjustGiftStockRequest {
+  adjustmentType: GiftStockAdjustmentType;
+  quantity: number;
+  reason: string;
+  idempotencyKey: string;
+}
+
+export interface UpdateGiftStockThresholdRequest {
+  lowStockThreshold: number;
+}
+
+// Exact Admin Campaign API definitions (AdminCampaignController + AdminCampaignGiftController)
 export const ADMIN_CAMPAIGN_OPERATIONS = {
   createCampaign: { id: 'create-campaign', name: 'Create campaign', method: 'POST', path: '' },
   updateCampaign: { id: 'update-campaign', name: 'Update campaign', method: 'PUT', path: '/{{campaignId}}' },
@@ -601,6 +688,15 @@ export const ADMIN_CAMPAIGN_OPERATIONS = {
   updatePrizeDeliveryStatus: { id: 'update-prize-delivery-status', name: 'Update prize delivery status', method: 'PATCH', path: '/{{campaignId}}/prize-deliveries/{{prizeDeliveryId}}/status' },
   uploadBanner: { id: 'upload-banner', name: 'Upload banner', method: 'POST', path: '/{{campaignId}}/banners', multipart: true },
   previewBanner: { id: 'preview-banner', name: 'Preview banner', method: 'GET', path: '/{{campaignId}}/banners/{{bannerId}}/preview' },
+  // Campaign Gifts APIs
+  listGifts: { id: 'list-gifts', name: 'List gifts', method: 'GET', path: '/gifts' },
+  createGift: { id: 'create-gift', name: 'Create gift', method: 'POST', path: '/gifts' },
+  updateGift: { id: 'update-gift', name: 'Update gift', method: 'PUT', path: '/gifts/{{giftId}}' },
+  updateGiftStatus: { id: 'update-gift-status', name: 'Update gift status', method: 'PATCH', path: '/gifts/{{giftId}}/status' },
+  uploadGiftImage: { id: 'upload-gift-image', name: 'Upload gift image', method: 'POST', path: '/gifts/{{giftId}}/images', multipart: true },
+  getGiftImages: { id: 'get-gift-images', name: 'Get gift images', method: 'GET', path: '/gifts/{{giftId}}/images' },
+  adjustGiftStock: { id: 'adjust-gift-stock', name: 'Adjust gift stock', method: 'POST', path: '/gifts/{{giftId}}/stock-adjustments' },
+  updateGiftStockThreshold: { id: 'update-gift-stock-threshold', name: 'Update gift stock threshold', method: 'PATCH', path: '/gifts/{{giftId}}/stock-threshold' },
 } as const satisfies Record<string, Operation>;
 
 export const ALL_ADMIN_OPERATIONS: Operation[] = Object.values(ADMIN_CAMPAIGN_OPERATIONS);

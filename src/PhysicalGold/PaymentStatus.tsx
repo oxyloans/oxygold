@@ -1,17 +1,103 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle2, XCircle, Clock, Package, ShoppingBag, ArrowLeft } from "lucide-react";
-import { paymentWebhook, generateInvoice, getInvoicePdfUrl, getInvoicePreviewUrl, downloadInvoiceFromResponse } from "./physicalGoldService";
+import { motion, useReducedMotion } from "framer-motion";
+import { CheckCircle2, XCircle, Clock, Package, ShoppingBag, ArrowLeft, PartyPopper, Sparkles } from "lucide-react";
+import {
+    paymentWebhook,
+    generateInvoice,
+    getInvoicePdfUrl,
+    getInvoicePreviewUrl,
+    downloadInvoiceFromResponse,
+    viewOrder,
+    type CampaignEligibility,
+} from "./physicalGoldService";
 import { useCart } from "./CartContext";
-import { clearCampaignCheckoutContext } from "./campaignCheckoutContext";
+import {
+    clearCampaignCheckoutContext,
+    clearLastCampaignOrder,
+    getLastCampaignOrder,
+    type LastCampaignOrder,
+} from "./campaignCheckoutContext";
+import { CampaignEntryMint } from "./CampaignEntryMint";
+import { NaturalFireworks } from "./NaturalFireworks";
 import PhysicalGoldHeader from "./components/Header";
+
+function extractCampaignEligibility(
+    payload: any,
+    matchIds: { orderId?: string | null; internalId?: string | null; orderNumber?: string | null },
+): CampaignEligibility | null {
+    const normalize = (value: any): CampaignEligibility | null => {
+        if (!value || typeof value !== "object") return null;
+        if (typeof value.campaignName !== "string" && typeof value.status !== "string") return null;
+        return {
+            campaignName: typeof value.campaignName === "string" ? value.campaignName : "Campaign",
+            status: typeof value.status === "string" ? value.status : "UNKNOWN",
+        };
+    };
+
+    const root = payload?.data ?? payload;
+    if (!root) return null;
+
+    if (root.campaignEligibility) {
+        return normalize(root.campaignEligibility);
+    }
+
+    const list: any[] | null = Array.isArray(root)
+        ? root
+        : Array.isArray(root.orders)
+            ? root.orders
+            : Array.isArray(root.content)
+                ? root.content
+                : null;
+
+    if (!list || list.length === 0) return null;
+
+    const candidates = [matchIds.orderNumber, matchIds.internalId, matchIds.orderId]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .map((v) => v.trim().toLowerCase());
+
+    const matched = candidates.length
+        ? list.find((item) => {
+            if (!item || typeof item !== "object") return false;
+            const itemIds = [
+                item.orderNumber,
+                item.order_number,
+                item.orderId,
+                item.order_id,
+                item.id,
+                item.internalId,
+                item.razorpayOrderId,
+                item.gatewayOrderId,
+                item.cashfreeOrderId,
+                item.paymentOrderId,
+            ]
+                .filter((v) => v !== undefined && v !== null)
+                .map((v) => String(v).trim().toLowerCase());
+            return itemIds.some((id) => candidates.includes(id));
+        })
+        : undefined;
+
+    if (matched) {
+        return normalize(matched.campaignEligibility);
+    }
+
+    const withEligibility = list.find((item) => normalize(item?.campaignEligibility));
+    return normalize(withEligibility?.campaignEligibility);
+}
 
 const PaymentStatusPage: React.FC = () => {
     const navigate = useNavigate();
+    const reducedMotion = useReducedMotion();
     const [searchParams] = useSearchParams();
     const [status, setStatus] = useState<"SUCCESS" | "FAILED" | "PENDING" | "LOADING">("LOADING");
     const [orderNumber, setOrderNumber] = useState<string | null>(null);
+    const [campaignOrder, setCampaignOrder] = useState<LastCampaignOrder | null>(null);
+    const [campaignEligibility, setCampaignEligibility] = useState<CampaignEligibility | null>(null);
     const { clearCart } = useCart();
+
+    const isLuckyDrawEligible =
+        campaignEligibility !== null &&
+        campaignEligibility.status?.trim().toUpperCase() === "ELIGIBLE";
 
     const orderId = searchParams.get("order_id");
     const internalId = searchParams.get("internal_id");
@@ -37,6 +123,21 @@ const PaymentStatusPage: React.FC = () => {
                         console.error("Invoice generation failed:", invoiceErr);
                     }
                     clearCart();
+                    const activeCampaignCtx = getLastCampaignOrder();
+                    if (activeCampaignCtx) {
+                        setCampaignOrder(activeCampaignCtx);
+                    }
+                    try {
+                        const viewOrderRes = await viewOrder(generationId);
+                        const eligibility = extractCampaignEligibility(viewOrderRes, {
+                            orderId,
+                            internalId,
+                            orderNumber: urlOrderNumber,
+                        });
+                        setCampaignEligibility(eligibility);
+                    } catch (eligibilityErr) {
+                        console.error("Failed to fetch campaign eligibility:", eligibilityErr);
+                    }
                     clearCampaignCheckoutContext();
                     setStatus("SUCCESS");
                 } else if (paymentStatus === "PENDING") {
@@ -44,6 +145,7 @@ const PaymentStatusPage: React.FC = () => {
                     setStatus("PENDING");
                 } else {
                     clearCampaignCheckoutContext();
+                    clearLastCampaignOrder();
                     setStatus("FAILED");
                 }
             } catch (err) {
@@ -79,11 +181,15 @@ const PaymentStatusPage: React.FC = () => {
 
     return (
         <div className="min-h-screen bg-[#FDFCFB] flex flex-col items-center justify-center p-4 font-sans text-[#1A1A1A]">
-            <div className="absolute top-0 left-0 w-full">
+            {status === "SUCCESS" && isLuckyDrawEligible && !reducedMotion && (
+                <NaturalFireworks variant="screen" />
+            )}
+
+            <div className="absolute top-0 left-0 w-full z-30">
                 <PhysicalGoldHeader />
             </div>
 
-            <main className="w-full max-w-lg mt-36">
+            <main className="w-full max-w-lg mt-36 relative z-10">
                 <div className="relative overflow-hidden rounded-[32px] border border-[#E8E0D5] bg-white p-8 sm:p-12 shadow-[0_20px_50px_rgba(139,105,20,0.1)] text-center transition-all duration-500 hover:shadow-[0_20px_60px_rgba(139,105,20,0.15)]">
 
                     {/* Background Decorative Element */}
@@ -178,6 +284,97 @@ const PaymentStatusPage: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
+
+                            {isLuckyDrawEligible && campaignEligibility && (() => {
+                                const name = campaignEligibility.campaignName.trim();
+                                const headline = /lucky\s*draw/i.test(name)
+                                    ? `You are eligible for ${name}`
+                                    : `You are eligible for ${name} lucky draw`;
+                                return (
+                                    <motion.div
+                                        initial={reducedMotion ? false : { opacity: 0, y: 14, scale: 0.96 }}
+                                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                                        transition={{ duration: reducedMotion ? 0 : 0.48, ease: [0.22, 1, 0.36, 1] }}
+                                        className="relative overflow-hidden rounded-2xl border-2 border-[#D4AF37]/85 bg-gradient-to-br from-[#0F0B03] via-[#1C1507] to-[#08241C] px-5 py-6 text-left text-white shadow-[0_16px_38px_rgba(140,95,12,0.3)]"
+                                    >
+                                        {/* Natural physics-based fireworks inside the card */}
+                                        {!reducedMotion && <NaturalFireworks variant="card" />}
+
+                                        {/* Soft ambient glow & subtle gold shimmer sweep */}
+                                        <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-[#F5D36C]/20 blur-2xl" />
+                                        {!reducedMotion && (
+                                            <motion.span
+                                                aria-hidden="true"
+                                                className="pointer-events-none absolute inset-y-0 left-0 w-1/3"
+                                                style={{
+                                                    background:
+                                                        "linear-gradient(90deg, transparent, rgba(245,211,108,0.14), transparent)",
+                                                    transform: "skewX(-18deg)",
+                                                }}
+                                                initial={{ x: "-130%" }}
+                                                animate={{ x: "420%" }}
+                                                transition={{
+                                                    duration: 1.6,
+                                                    delay: 0.35,
+                                                    repeat: Infinity,
+                                                    repeatDelay: 3.4,
+                                                    ease: "easeInOut",
+                                                }}
+                                            />
+                                        )}
+
+                                        {/* Subtle dark scrim so text stays crystal clear over fireworks */}
+                                        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F0B03]/68 via-[#0F0B03]/38 to-transparent" />
+
+                                        <div className="relative z-10 flex items-start gap-3.5">
+                                            <motion.div
+                                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FDE047] via-[#F59E0B] to-[#D97706] text-[#1A1200] shadow-[0_4px_18px_rgba(245,158,11,0.55)]"
+                                                animate={
+                                                    reducedMotion
+                                                        ? undefined
+                                                        : {
+                                                              scale: [1, 1.08, 1],
+                                                              rotate: [0, -6, 6, 0],
+                                                          }
+                                                }
+                                                transition={{
+                                                    duration: 2.2,
+                                                    repeat: Infinity,
+                                                    repeatDelay: 1.8,
+                                                    ease: "easeInOut",
+                                                }}
+                                            >
+                                                <PartyPopper className="h-5 w-5" />
+                                            </motion.div>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="text-[15.5px] font-bold leading-snug text-[#FFFBEB] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)] break-words">
+                                                    {headline}
+                                                </p>
+                                                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#86EFAC] drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
+                                                    <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                                                    Your entry is confirmed for this draw.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </motion.div>
+                                );
+                            })()}
+
+                            {campaignOrder && (
+                                <CampaignEntryMint
+                                    order={campaignOrder}
+                                    onViewDraw={(cid, drawId) => {
+                                        clearLastCampaignOrder();
+                                        navigate(
+                                            `/physical-gold/campaigns/${cid}?view=draw${drawId ? `&drawId=${drawId}` : ""}`,
+                                        );
+                                    }}
+                                    onShopMore={(cid) => {
+                                        clearLastCampaignOrder();
+                                        navigate(`/physical-gold/campaigns/${cid}?view=details`);
+                                    }}
+                                />
+                            )}
 
                             <div className="pt-2 space-y-3">
                                 <button
