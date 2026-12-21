@@ -26,6 +26,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "metal-fees": "Metal Fees",
   "handling-fee": "Handling Fee",
   reviews: "Reviews & Ratings",
+  "wallet-utr": "Wallet UTR Verification",
   products: "Products",
   settings: "Settings",
 };

@@ -776,6 +776,53 @@ export const fetchWalletBalance = async (userId: number) => {
   return data;
 };
 
+export const uploadWalletDocument = async (userId: number, file: File) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await authenticatedFetch(
+    `${BASE_URL}/wallet/uploadDocument?userId=${encodeURIComponent(userId)}`,
+    { method: "POST", body: formData },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || "Failed to upload document");
+  }
+  return data;
+};
+
+export interface SaveWalletUtrDetailsPayload {
+  userId: number;
+  transactionAmount: number;
+  transactionDate: string;
+  documentId: number;
+  utrNumber: string;
+  comments?: string;
+  approvedBy?: string;
+}
+
+export const saveWalletUtrDetails = async (payload: SaveWalletUtrDetailsPayload) => {
+  const response = await authenticatedFetch(`${BASE_URL}/wallet/saveUtrDetails`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || "Failed to save UTR details");
+  }
+  return data;
+};
+
+export const fetchWalletUtrDetails = async (userId: number) => {
+  const response = await authenticatedFetch(
+    `${BASE_URL}/wallet/getUerUtrDetail?userId=${encodeURIComponent(userId)}`,
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || "Failed to fetch UTR details");
+  }
+  return data;
+};
+
 export const AddItemToCart = async (cartData: any) => {
   const response = await authenticatedFetch(`${BASE_URL}/cart/AddItemToCart`, {
     method: "POST",
@@ -905,6 +952,21 @@ export const getUserProfile = async (userId: number) => {
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.message || "Failed to fetch user profile");
+  }
+  return data;
+};
+
+export const saveUserConsent = async (consent: {
+  mobileConsent: boolean;
+  emailConsent: boolean;
+}) => {
+  const response = await authenticatedFetch(`${BASE_URL}/auth/saveUserConsent`, {
+    method: "POST",
+    body: JSON.stringify(consent),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success === false) {
+    throw new Error(data?.message || "Unable to save consent. Please try again.");
   }
   return data;
 };

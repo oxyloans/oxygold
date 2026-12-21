@@ -89,7 +89,7 @@ const GET_USER_ID = (): number | null => {
 };
 
 const fmtDate = (d?: string | null) => {
-  if (!d) return "â€”";
+  if (!d) return "-";
   const parsed = new Date(d);
   if (Number.isNaN(parsed.getTime())) return d;
   return parsed.toLocaleDateString("en-IN", {
@@ -101,7 +101,7 @@ const fmtDate = (d?: string | null) => {
 };
 
 const fmtDateTime = (d?: string | null) => {
-  if (!d) return "â€”";
+  if (!d) return "-";
   const parsed = new Date(d);
   if (Number.isNaN(parsed.getTime())) return d;
   return parsed.toLocaleString("en-IN", {
@@ -117,7 +117,7 @@ const fmtDateTime = (d?: string | null) => {
 };
 
 const fmtMoney = (amount?: number | null, currency = "INR") => {
-  if (amount == null || !Number.isFinite(amount)) return "â€”";
+  if (amount == null || !Number.isFinite(amount)) return "-";
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency,
@@ -180,7 +180,7 @@ function StatusBadge({ status }: { status?: string | null }) {
   );
 }
 
-/* â”€â”€ Exported Prize Claim Modal (used in CampaignPage and ProfileSlider) â”€â”€ */
+/* Exported Prize Claim Modal (used in CampaignPage and ProfileSlider) */
 export interface PrizeClaimModalProps {
   prize: MyPrize;
   onClose: () => void;
@@ -360,14 +360,14 @@ export function PrizeClaimModal({
 
   return (
     <div className="og-claim-mask fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-      <div className="og-claim-card bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-xl border border-[#E8E0D5]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[#EFEAE2]">
-          <div>
+      <div className="og-claim-card min-w-0 bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto overflow-x-hidden shadow-xl border border-[#E8E0D5]">
+        <div className="flex min-w-0 items-center justify-between gap-3 px-5 py-4 border-b border-[#EFEAE2]">
+          <div className="min-w-0 pr-1">
             <h3 className="text-base font-bold text-[#1A1A1A]">
               {isClaimed || !prize.claimAvailable ? "Prize Delivery Status" : "Claim Your Prize"}
             </h3>
-            <p className="text-xs text-[#6B655D]">
-              Rank #{prize.winningRank} Â· {prize.rewardProductName} ({prize.rewardWeightGrams}g Ã—{" "}
+            <p className="break-words text-xs text-[#6B655D]">
+              Rank #{prize.winningRank} - {prize.rewardProductName} ({prize.rewardWeightGrams}g x{" "}
               {prize.rewardQuantity})
             </p>
           </div>
@@ -381,10 +381,10 @@ export function PrizeClaimModal({
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="min-w-0 overflow-x-hidden p-5 space-y-4">
           {loading ? (
             <div className="flex items-center justify-center py-10 text-zinc-500 gap-2 text-sm">
-              <Loader2 size={18} className="animate-spin" /> Loading prize detailsâ€¦
+              <Loader2 size={18} className="animate-spin" /> Loading prize details...
             </div>
           ) : isClaimed && delivery ? (
             <div className="space-y-3 text-sm">
@@ -535,7 +535,7 @@ export function PrizeClaimModal({
 
                   {quoting ? (
                     <div className="text-xs text-zinc-500 flex items-center gap-1.5">
-                      <Loader2 size={13} className="animate-spin" /> Checking delivery serviceability & chargesâ€¦
+                      <Loader2 size={13} className="animate-spin" /> Checking delivery serviceability & charges...
                     </div>
                   ) : quote ? (
                     <div
@@ -548,11 +548,11 @@ export function PrizeClaimModal({
                       <div className="font-semibold">
                         {quote.serviceable
                           ? quote.deliveryCharge != null && quote.deliveryCharge > 0
-                            ? `Serviceable Â· Delivery charge: ${fmtMoney(
+                            ? `Serviceable - Delivery charge: ${fmtMoney(
                                 quote.deliveryCharge,
                                 quote.currency || "INR",
                               )}`
-                            : "Serviceable Â· No delivery fee quoted"
+                            : "Serviceable - No delivery fee quoted"
                           : "Not serviceable for this address"}
                       </div>
                       {quote.blockingReasons?.length > 0 && (
@@ -566,7 +566,7 @@ export function PrizeClaimModal({
                   ) : null}
 
                   {method === "HOME_DELIVERY" && (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <input
                         type="text"
                         placeholder="Recipient name (optional)"
@@ -585,7 +585,7 @@ export function PrizeClaimModal({
                   )}
 
                   {method === "NOMINEE_COLLECTION" && (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <input
                         type="text"
                         required
@@ -621,8 +621,8 @@ export function PrizeClaimModal({
                     >
                       {(opts?.pickupLocations ?? []).map(loc => (
                         <option key={loc.id} value={loc.id}>
-                          {loc.locationName} â€” {loc.city}, {loc.state} ({loc.postalCode})
-                          {loc.operatingHours ? ` Â· ${loc.operatingHours}` : ""}
+                          {loc.locationName} - {loc.city}, {loc.state} ({loc.postalCode})
+                          {loc.operatingHours ? ` - ${loc.operatingHours}` : ""}
                         </option>
                       ))}
                     </select>
@@ -688,7 +688,7 @@ export function PrizeClaimModal({
                               <img
                                 src={giftImg}
                                 alt={giftTitle}
-                                className="w-14 h-14 rounded-lg object-contain bg-white border border-[#EFEAE2] p-1 shrink-0"
+                                className="og-claim-gift-image w-14 h-14 rounded-lg object-contain bg-white border border-[#EFEAE2] p-1 shrink-0"
                               />
                             ) : (
                               <div className="w-14 h-14 rounded-lg bg-amber-50 border border-amber-200/70 flex items-center justify-center text-[#8B6914] shrink-0">
@@ -744,7 +744,7 @@ export function PrizeClaimModal({
                   onClick={() => void handleClaim()}
                   className="px-4 py-2 rounded-lg bg-[#8B6914] text-white text-xs font-semibold disabled:opacity-50"
                 >
-                  {claiming ? "Submittingâ€¦" : "Confirm Prize Claim"}
+                  {claiming ? "Submitting..." : "Confirm Prize Claim"}
                 </button>
               </div>
             </>
@@ -755,7 +755,7 @@ export function PrizeClaimModal({
   );
 }
 
-/* â”€â”€ Main Customer Campaign Page â”€â”€ */
+/* Main Customer Campaign Page */
 export default function CampaignPage() {
   const { campaignId: routeCampaignId } = useParams<{ campaignId?: string }>();
   const navigate = useNavigate();
@@ -1355,7 +1355,7 @@ export default function CampaignPage() {
       <div className="og-section-head"><h2><Calendar size={18}/> Draw Schedule</h2><span className="og-muted">Select a draw</span></div>
       <div className="og-draw-tabs">{detail.luckyDrawSchedule.map(row => (
         <button type="button" key={row.drawId} aria-pressed={row.drawId === selectedDrawId} className={`og-draw-tab ${row.drawId === selectedDrawId ? "selected" : ""}`} onClick={() => selectDraw(row.drawId)}>
-          <span>Draw {row.sequenceNumber} Â· {fmtDate(row.businessDate)}</span><StagePill stage={selectedDrawStage(detail, row, now)} />
+          <span>Draw {row.sequenceNumber} - {fmtDate(row.businessDate)}</span><StagePill stage={selectedDrawStage(detail, row, now)} />
         </button>
       ))}</div>
     </div>
@@ -1378,7 +1378,7 @@ export default function CampaignPage() {
           </div>
         )}
 
-        {parsedCampaignId ? detailLoading && !detail ? <LoadingState text="Loading campaign detailsâ€¦" /> : !detail ? <EmptyState text={detailError || "Campaign not found or unavailable."} onRetry={() => setDetailRetry(v => v + 1)} /> : (
+        {parsedCampaignId ? detailLoading && !detail ? <LoadingState text="Loading campaign details..." /> : !detail ? <EmptyState text={detailError || "Campaign not found or unavailable."} onRetry={() => setDetailRetry(v => v + 1)} /> : (
           <div className="og-detail-flow">
             {detailError && <div className="og-notice"><AlertCircle size={17}/>{detailError} <button type="button" className="og-text-action" onClick={() => setDetailRetry(v => v + 1)}>Retry</button></div>}
             {drawSelector}
@@ -1566,11 +1566,11 @@ export default function CampaignPage() {
             </>}
           </>
         ) : activeTab === "entries" ? (
-          entriesLoading ? <LoadingState text="Loading your entriesâ€¦"/> : entriesError && entries.length === 0 ? <EmptyState text={entriesError} onRetry={() => void loadMyEntries(0, false)}/> : entries.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Ticket size={27}/></div><h2>No campaign entries yet</h2><p>Qualifying purchases and their verified entry codes will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
+          entriesLoading ? <LoadingState text="Loading your entries..."/> : entriesError && entries.length === 0 ? <EmptyState text={entriesError} onRetry={() => void loadMyEntries(0, false)}/> : entries.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Ticket size={27}/></div><h2>No campaign entries yet</h2><p>Qualifying purchases and their verified entry codes will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
             <div className="og-list-caption">Showing {entries.length} of {entriesTotal} entries</div><div className="og-history-grid">{entries.map(e => (
               <article className="og-panel og-history-card" key={`${e.campaignId}-${e.drawId}-${e.entryCode}`}>
                 <div className="og-history-head"><div className="og-history-image"><SafeImage src={e.banner?.url} alt={e.campaignName} fallback={<Ticket size={24}/>}/></div><div><h2>{e.campaignName}</h2><p>Draw: {fmtDate(e.drawDate)}</p></div><StatusBadge status={e.participationResult || e.drawStatus}/></div>
-                <div className="og-entry-code"><span>Entry Code</span><strong>{e.entryCode || "â€”"}</strong><small>{fmtDateTime(e.entryCreatedAt)}</small></div>
+                <div className="og-entry-code"><span>Entry Code</span><strong>{e.entryCode || "-"}</strong><small>{fmtDateTime(e.entryCreatedAt)}</small></div>
                 {e.winningRank != null && <div className="og-notice positive"><Trophy size={16}/> Won Rank #{e.winningRank}</div>}
                 {e.publishedReward && <div className="og-reward-inline"><SafeImage src={rewardImage(e.publishedReward)} alt={e.publishedReward.productName} fallback={<Gift size={22}/>}/><div><strong>{e.publishedReward.productName}</strong><small>{rewardInfo(e.publishedReward)}</small></div></div>}
                 <button type="button" className="og-button og-outline" onClick={() => navigate(`/physical-gold/campaigns/${e.campaignId}?drawId=${e.drawId}&view=draw`)}>View Draw Details <ArrowRight size={16}/></button>
@@ -1578,10 +1578,10 @@ export default function CampaignPage() {
             ))}</div>{entriesError && <div className="og-notice"><AlertCircle size={16}/>{entriesError}</div>}{!entriesLast && loadMore(() => void loadMyEntries(entriesPage + 1, true), loadingMoreEntries, "Load More Entries")}
           </>
         ) : (
-          prizesLoading ? <LoadingState text="Loading your prizesâ€¦"/> : prizesError && prizes.length === 0 ? <EmptyState text={prizesError} onRetry={() => void loadMyPrizes(0, false)}/> : prizes.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Gift size={28}/></div><h2>No prizes won yet</h2><p>Published prizes and collection options will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
+          prizesLoading ? <LoadingState text="Loading your prizes..."/> : prizesError && prizes.length === 0 ? <EmptyState text={prizesError} onRetry={() => void loadMyPrizes(0, false)}/> : prizes.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Gift size={28}/></div><h2>No prizes won yet</h2><p>Published prizes and collection options will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
             <div className="og-list-caption">Showing {prizes.length} of {prizesTotal} prizes</div><div className="og-history-grid">{prizes.map(p => <article className="og-panel og-history-card" key={p.winnerId}>
-              <div className="og-history-head"><div className="og-history-image"><SafeImage src={p.banner?.url} alt={p.campaignName} fallback={<Gift size={26}/>}/></div><div><h2>{p.campaignName}</h2><p>Rank #{p.winningRank} Â· Draw {fmtDate(p.drawDate)}</p></div><StatusBadge status={p.customerStatus}/></div>
-              <div className="og-prize-copy"><strong>{p.rewardProductName}</strong><small>{p.rewardWeightGrams}g Ã— {p.rewardQuantity} Â· Expected delivery: {fmtDate(p.expectedDeliveryDate)}</small></div>
+              <div className="og-history-head"><div className="og-history-image"><SafeImage src={p.banner?.url} alt={p.campaignName} fallback={<Gift size={26}/>}/></div><div><h2>{p.campaignName}</h2><p>Rank #{p.winningRank} - Draw {fmtDate(p.drawDate)}</p></div><StatusBadge status={p.customerStatus}/></div>
+              <div className="og-prize-copy"><strong>{p.rewardProductName}</strong><small>{p.rewardWeightGrams}g x {p.rewardQuantity} - Expected delivery: {fmtDate(p.expectedDeliveryDate)}</small></div>
               {p.claimAvailable && p.claimDeadline && <div className="og-notice"><Clock size={16}/> Claim before {fmtDateTime(p.claimDeadline)}</div>}
               {p.prizeCollectionType && <p className="og-muted">Collection: {p.prizeCollectionType.replace(/_/g, " ")}</p>}
               {p.deliveryPaymentStatus && <p className="og-muted">Payment: {p.deliveryPaymentStatus.replace(/_/g, " ")}</p>}
@@ -1624,7 +1624,7 @@ export default function CampaignPage() {
   );
 }
 
-// â”€â”€ Customer UI components (no backend calls) â”€â”€
+// Customer UI components (no backend calls)
 function LoadingState({ text }: { text: string }) {
   return (
     <div className="og-loading" role="status" aria-live="polite">
@@ -1818,7 +1818,7 @@ function MyPurchasesPanel({ purchases, loading, error }: { purchases: MyPurchase
       <h2><ShoppingBag size={20}/> My Purchases</h2>
       <span className="og-muted">{purchases.length ? `${purchases.length} record${purchases.length === 1 ? "" : "s"}` : "Campaign history"}</span>
     </div>
-    {loading && purchases.length === 0 ? <div className="og-empty-inline">Loading your purchasesâ€¦</div> :
+    {loading && purchases.length === 0 ? <div className="og-empty-inline">Loading your purchases...</div> :
       error && purchases.length === 0 ? <div className="og-empty-inline">{error}</div> :
       purchases.length === 0 ? <div className="og-empty-inline">No campaign purchases recorded yet.</div> :
       <div className="grid gap-3 md:grid-cols-2">
@@ -1860,7 +1860,7 @@ function ProgressPanel({participation:p,minimum,drawLoading,purchaseWindowClosed
   const qualificationMessage = p?.eligibilityMessage?.trim() || p?.statusMessage?.trim() || "";
   const showQualificationMessage = Boolean(qualificationMessage) && (!purchaseWindowClosed || isQualificationComplete(p?.eligibilityStatus, p?.entryCode));
   return <section className="og-panel og-progress"><div className="og-section-head"><h2><Trophy size={20}/> Your Lucky Draw Progress</h2>{p && <StatusBadge status={p.eligibilityStatus}/>}</div>
-    {!p ? <div className="og-empty-inline">{drawLoading ? "Loading your eligibilityâ€¦" : "Participation details are not available for this draw."}{total != null && <p>Minimum qualifying purchase: <strong>{total}g</strong></p>}</div> : <>
+    {!p ? <div className="og-empty-inline">{drawLoading ? "Loading your eligibility..." : "Participation details are not available for this draw."}{total != null && <p>Minimum qualifying purchase: <strong>{total}g</strong></p>}</div> : <>
       <div className="og-progress-label"><span>Purchase Progress</span><strong>{verified}g / {total}g</strong></div><div className="og-progress-track" role="progressbar" aria-label="Qualifying purchase progress" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${percent}%`}}/></div>
       <div className="og-progress-stats"><div><span><CheckCircle2 size={15}/> Verified Weight</span><strong>{p.verifiedQualifyingWeight}g</strong></div><div><span>Remaining Weight</span><strong>{p.remainingWeight}g</strong></div><div><span>Qualifying Orders</span><strong>{p.qualifyingPurchaseCount}</strong></div><div><span>Entry Code</span><strong>{p.entryCode || "Not issued"}</strong></div></div>
       {p.entryCreatedAt && <p className="og-muted">Entry created: {fmtDateTime(p.entryCreatedAt)}</p>}

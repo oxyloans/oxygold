@@ -202,9 +202,6 @@ export function analyzeCampaignCart(
   if (eligibleItems.length === 0) {
     blockingReason =
       "Your cart does not contain any eligible products for this campaign.";
-  } else if (hasIneligibleItems) {
-    blockingReason =
-      "Your cart contains items that are not eligible for this campaign. Remove incompatible items to continue campaign checkout, or switch to normal checkout.";
   } else if (hasMixedMetals) {
     blockingReason = `Campaign orders cannot mix different metals (${eligibleMetals.join(" + ")}). Remove one metal type or switch to normal checkout.`;
   }

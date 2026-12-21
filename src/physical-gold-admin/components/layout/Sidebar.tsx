@@ -21,6 +21,7 @@ import {
   Zap,
   Coins,
   HandCoins,
+  Wallet,
 } from "lucide-react";
 import { logout } from "../../services/adminService";
 
@@ -43,6 +44,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
       title: "Dashboard Overview",
       icon: <LayoutDashboard size={18} />,
       path: "/admin/dashboard",
+    },
+    {
+      title: "Wallet UTR Verification",
+      icon: <Wallet size={18} />,
+      path: "/admin/wallet-utr",
     },
     {
       title: "Catalog Upload",

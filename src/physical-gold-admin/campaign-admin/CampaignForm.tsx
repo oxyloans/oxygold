@@ -363,26 +363,14 @@ export function CampaignForm({
     { id: 5, label: 'Preview & Publish' },
   ] as const;
 
-  function applySchedulePreset(preset: 'test20' | 'evening' | 'weekly') {
+  function applySchedulePreset(preset: 'evening' | 'weekly') {
     if (!editable) return;
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, '0');
     const fmt = (d: Date) =>
       `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
-    if (preset === 'test20') {
-      const start = new Date(now.getTime() + 2 * 60_000);
-      const end = new Date(start.getTime() + 20 * 60_000);
-      const draw = new Date(end.getTime() + 5 * 60_000);
-      setForm(prev => ({
-        ...prev,
-        campaignType: 'CUSTOM',
-        purchaseStartsAt: fmt(start),
-        purchaseEndsAt: fmt(end),
-        singleDrawAt: fmt(draw),
-      }));
-      notifyToast('Applied 20-minute quick test schedule.', 'success');
-    } else if (preset === 'evening') {
+    if (preset === 'evening') {
       const start = new Date(now.getTime() + 5 * 60_000);
       const end = new Date(now);
       end.setHours(20, 0, 0, 0);
@@ -1293,9 +1281,6 @@ export function CampaignForm({
             {editable && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span className="text-[11px] font-medium text-[#635a73]">Quick presets:</span>
-                <Button type="button" variant="outline" size="sm" onClick={() => applySchedulePreset('test20')}>
-                  <Sparkles size={12} /> +20 min Test
-                </Button>
                 <Button type="button" variant="outline" size="sm" onClick={() => applySchedulePreset('evening')}>
                   Today Evening
                 </Button>

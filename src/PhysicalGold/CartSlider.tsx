@@ -49,6 +49,7 @@ import {
     fetchWalletBalance,
     confirmOrder,
     getUserProfile,
+    saveUserConsent,
     fetchGoldSilverRateBreakdown,
     isEntityActive,
     GoldSilverRateBreakdown
@@ -118,6 +119,13 @@ const formatINR = (v: number) =>
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
+  }).format(v);
+
+const formatINRPrecise = (v: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
   }).format(v);
 
 /* ────────────────────────────────────────────────────────── */
@@ -234,6 +242,105 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
   );
 };
 
+interface ConsentModalProps {
+  isOpen: boolean;
+  mobileConsent: boolean;
+  emailConsent: boolean;
+  loading: boolean;
+  error: string;
+  onMobileChange: (checked: boolean) => void;
+  onEmailChange: (checked: boolean) => void;
+  onSkip: () => void;
+  onConfirm: () => void;
+}
+
+const ConsentModal: React.FC<ConsentModalProps> = ({
+  isOpen,
+  mobileConsent,
+  emailConsent,
+  loading,
+  error,
+  onMobileChange,
+  onEmailChange,
+  onSkip,
+  onConfirm,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center px-4" role="presentation">
+      <div className="absolute inset-0 bg-black/45" />
+      <div
+        className="relative w-full max-w-md rounded-2xl border border-[#E8E0D5] bg-white shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="winner-consent-title"
+        aria-describedby="winner-consent-description"
+      >
+        <div className="border-b border-[#F0EBE1] px-5 py-4">
+          <h2 id="winner-consent-title" className="text-[16px] font-semibold text-[#1A1A1A]">
+            Lucky draw announcement consent
+          </h2>
+          <p id="winner-consent-description" className="mt-1.5 text-[12px] leading-5 text-[#6B6258]">
+            If you win a lucky draw, choose which details may be displayed in the winner announcement. You can skip this step and continue your order.
+          </p>
+        </div>
+        <div className="space-y-3 px-5 py-4">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
+            <input
+              type="checkbox"
+              checked={mobileConsent}
+              onChange={(event) => onMobileChange(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#8B6914]"
+            />
+            <span>
+              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Name and mobile number</span>
+              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">Allow your name and mobile number to appear in the lucky draw winner announcement.</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
+            <input
+              type="checkbox"
+              checked={emailConsent}
+              onChange={(event) => onEmailChange(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#8B6914]"
+            />
+            <span>
+              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Include email address</span>
+              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">Include your email address with your name and mobile number in the announcement.</span>
+            </span>
+          </label>
+          {error && (
+            <p className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-[12px] text-rose-700" role="alert">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex gap-2 border-t border-[#F0EBE1] px-5 py-4">
+          <button
+            type="button"
+            onClick={onSkip}
+            disabled={loading}
+            className="flex-1 rounded-lg border border-[#E8E0D5] bg-white px-4 py-2.5 text-[12px] font-medium text-[#6B6258] transition hover:bg-[#F5F2EE] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Skip & continue
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={loading}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {loading ? "Saving consent..." : "Continue"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 /* ────────────────────────────────────────────────────────── */
 /*  Coupon Countdown Timer Component                          */
 /* ────────────────────────────────────────────────────────── */
@@ -334,6 +441,7 @@ const CartPage: React.FC = () => {
   } = useCart();
 
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const amountDue = Math.max(0, totalPayableAmount - couponDiscountAmount);
 
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -347,6 +455,11 @@ const CartPage: React.FC = () => {
   const [showAllAddresses, setShowAllAddresses] = useState(false);
   const [isCouponsModalOpen, setIsCouponsModalOpen] = useState(false);
   const [testuser, setTestuser] = useState(false);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [consentMobile, setConsentMobile] = useState(false);
+  const [consentEmail, setConsentEmail] = useState(false);
+  const [consentLoading, setConsentLoading] = useState(false);
+  const [consentError, setConsentError] = useState("");
 
   useEffect(() => {
     loadAvailableCoupons();
@@ -509,6 +622,18 @@ const CartPage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (s.checkoutStep !== "checkout") return;
+
+    const scrollToCheckoutStart = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    };
+
+    scrollToCheckoutStart();
+    const frameId = window.requestAnimationFrame(scrollToCheckoutStart);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [s.checkoutStep]);
+
+  useEffect(() => {
     const stored = localStorage.getItem("user");
     if (!stored) return;
     const uid = JSON.parse(stored).data.userId;
@@ -641,6 +766,12 @@ const CartPage: React.FC = () => {
     return analyzeCampaignCart(items, campaignCtx);
   }, [campaignCtx, cartItems]);
 
+  const isOnlinePayment = Boolean(campaignCtx) || s.paymentMode === "CASHFREE";
+  const onlinePaymentFee = isOnlinePayment
+    ? Math.round(amountDue * 0.02 * 100) / 100
+    : 0;
+  const checkoutAmountDue = amountDue + onlinePaymentFee;
+
   useEffect(() => {
     if (campaignCtx && cartItems.length === 0) {
       clearCampaignCheckoutContext();
@@ -673,11 +804,38 @@ const CartPage: React.FC = () => {
       return;
     }
 
-    if (s.paymentMode === "WALLET") patch({ walletConfirmOpen: true });
-    else executeCheckout();
+    if (s.paymentMode === "WALLET") {
+      if (s.walletBalance === null) {
+        patch({ cartError: "Wallet balance is unavailable. Please refresh and try again." });
+        return;
+      }
+      if (s.walletBalance < amountDue) {
+        patch({
+          cartError: `Insufficient wallet balance. Add ${formatINR(amountDue - s.walletBalance)} to your wallet to continue.`,
+        });
+        return;
+      }
+      patch({ walletConfirmOpen: true });
+      return;
+    }
+
+    executeCheckout();
   };
 
-  const executeCheckout = async () => {
+  const executeCheckout = async (skipConsentCheck = false) => {
+    if (s.paymentMode === "WALLET") {
+      if (s.walletBalance === null) {
+        patch({ cartError: "Wallet balance is unavailable. Please refresh and try again." });
+        return;
+      }
+      if (s.walletBalance < amountDue) {
+        patch({
+          cartError: `Insufficient wallet balance. Add ${formatINR(amountDue - s.walletBalance)} to your wallet to continue.`,
+        });
+        return;
+      }
+    }
+
     patch({ walletConfirmOpen: false, loadingCheckout: true });
     const stored = localStorage.getItem("user");
     if (!stored) return;
@@ -697,6 +855,16 @@ const CartPage: React.FC = () => {
           return;
         }
         setTestuser(profile?.testUser || false);
+
+        const consentTaken = profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true";
+        if (!consentTaken && !skipConsentCheck) {
+          setConsentMobile(profile?.mobileConsent === true);
+          setConsentEmail(profile?.emailConsent === true);
+          setConsentError("");
+          setConsentModalOpen(true);
+          patch({ loadingCheckout: false });
+          return;
+        }
       } catch {
         patch({ profileReminderOpen: true, loadingCheckout: false });
         return;
@@ -764,7 +932,7 @@ const CartPage: React.FC = () => {
         const orderId = res.data.id || res.data.orderId;
         const orderNumber = res.data.orderNumber;
 
-        if (s.paymentMode === "WALLET") {
+        if (effectivePaymentMode === "WALLET") {
           clearCart();
           navigate(`/physical-gold/profile?tab=orders`);
           patch({ loadingCheckout: false });
@@ -788,6 +956,39 @@ const CartPage: React.FC = () => {
     } catch (err: any) {
       alert(err.message || "Checkout failed. Please try again.");
       patch({ loadingCheckout: false });
+    }
+  };
+
+  const handleConsentConfirm = async () => {
+    if (!consentMobile && !consentEmail) {
+      setConsentError("Select mobile number, email address, or both, or choose Skip & continue.");
+      return;
+    }
+
+    setConsentLoading(true);
+    setConsentError("");
+    try {
+      await saveUserConsent({
+        mobileConsent: consentMobile,
+        emailConsent: consentEmail,
+      });
+      setConsentModalOpen(false);
+      await executeCheckout();
+    } catch (err: any) {
+      setConsentError(err?.message || "Unable to save consent. Please try again.");
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+
+  const handleConsentSkip = async () => {
+    setConsentLoading(true);
+    setConsentError("");
+    setConsentModalOpen(false);
+    try {
+      await executeCheckout(true);
+    } finally {
+      setConsentLoading(false);
     }
   };
 
@@ -900,7 +1101,7 @@ const CartPage: React.FC = () => {
             <p>
               You're about to pay{" "}
               <span className="font-semibold text-[#8B6914]">
-                {formatINR(totalPayableAmount)}
+                {formatINR(amountDue)}
               </span>{" "}
               from your OxyGold Wallet.
             </p>
@@ -909,13 +1110,30 @@ const CartPage: React.FC = () => {
                 <Wallet className="h-3.5 w-3.5 text-[#8B6914]" /> Balance
               </div>
               <span
-                className={`text-[13px] font-semibold ${s.walletBalance !== null && s.walletBalance >= totalPayableAmount ? "text-emerald-600" : "text-rose-500"}`}
+                className={`text-[13px] font-semibold ${s.walletBalance !== null && s.walletBalance >= amountDue ? "text-emerald-600" : "text-rose-500"}`}
               >
                 {s.walletBalance !== null ? formatINR(s.walletBalance) : "—"}
               </span>
             </div>
           </div>
         }
+      />
+      <ConsentModal
+        isOpen={consentModalOpen}
+        mobileConsent={consentMobile}
+        emailConsent={consentEmail}
+        loading={consentLoading}
+        error={consentError}
+        onMobileChange={(checked) => {
+          setConsentMobile(checked);
+          setConsentError("");
+        }}
+        onEmailChange={(checked) => {
+          setConsentEmail(checked);
+          setConsentError("");
+        }}
+        onSkip={() => void handleConsentSkip()}
+        onConfirm={() => void handleConsentConfirm()}
       />
       <ConfirmModal
         isOpen={!!s.removeConfirmVariantId}
@@ -1722,6 +1940,13 @@ const CartPage: React.FC = () => {
                       <Plus size={13} /> Add New Address
                     </button>
                   </div>
+                  <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[12px] font-semibold text-[#7A5600] shadow-sm">
+                    <Clock size={15} className="shrink-0 text-[#B77900]" />
+                    <span>Delivery will take</span>
+                    <span className="rounded-full bg-[#8B6914] px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-white">
+                      10–14 DAYS
+                    </span>
+                  </div>
                   <div className="space-y-2 max-h-[19rem] overflow-y-auto pr-1.5 overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#D1C7BB_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[#F5F2EE] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D1C7BB] [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#8B6914]">
                     {s.addresses.length === 0 ? (
                       <div className="text-center py-6 border border-dashed border-[#E8E0D5] rounded-xl bg-[#FAF8F5] p-4">
@@ -1916,34 +2141,52 @@ const CartPage: React.FC = () => {
                     Payment Method
                   </h3>
                   <div className="grid grid-cols-1 gap-3">
-                    {(["CASHFREE"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        onClick={() => patch({ paymentMode: mode })}
-                        className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${s.paymentMode === mode ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"}`}
-                      >
-                        <div
-                          className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${s.paymentMode === mode ? "bg-[#8B6914] text-white" : "bg-[#F5F2EE] text-[#D1C7BB]"}`}
+                    {(["WALLET", "CASHFREE"] as const).map((mode) => {
+                      const isWallet = mode === "WALLET";
+                      const isDisabled = isWallet && Boolean(campaignCtx);
+                      const isSelected = s.paymentMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          disabled={isDisabled}
+                          onClick={() => patch({ paymentMode: mode, cartError: "" })}
+                          className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed opacity-60" : ""}`}
                         >
-                          <CreditCard size={16} />
-                        </div>
-                        <div className="min-w-0">
-                          <p
-                            className={`text-[13px] font-semibold leading-tight ${s.paymentMode === mode ? "text-[#8B6914]" : "text-[#1A1A1A]"}`}
+                          <div
+                            className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-[#8B6914] text-white" : "bg-[#F5F2EE] text-[#D1C7BB]"}`}
                           >
-                            Online Payment
-                          </p>
-                          <p className="text-[11px] text-[#8A8A8A] mt-0.5">
-                            UPI, Cards, Net Banking
-                          </p>
-                        </div>
-                        {s.paymentMode === mode && (
-                          <div className="ml-auto shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
-                            <div className="h-1.5 w-1.5 rounded-full bg-white" />
+                            {isWallet ? <Wallet size={16} /> : <CreditCard size={16} />}
                           </div>
-                        )}
-                      </button>
-                    ))}
+                          <div className="min-w-0">
+                            <p
+                              className={`text-[13px] font-semibold leading-tight ${isSelected ? "text-[#8B6914]" : "text-[#1A1A1A]"}`}
+                            >
+                              {isWallet ? "OxyGold Wallet" : "Online Payment"}
+                            </p>
+                            <p className="text-[11px] text-[#8A8A8A] mt-0.5">
+                              {isWallet
+                                ? campaignCtx
+                                  ? "Not available for campaign orders"
+                                  : s.walletBalance !== null
+                                    ? `Balance: ${formatINR(s.walletBalance)}`
+                                    : "Wallet balance unavailable"
+                                : "UPI, Cards, Net Banking"}
+                              {!isWallet && (
+                                <span className="ml-1 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-[#8B6914]">
+                                  +2% fee
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          {isSelected && (
+                            <div className="ml-auto shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
+                              <div className="h-1.5 w-1.5 rounded-full bg-white" />
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1956,6 +2199,29 @@ const CartPage: React.FC = () => {
               <h2 className="text-[15px] font-semibold text-[#1A1A1A] mb-4">
                 Order Summary
               </h2>
+
+              <div className="mb-4 rounded-xl border border-[#E8E0D5] bg-[#FAF8F5] px-3.5 py-3">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8A8A8A]">
+                    Payment Method
+                  </span>
+                  <span className="inline-flex items-center rounded-full bg-[#F5EDD6] px-2 py-0.5 text-[10px] font-bold text-[#8B6914]">
+                    Selected
+                  </span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <span className="text-[13px] font-semibold text-[#1A1A1A]">
+                    {isOnlinePayment ? "Online Payment" : "OxyGold Wallet"}
+                  </span>
+                  <span className="text-right text-[11px] font-medium text-[#6B6B6B]">
+                    {isOnlinePayment ? (
+                      <span className="font-bold text-[#8B6914]">+2% fee applies</span>
+                    ) : (
+                      "No online payment fee"
+                    )}
+                  </span>
+                </div>
+              </div>
 
               {/* Coupons & Offers Section — Modal Box Trigger */}
               <div className="mb-4 rounded-2xl border border-[#E8E0D5] bg-[#FAF8F5] p-3.5 shadow-2xs">
@@ -2145,16 +2411,21 @@ const CartPage: React.FC = () => {
                   </div>
                 )}
 
+                {onlinePaymentFee > 0 && (
+                  <div className="flex justify-between items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px]">
+                    <span className="font-semibold text-[#8B6914]">Online payment fee <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold">2%</span></span>
+                    <span className="font-bold text-[#8B6914]">
+                      {formatINRPrecise(onlinePaymentFee)}
+                    </span>
+                  </div>
+                )}
+
                 <div className="border-t border-[#E8E0D5] pt-3 mt-3 flex justify-between items-center">
                   <span className="text-[14px] font-semibold text-[#1A1A1A]">
                     Total To Pay
                   </span>
                   <span className="text-[18px] font-bold text-[#8B6914]">
-                    ₹
-                    {Math.max(
-                      0,
-                      totalPayableAmount - couponDiscountAmount,
-                    ).toLocaleString("en-IN")}
+                    {formatINRPrecise(checkoutAmountDue)}
                   </span>
                 </div>
               </div>
@@ -2235,7 +2506,16 @@ const CartPage: React.FC = () => {
                                         >
                                             {s.loadingCheckout
                                                 ? <Loader2 size={15} className="animate-spin" />
-                                                : "Place Order"}
+                                                : (
+                                                    <span className="flex flex-col items-center leading-tight">
+                                                        <span>Place Order</span>
+                                                        {isOnlinePayment && (
+                                                            <span className="mt-0.5 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold">
+                                                                +2% online fee included
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                )}
                                         </button>
                                     </>
                                 );

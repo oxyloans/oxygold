@@ -1332,6 +1332,56 @@ export const adminFetchProductRatingSummary = async (productId: number) =>
     ),
   );
 
+export interface AdminWalletUtrDetail {
+  id?: number;
+  userId?: number;
+  userName?: string;
+  userEmail?: string;
+  mobileNumber?: string;
+  utrNumber?: string;
+  transactionAmount?: number;
+  transactionDate?: string;
+  documentId?: number;
+  documentPath?: string;
+  documentUrl?: string;
+  transactionSlipUrl?: string;
+  walletStatus?: string;
+  status?: string;
+  approvedBy?: string;
+  comments?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  [key: string]: unknown;
+}
+
+export const adminGetAllWalletUtrDetails = async (): Promise<AdminWalletUtrDetail[]> => {
+  const response = await adminAuthenticatedFetch(`${BASE_URL}/wallet/getAllUtrDetails`);
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    throw new Error(result?.message || `Request failed (${response.status})`);
+  }
+  const data = result?.data ?? result;
+  const rows = data?.content ?? data?.data ?? data;
+  return Array.isArray(rows) ? rows : rows ? [rows] : [];
+};
+
+export interface AdminWalletUtrStatusPayload {
+  walletStatus: "APPROVED" | "REJECTED";
+  approvedBy: string;
+  comments?: string;
+  utrNumber: string;
+}
+
+export const adminUpdateWalletUtrStatus = async (
+  payload: AdminWalletUtrStatusPayload,
+) =>
+  readAdminApiData<AdminWalletUtrDetail>(
+    await adminAuthenticatedFetch(`${BASE_URL}/wallet/utrApprovedAndRejectedByAdmin`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  );
+
 export const fetchDayScoreCard = async (
   date: string,
 ): Promise<DayScoreCard> => {

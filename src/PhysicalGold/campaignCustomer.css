@@ -1108,7 +1108,14 @@
 
 /* Claim modal */
 .og-claim-mask { z-index: 200 !important; }
-.og-claim-card { box-shadow: 0 20px 60px rgba(17,24,39,.2) !important; border-radius: 16px !important; }
+.og-claim-card { box-shadow: 0 20px 60px rgba(17,24,39,.2) !important; border-radius: 16px !important; min-width: 0; width: 100%; max-width: min(32rem, calc(100vw - 32px)); }
+.og-claim-card > * { min-width: 0; max-width: 100%; }
+.og-claim-card p,
+.og-claim-card option,
+.og-claim-card span,
+.og-claim-card strong { overflow-wrap: anywhere; }
+.og-claim-card .og-claim-gift-image { width: 56px; height: 56px; max-width: 56px; flex: 0 0 56px; object-fit: contain; }
+.og-claim-card select { min-width: 0; max-width: 100%; }
 .og-claim-card input, .og-claim-card select { font-size: 14px !important; min-height: 40px; }
 
 /* Status badges */

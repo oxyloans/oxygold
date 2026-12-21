@@ -174,11 +174,11 @@ export const CampaignDashboardHero: React.FC<{
   }, [campaigns]);
 
   const availableTabs = useMemo(
-    () => (["live", "active", "upcoming", "winners"] as HubTab[]).filter((t) => grouped[t].length > 0),
+    () => (["active", "live", "winners", "upcoming"] as HubTab[]).filter((t) => grouped[t].length > 0),
     [grouped],
   );
 
-  // Pick initial priority tab: live -> active -> upcoming -> winners
+  // Keep the customer dashboard focused on purchase-ready campaigns first.
   useEffect(() => {
     if (availableTabs.length === 0) return;
     if (!activeTab || !availableTabs.includes(activeTab)) {
@@ -475,6 +475,7 @@ export const CampaignDashboardHero: React.FC<{
   };
 
   const hasUnclaimedPrize = myPrizes.some((p) => p.claimAvailable);
+  const unclaimedPrize = myPrizes.find((p) => p.claimAvailable) ?? null;
   const myWin = activeCampaignId
     ? myPrizes.find(
         (p) => p.campaignId === activeCampaignId && (!currentDrawId || p.drawId === currentDrawId),
@@ -631,6 +632,31 @@ export const CampaignDashboardHero: React.FC<{
           </button>
         </div>
       </div>
+
+      {unclaimedPrize && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8B6914] text-white">
+              <Gift size={17} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[13px] font-extrabold text-[#6B4C00]">
+                You have an unclaimed prize!
+              </p>
+              <p className="truncate text-[11px] text-[#7A6500]">
+                {unclaimedPrize.rewardProductName} · Rank #{unclaimedPrize.winningRank}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#8B6914] px-3.5 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-[#76570F]"
+            onClick={() => navigate("/physical-gold/campaigns?tab=prizes")}
+          >
+            Claim Prize <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Main Split Campaign Hero — compact height so storefront products show right below */}
       <div className="og-hub-hero-shell">

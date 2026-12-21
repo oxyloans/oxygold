@@ -39,6 +39,9 @@ import {
     fetchAddresses,
     fetchWalletBalance,
     fetchWalletTransactions,
+    uploadWalletDocument,
+    saveWalletUtrDetails,
+    fetchWalletUtrDetails,
     getUserProfile,
     logout,
     saveUserProfile,
@@ -142,6 +145,12 @@ interface PageState {
         gender: string;
         panNumber: string;
         panVerified: boolean;
+    };
+    announcementConsent: {
+        consentTaken: boolean;
+        mobileConsent: boolean;
+        emailConsent: boolean;
+        mainConsent: "ACCEPTED" | "PARTIALLY_ACCEPTED" | "REJECTED" | null;
     };
     profileErrors: Record<string, string>;
     addresses: Address[];
@@ -300,6 +309,18 @@ const GET_USER_DATA = () => {
     } catch { return null; }
 };
 
+const GET_STORED_USER_ID = (userData: any): number | null => {
+    const rawId =
+        userData?.data?.userId ??
+        userData?.userId ??
+        userData?.data?.body?.userId ??
+        userData?.data?.user?.userId ??
+        userData?.data?.body?.id ??
+        userData?.data?.user?.id;
+    const userId = Number(rawId);
+    return Number.isInteger(userId) && userId > 0 ? userId : null;
+};
+
 const extractUserData = (u: any) => {
     if (!u) return { email: "", mobileNumber: "", firstName: "", lastName: "" };
     const p = u.data?.body || u.data?.user || u.body || u.user || u.data || u;
@@ -337,6 +358,22 @@ const extractUserData = (u: any) => {
         firstName: String(firstName || "").trim(),
         lastName: String(lastName || "").trim(),
     };
+};
+
+const getAnnouncementConsent = (profile: any) => ({
+    consentTaken: profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true",
+    mobileConsent: profile?.mobileConsent === true,
+    emailConsent: profile?.emailConsent === true,
+    mainConsent: ["ACCEPTED", "PARTIALLY_ACCEPTED", "REJECTED"].includes(String(profile?.mainConsent).toUpperCase())
+        ? String(profile.mainConsent).toUpperCase() as "ACCEPTED" | "PARTIALLY_ACCEPTED" | "REJECTED"
+        : null,
+});
+
+const getAnnouncementConsentLabel = (consent: PageState["announcementConsent"]) => {
+    if (consent.mainConsent === "ACCEPTED") return "Accepted";
+    if (consent.mainConsent === "PARTIALLY_ACCEPTED") return "Partially accepted";
+    if (consent.mainConsent === "REJECTED") return "Rejected";
+    return consent.consentTaken ? "Consent recorded" : "Not provided";
 };
 
 /* ────────────────────────────────────────────────────────── */
@@ -387,6 +424,20 @@ const ProfilePage: React.FC = () => {
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const [showLocationPicker, setShowLocationPicker] = useState(false);
     const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
+    const [utrHistory, setUtrHistory] = useState<any[]>([]);
+    const [utrHistoryLoading, setUtrHistoryLoading] = useState(false);
+    const [utrHistoryError, setUtrHistoryError] = useState("");
+    const [utrSubmitting, setUtrSubmitting] = useState(false);
+    const [utrError, setUtrError] = useState("");
+    const [utrSuccess, setUtrSuccess] = useState("");
+    const [walletAlert, setWalletAlert] = useState<{ message: string; type: "success" | "error" } | null>(null);
+    const [utrForm, setUtrForm] = useState({
+        transactionAmount: "",
+        transactionDate: "",
+        utrNumber: "",
+        comments: "",
+        file: null as File | null,
+    });
 
     // Helpdesk Conversational & Modal State
     const [replyTextMap, setReplyTextMap] = useState<Record<number, string>>({});
@@ -398,6 +449,7 @@ const ProfilePage: React.FC = () => {
 
     const initialUserData = GET_USER_DATA();
     const initialContact = extractUserData(initialUserData);
+    const initialProfile = initialUserData?.data?.body || initialUserData?.data?.user || initialUserData?.data || initialUserData || {};
 
     const [s, setS] = useState<PageState>({
         activeTab: initialTab,
@@ -416,6 +468,7 @@ const ProfilePage: React.FC = () => {
             panNumber: initialUserData?.data?.body?.panNumber || initialUserData?.panNumber || "",
             panVerified: initialUserData?.data?.body?.panVerified || initialUserData?.panVerified || false,
         },
+        announcementConsent: getAnnouncementConsent(initialProfile),
         profileErrors: {},
         addresses: [],
         isAddressLoading: false,
@@ -525,6 +578,7 @@ const ProfilePage: React.FC = () => {
                     panNumber: profile.panNumber || "",
                     panVerified: profile.panVerified || false,
                 },
+                announcementConsent: getAnnouncementConsent(profile),
             });
         }
     }, [user, patch]);
@@ -572,6 +626,7 @@ const ProfilePage: React.FC = () => {
                         panNumber: profile.panNumber || "",
                         panVerified: profile.panVerified || false,
                     },
+                    announcementConsent: getAnnouncementConsent(profile),
                 });
                 localStorage.setItem("user", JSON.stringify(freshUser));
                 setUser(freshUser);
@@ -611,24 +666,123 @@ const ProfilePage: React.FC = () => {
 
     const fetchWalletInfo = useCallback(async () => {
         const userData = GET_USER_DATA();
-        const uid = userData?.data?.userId;
-        if (!uid) return;
+        const uid = GET_STORED_USER_ID(userData);
+        if (uid == null) {
+            setUtrHistoryError("Unable to identify your account. Please sign in again.");
+            setWalletAlert({ message: "Unable to load wallet history. Please sign in again.", type: "error" });
+            return;
+        }
         patch({ isWalletLoading: true });
+        setUtrHistoryLoading(true);
+        setUtrHistoryError("");
         try {
-            const [balRes, txRes] = await Promise.all([
+            const [balResult, txResult, utrResult] = await Promise.allSettled([
                 fetchWalletBalance(uid),
                 fetchWalletTransactions(uid),
+                fetchWalletUtrDetails(uid),
             ]);
-            patch({
-                walletBalance: balRes?.data?.balance || 0,
-                walletTransactions: txRes?.data || [],
-            });
+
+            if (balResult.status === "fulfilled") {
+                patch({ walletBalance: balResult.value?.data?.balance || 0 });
+            } else {
+                console.error("Failed to fetch wallet balance:", balResult.reason);
+            }
+
+            if (txResult.status === "fulfilled") {
+                patch({ walletTransactions: txResult.value?.data || [] });
+            } else {
+                console.error("Failed to fetch wallet transactions:", txResult.reason);
+            }
+
+            if (utrResult.status === "fulfilled") {
+                const utrRes = utrResult.value;
+                const history =
+                    utrRes?.walletApprovalResponseList ??
+                    utrRes?.data?.walletApprovalResponseList ??
+                    utrRes?.data?.content ??
+                    utrRes?.content ??
+                    (Array.isArray(utrRes?.data) ? utrRes.data : Array.isArray(utrRes) ? utrRes : []);
+                setUtrHistory(Array.isArray(history) ? history : []);
+            } else {
+                console.error("Failed to fetch wallet UTR history:", utrResult.reason);
+                const message = getApiErrorMessage(utrResult.reason, "Unable to load verification history.");
+                setUtrHistoryError(message);
+                setWalletAlert({ message, type: "error" });
+                setUtrHistory([]);
+            }
         } catch (err) {
             console.error("Failed to fetch wallet:", err);
         } finally {
             patch({ isWalletLoading: false });
+            setUtrHistoryLoading(false);
         }
     }, [patch]);
+
+    const handleUtrSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const userData = GET_USER_DATA();
+        const uid = GET_STORED_USER_ID(userData);
+        const amount = Number(utrForm.transactionAmount);
+
+        setUtrError("");
+        setUtrSuccess("");
+        if (uid == null) {
+            const message = "Your session has expired. Please sign in again.";
+            setUtrError(message);
+            setWalletAlert({ message, type: "error" });
+            return;
+        }
+        if (!utrForm.file) {
+            setUtrError("Please upload the payment document.");
+            return;
+        }
+        if (!Number.isFinite(amount) || amount <= 0) {
+            setUtrError("Enter a valid transaction amount.");
+            return;
+        }
+        if (!utrForm.transactionDate || !utrForm.utrNumber.trim()) {
+            setUtrError("Enter the transaction date and UTR number.");
+            return;
+        }
+
+        setUtrSubmitting(true);
+        try {
+            const uploadResponse = await uploadWalletDocument(uid, utrForm.file);
+            const responseData = Array.isArray(uploadResponse?.data)
+                ? uploadResponse.data[0]
+                : uploadResponse?.data;
+            const documentId = Number(
+                responseData?.documentId ??
+                uploadResponse?.documentId ??
+                responseData?.id ??
+                uploadResponse?.id,
+            );
+            if (!Number.isInteger(documentId) || documentId <= 0) {
+                throw new Error("The document upload did not return a valid document ID.");
+            }
+
+            await saveWalletUtrDetails({
+                userId: uid,
+                transactionAmount: amount,
+                transactionDate: new Date(`${utrForm.transactionDate}T00:00:00`).toISOString(),
+                documentId,
+                utrNumber: utrForm.utrNumber.trim(),
+                ...(utrForm.comments.trim() ? { comments: utrForm.comments.trim() } : {}),
+            });
+
+            setUtrForm({ transactionAmount: "", transactionDate: "", utrNumber: "", comments: "", file: null });
+            const message = "UTR details submitted successfully. Verification status will appear below.";
+            setUtrSuccess(message);
+            setWalletAlert({ message, type: "success" });
+            await fetchWalletInfo();
+        } catch (err) {
+            const message = getApiErrorMessage(err, "Unable to submit UTR details.");
+            setUtrError(message);
+            setWalletAlert({ message, type: "error" });
+        } finally {
+            setUtrSubmitting(false);
+        }
+    };
 
     const loadOrders = useCallback(async () => {
         const userData = GET_USER_DATA();
@@ -1545,7 +1699,7 @@ const ProfilePage: React.FC = () => {
         { id: "orders", label: "My Orders", icon: Package },
         { id: "address", label: "Address", icon: MapPin },
         { id: "rewards", label: "My Prizes", icon: Trophy },
-        // { id: "wallet", label: "Wallet", icon: Wallet },
+        { id: "wallet", label: "Wallet", icon: Wallet },
         { id: "support", label: "Write to Us", icon: MessageSquare },
     ];
 
@@ -1562,7 +1716,44 @@ const ProfilePage: React.FC = () => {
                 />
             )}
 
-            <main className="pt-28 sm:pt-36 pb-12 sm:pb-20 max-w-5xl mx-auto px-3 sm:px-6">
+            {walletAlert && (
+                <div
+                    className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/55 px-4 backdrop-blur-xs"
+                    role="presentation"
+                    onMouseDown={() => setWalletAlert(null)}
+                >
+                    <div
+                        className="w-full max-w-sm rounded-2xl border border-[#E8E0D5] bg-white p-5 shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="wallet-alert-title"
+                        aria-describedby="wallet-alert-message"
+                        onMouseDown={(event) => event.stopPropagation()}
+                    >
+                        <div className="flex items-start gap-3">
+                            <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${walletAlert.type === "success" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-600"}`}>
+                                {walletAlert.type === "success" ? <CheckCircle2 className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}
+                            </div>
+                            <div className="min-w-0">
+                                <h2 id="wallet-alert-title" className="text-[16px] font-semibold text-[#1A1A1A]">
+                                    {walletAlert.type === "success" ? "Submission successful" : "Unable to complete request"}
+                                </h2>
+                                <p id="wallet-alert-message" className="mt-1.5 text-[13px] leading-5 text-[#6B6258]">{walletAlert.message}</p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            autoFocus
+                            onClick={() => setWalletAlert(null)}
+                            className="mt-5 w-full rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F]"
+                        >
+                            OK
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <main className="w-full min-w-0 pt-28 sm:pt-36 pb-12 sm:pb-20 max-w-5xl mx-auto px-3 sm:px-6">
 
                 {/* Back */}
                 <button
@@ -1618,7 +1809,7 @@ const ProfilePage: React.FC = () => {
 
                 {/* Tabs */}
                 <div className="bg-white border border-[#E8E0D5] border-t-0 rounded-b-xl shadow-sm mb-6">
-                    <div className="flex border-b border-[#F0EBE1] overflow-x-auto whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
+                    <div className="grid grid-cols-3 border-b border-[#F0EBE1] sm:flex sm:overflow-x-auto sm:whitespace-nowrap [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
                         {tabs.map(({ id, label, icon: Icon }) => {
                             const isActive = s.activeTab === id;
                             return (
@@ -1636,7 +1827,7 @@ const ProfilePage: React.FC = () => {
                                         setSearchParams({ tab: id });
                                         patch({ activeTab: id, isAddingAddress: false, isEditingProfile: id === "info" && !s.profileForm.firstName.trim() });
                                     }}
-                                    className={`flex items-center gap-1.5 px-4 py-3.5 text-[13px] font-medium border-b-2 transition-all shrink-0 ${isActive ? "border-[#8B6914] text-[#8B6914]" : "border-transparent text-[#8A8A8A] hover:text-[#1A1A1A]"}`}
+                                    className={`flex min-w-0 items-center justify-center gap-1 px-2 py-3 text-[11px] font-medium border-b-2 transition-all sm:shrink-0 sm:gap-1.5 sm:px-4 sm:py-3.5 sm:text-[13px] ${isActive ? "border-[#8B6914] text-[#8B6914]" : "border-transparent text-[#8A8A8A] hover:text-[#1A1A1A]"}`}
                                 >
                                     <Icon className="h-3.5 w-3.5" strokeWidth={isActive ? 2.5 : 1.8} />
                                     {label}
@@ -1823,6 +2014,38 @@ const ProfilePage: React.FC = () => {
                                         <InfoRow label="WhatsApp" value={s.profileForm.whatsappNumber} />
                                         <InfoRow label="PAN Number" value={s.profileForm.panNumber || "—"} />
                                     </div>
+                                    <section className="mt-6 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-4" aria-label="Lucky draw announcement consent">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <h4 className="text-[14px] font-semibold text-[#1A1A1A]">Lucky draw announcement consent</h4>
+                                                <p className="mt-1 text-[11px] text-[#8A8A8A]">Details that may be displayed if you win a lucky draw.</p>
+                                            </div>
+                                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${s.announcementConsent.mainConsent === "REJECTED"
+                                                ? "bg-rose-50 text-rose-700"
+                                                : s.announcementConsent.mainConsent === "PARTIALLY_ACCEPTED"
+                                                    ? "bg-amber-50 text-amber-700"
+                                                    : s.announcementConsent.consentTaken || s.announcementConsent.mainConsent === "ACCEPTED"
+                                                        ? "bg-emerald-50 text-emerald-700"
+                                                        : "bg-[#F0EBE1] text-[#8A8A8A]"
+                                                }`}>
+                                                {getAnnouncementConsentLabel(s.announcementConsent)}
+                                            </span>
+                                        </div>
+                                        <div className="mt-3 grid gap-2 text-[12px] sm:grid-cols-2">
+                                            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-2.5">
+                                                <span className="text-[#6B6258]">Name and mobile number</span>
+                                                <span className={`font-semibold ${s.announcementConsent.mobileConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
+                                                    {s.announcementConsent.mobileConsent ? "Included" : "Not included"}
+                                                </span>
+                                            </div>
+                                            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-2.5">
+                                                <span className="text-[#6B6258]">Email address</span>
+                                                <span className={`font-semibold ${s.announcementConsent.emailConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
+                                                    {s.announcementConsent.emailConsent ? "Included" : "Not included"}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </section>
                                     <div className="mt-6 flex items-center justify-start border-t border-[#F0EBE1] pt-4">
                                         <button
                                             type="button"
@@ -1840,7 +2063,7 @@ const ProfilePage: React.FC = () => {
 
                     {/* ── ADDRESSES TAB ── */}
                     {s.activeTab === "address" && (
-                        <div className="p-6">
+                        <div className="min-w-0 p-3 sm:p-6">
                             <div className="flex items-center justify-between mb-5">
                                 <h3 className="text-[18px] font-semibold text-[#1A1A1A]">Saved Address</h3>
                                 {!s.isAddingAddress && (
@@ -2086,7 +2309,7 @@ const ProfilePage: React.FC = () => {
                             ) : (
                                 <>
                                     {/* Balance Card */}
-                                    <div className="rounded-xl bg-[#1A1200] text-white px-6 py-5 mb-5 flex items-center justify-between shadow-md">
+                                    <div className="rounded-xl bg-[#1A1200] text-white px-4 py-4 sm:px-6 sm:py-5 mb-5 flex items-center justify-between gap-3 shadow-md">
                                         <div>
                                             <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Wallet Balance</p>
                                             <p className="text-[26px] font-semibold tracking-tight">{DISPLAY_INR(s.walletBalance)}</p>
@@ -2095,6 +2318,162 @@ const ProfilePage: React.FC = () => {
                                             <Wallet className="h-5 w-5 text-[#C9A84C]" />
                                         </div>
                                     </div>
+
+                                    <section className="mb-5 rounded-xl border border-[#E8E0D5] bg-white p-4 sm:p-5">
+                                        <h4 className="text-[15px] font-semibold text-[#1A1A1A]">Bank transfer details</h4>
+                                        <p className="mt-1 text-[12px] text-[#8A8A8A]">Transfer the amount to this account, then submit your UTR below.</p>
+                                        <dl className="mt-4 grid gap-3 text-[12px] sm:grid-cols-2">
+                                            <div className="min-w-0">
+                                                <dt className="text-[#8A8A8A]">Account name</dt>
+                                                <dd className="mt-0.5 break-words font-semibold text-[#1A1A1A]">OXYIDEAS PARTNERS LLP</dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="text-[#8A8A8A]">Account number</dt>
+                                                <dd className="mt-0.5 break-all font-semibold text-[#1A1A1A]">000805025980</dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="text-[#8A8A8A]">Bank</dt>
+                                                <dd className="mt-0.5 break-words font-semibold text-[#1A1A1A]">ICICI BANK LIMITED</dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="text-[#8A8A8A]">IFSC</dt>
+                                                <dd className="mt-0.5 break-all font-semibold text-[#1A1A1A]">ICIC0000183</dd>
+                                            </div>
+                                        </dl>
+                                    </section>
+
+                                    <section className="mb-6 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-4 sm:p-5">
+                                        <div className="mb-4">
+                                            <h4 className="text-[16px] font-semibold text-[#1A1A1A]">Add money by bank transfer</h4>
+                                            <p className="mt-1 text-[12px] text-[#8A8A8A]">Upload your payment proof and submit the UTR number for verification.</p>
+                                        </div>
+                                        <form onSubmit={handleUtrSubmit} className="grid gap-3 sm:grid-cols-2">
+                                            <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                Transaction amount
+                                                <input
+                                                    type="number"
+                                                    min="0.01"
+                                                    step="0.01"
+                                                    value={utrForm.transactionAmount}
+                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, transactionAmount: event.target.value }))}
+                                                    placeholder="Enter amount"
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                Transaction date
+                                                <input
+                                                    type="date"
+                                                    value={utrForm.transactionDate}
+                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, transactionDate: event.target.value }))}
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                UTR number
+                                                <input
+                                                    type="text"
+                                                    value={utrForm.utrNumber}
+                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, utrNumber: event.target.value }))}
+                                                    placeholder="Enter UTR number"
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                Payment document
+                                                <input
+                                                    key={utrForm.file ? "selected-document" : "empty-document"}
+                                                    type="file"
+                                                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, file: event.target.files?.[0] || null }))}
+                                                    className="mt-1.5 block w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2 text-[12px] font-normal text-[#6B6258] file:mr-2 file:rounded-md file:border-0 file:bg-[#F3EBD9] file:px-2.5 file:py-1.5 file:text-[11px] file:font-semibold file:text-[#8B6914]"
+                                                />
+                                            </label>
+                                            <label className="text-[11px] font-semibold text-[#6B6258] sm:col-span-2">
+                                                Comments (optional)
+                                                <textarea
+                                                    rows={2}
+                                                    value={utrForm.comments}
+                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, comments: event.target.value }))}
+                                                    placeholder="Add a note for the verification team"
+                                                    className="mt-1.5 w-full resize-y rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                />
+                                            </label>
+                                            {(utrError || utrSuccess) && (
+                                                <div
+                                                    className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12px] font-medium sm:col-span-2 ${utrError
+                                                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                                                        : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                                        }`}
+                                                    role={utrError ? "alert" : "status"}
+                                                >
+                                                    {utrError ? <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+                                                    <span>{utrError || utrSuccess}</span>
+                                                </div>
+                                            )}
+                                            <div className="sm:col-span-2">
+                                                <button
+                                                    type="submit"
+                                                    disabled={utrSubmitting}
+                                                    className="inline-flex items-center gap-2 rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60"
+                                                >
+                                                    {utrSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                                    {utrSubmitting ? "Uploading and submitting..." : "Submit for verification"}
+                                                </button>
+                                            </div>
+                                        </form>
+                                    </section>
+
+                                    <section className="mb-6">
+                                        <div className="mb-3 flex items-center justify-between gap-3">
+                                            <h4 className="text-[16px] font-semibold text-[#1A1A1A]">Bank transfer verification history</h4>
+                                            {utrHistoryLoading && <Loader2 className="h-4 w-4 animate-spin text-[#8A7A50]" />}
+                                        </div>
+                                        {utrHistoryError ? (
+                                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-[12px] text-rose-700" role="alert">
+                                                <span className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{utrHistoryError}</span>
+                                                <button type="button" onClick={() => void fetchWalletInfo()} className="font-semibold underline underline-offset-2 hover:no-underline">Try again</button>
+                                            </div>
+                                        ) : utrHistory.length === 0 ? (
+                                            <p className="rounded-lg border border-[#E8E0D5] bg-white px-3 py-4 text-[12px] text-[#8A8A8A]">No bank transfer submissions yet.</p>
+                                        ) : (
+                                            <div className="space-y-2.5">
+                                                {utrHistory.map((entry, index) => {
+                                                    const rawStatus = String(entry.walletStatus ?? entry.status ?? entry.approvalStatus ?? entry.utrStatus ?? entry.verificationStatus ?? "").trim().toUpperCase();
+                                                    const status = rawStatus === "UPLOADED" ? "PENDING" : rawStatus;
+                                                    const statusUpper = status.toUpperCase();
+                                                    const statusTone = ["APPROVED", "SUCCESS", "CONFIRMED"].includes(statusUpper)
+                                                        ? "bg-emerald-50 text-emerald-700"
+                                                        : ["REJECTED", "FAILED", "DECLINED"].includes(statusUpper)
+                                                            ? "bg-rose-50 text-rose-700"
+                                                            : "bg-amber-50 text-amber-700";
+                                                    const amount = entry.transactionAmount ?? entry.amount;
+                                                    const transactionDate = entry.transactionDate ?? entry.createdAt;
+                                                    const slipUrl = resolveS3ImageUrl(entry.transactionSlipUrl ?? entry.documentUrl ?? entry.documentPath);
+                                                    return (
+                                                        <div key={entry.id ?? entry.utrId ?? entry.documentId ?? index} className="rounded-xl border border-[#E8E0D5] bg-white px-4 py-3">
+                                                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                                                <div>
+                                                                    <p className="text-[13px] font-semibold text-[#1A1A1A]">UTR: {entry.utrNumber ?? entry.utr ?? "—"}</p>
+                                                                    <p className="mt-1 text-[11px] text-[#8A8A8A]">{transactionDate ? formatDate(transactionDate) : "—"}</p>
+                                                                </div>
+                                                                <div className="text-right">
+                                                                    {amount != null && <p className="text-[13px] font-semibold text-[#1A1A1A]">{DISPLAY_INR(Number(amount))}</p>}
+                                                                    <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusTone}`}>
+                                                                        {status || "Status unavailable"}
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                            {(entry.comments || entry.comment || slipUrl) && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#F0EBE1] pt-2 text-[11px] text-[#6B6258]">
+                                                                {(entry.comments || entry.comment) && <span>{entry.comments ?? entry.comment}</span>}
+                                                                {slipUrl && <a href={slipUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#8B6914] hover:underline">View payment slip</a>}
+                                                            </div>}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                    </section>
 
                                     {/* Transactions */}
                                     <h4 className="text-[18px] font-semibold text-[#1A1A1A] mb-3">Transaction History</h4>
