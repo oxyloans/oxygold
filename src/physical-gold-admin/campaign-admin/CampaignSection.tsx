@@ -38,6 +38,7 @@ import {
   formatDateTime,
   formatWeight,
 } from './CampaignFields';
+import { formatEligibilityMode, formatEligibilityStatus } from '../../campaignQualification';
 import { CreateCampaign } from './CreateCampaign';
 import { DrawPicker, useDrawChoices } from './DrawPicker';
 import { EditCampaign } from './EditCampaign';
@@ -84,15 +85,37 @@ import type { AdminSectionSlug } from './workflows';
 function statusBadgeVariant(status?: string): BadgeProps['variant'] {
   const s = String(status ?? '').toUpperCase();
   if (
-    ['ACTIVE', 'QUALIFIED', 'COMPLETED', 'ANNOUNCED', 'DELIVERED', 'COLLECTED', 'PICKED_UP', 'PAID'].includes(s)
+    [
+      'ACTIVE',
+      'QUALIFIED',
+      'QUALIFYING',
+      'ALREADY_QUALIFIED',
+      'WEIGHT_VERIFIED',
+      'COMPLETED',
+      'ANNOUNCED',
+      'DELIVERED',
+      'COLLECTED',
+      'PICKED_UP',
+      'PAID',
+    ].includes(s)
   ) {
     return 'success';
   }
-  if (['CANCELLED', 'CANCELED', 'INELIGIBLE', 'BLOCKED', 'FAILED'].includes(s)) {
+  if (['CANCELLED', 'CANCELED', 'INELIGIBLE', 'NON_QUALIFYING', 'BLOCKED', 'FAILED'].includes(s)) {
     return 'destructive';
   }
   if (
-    ['IN_PROGRESS', 'DRAWING', 'SELECTED', 'DISPATCHED', 'PACKED', 'READY_FOR_PICKUP', 'PENDING_PAYMENT'].includes(s)
+    [
+      'IN_PROGRESS',
+      'MINIMUM_WEIGHT_PENDING',
+      'COUNTED_TOWARDS_QUALIFICATION',
+      'DRAWING',
+      'SELECTED',
+      'DISPATCHED',
+      'PACKED',
+      'READY_FOR_PICKUP',
+      'PENDING_PAYMENT',
+    ].includes(s)
   ) {
     return 'warning';
   }
@@ -104,6 +127,15 @@ function StatusBadge({ status }: { status?: string }) {
   return (
     <Badge variant={statusBadgeVariant(status)}>
       {status.replace(/_/g, ' ')}
+    </Badge>
+  );
+}
+
+function QualificationBadge({ status }: { status?: string | null }) {
+  if (!status) return null;
+  return (
+    <Badge variant={statusBadgeVariant(status)}>
+      {formatEligibilityStatus(status)}
     </Badge>
   );
 }
@@ -1232,17 +1264,21 @@ function PurchasesSection({ campaignId }: { campaignId?: number }) {
         </CardContent>
       ) : !data || data.content.length === 0 ? (
         <CardContent className="py-10 text-center text-sm text-slate-500">
-          No attributed purchases yet.
+          No campaign purchases recorded yet.
         </CardContent>
       ) : (
         <>
+          <CardContent className="border-b border-slate-100 py-3 text-xs text-slate-500">
+            Each purchase is shown as its own record, including multiple purchases from the same customer.
+          </CardContent>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Order</TableHead>
                 <TableHead>Customer</TableHead>
+                <TableHead>Eligibility Mode</TableHead>
                 <TableHead>Purchase Status</TableHead>
-                <TableHead>Qualification</TableHead>
+                <TableHead>Purchase Qualification</TableHead>
                 <TableHead>Eligible Weight</TableHead>
                 <TableHead>Order Amount</TableHead>
                 <TableHead>Verified At</TableHead>
@@ -1255,11 +1291,12 @@ function PurchasesSection({ campaignId }: { campaignId?: number }) {
                   <TableCell className="font-semibold text-slate-900">
                     {row.customerName || `User #${row.customerId}`}
                   </TableCell>
+                  <TableCell>{formatEligibilityMode(row.eligibilityMode)}</TableCell>
                   <TableCell>
                     <StatusBadge status={row.purchaseStatus} />
                   </TableCell>
                   <TableCell>
-                    <StatusBadge status={row.participantQualificationStatus} />
+                    <QualificationBadge status={row.eligibilityContribution} />
                   </TableCell>
                   <TableCell>{formatWeight(row.eligibleWeightGrams)}</TableCell>
                   <TableCell>{formatCurrency(row.orderAmount)}</TableCell>

@@ -90,6 +90,8 @@ export interface CampaignConfiguration {
   minimumWeightGrams: number;
   paymentCutoffPolicy: PaymentCutoffPolicy;
   paymentGraceSeconds: number;
+  drawExecutionMode?: 'AUTOMATIC' | 'MANUAL' | null;
+  announcementIntervalSeconds?: number | null;
   ruleVersion?: number;
   rulesLockedAt?: string | null;
   rulesHash?: string | null;
@@ -382,6 +384,7 @@ export interface AdminPurchaseRow {
   customerName: string;
   orderId: number;
   drawId: number | null;
+  eligibilityMode: EligibilityMode;
   purchaseTimestamp: string;
   verifiedPaymentAt: string | null;
   purchaseStatus: string;
@@ -390,7 +393,8 @@ export interface AdminPurchaseRow {
   eligibleWeightGrams: number;
   orderAmount: number;
   eligibilityContribution: string;
-  participantQualificationStatus: string;
+  statusMessage?: string | null;
+  participantQualificationStatus?: string;
   reviewReason: string | null;
 }
 
@@ -494,6 +498,8 @@ export interface CampaignConfigWrite {
   dailyPurchaseClosesAt?: string | null;
   dailyDrawAt?: string | null;
   dailyDrawDayOffset: number;
+  drawExecutionMode: 'AUTOMATIC' | 'MANUAL';
+  announcementIntervalSeconds: number | null;
 }
 
 export interface EligibleVariantWrite {

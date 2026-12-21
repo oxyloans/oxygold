@@ -109,6 +109,8 @@ interface FormState {
   minimumWeightGrams: string;
   paymentCutoffPolicy: PaymentCutoffPolicy;
   paymentGraceSeconds: number;
+  drawExecutionMode: '' | 'AUTOMATIC' | 'MANUAL';
+  announcementIntervalSeconds: string;
   termsAndConditions: string;
   homeDeliveryEnabled: boolean;
   nomineeCollectionEnabled: boolean;
@@ -183,6 +185,8 @@ function emptyForm(): FormState {
     minimumWeightGrams: '',
     paymentCutoffPolicy: 'STRICT',
     paymentGraceSeconds: 0,
+    drawExecutionMode: '',
+    announcementIntervalSeconds: '10',
     termsAndConditions: '',
     homeDeliveryEnabled: true,
     nomineeCollectionEnabled: false,
@@ -264,6 +268,12 @@ function formFromDetails(details: CampaignDetails): FormState {
     minimumWeightGrams: c.minimumWeightGrams != null ? String(c.minimumWeightGrams) : '',
     paymentCutoffPolicy: c.paymentCutoffPolicy ?? 'STRICT',
     paymentGraceSeconds: c.paymentGraceSeconds ?? 0,
+    drawExecutionMode:
+      c.drawExecutionMode === 'AUTOMATIC' || c.drawExecutionMode === 'MANUAL'
+        ? c.drawExecutionMode
+        : '',
+    announcementIntervalSeconds:
+      c.announcementIntervalSeconds != null ? String(c.announcementIntervalSeconds) : '10',
     termsAndConditions: c.termsAndConditions ?? '',
     homeDeliveryEnabled: hasAnyCollection ? Boolean(dc?.homeDeliveryEnabled) : true,
     nomineeCollectionEnabled: Boolean(dc?.nomineeCollectionEnabled),
@@ -514,6 +524,15 @@ export function CampaignForm({
         errors.push('Minimum qualifying weight (grams) must be greater than 0.');
       }
     }
+    if (
+      form.drawExecutionMode === 'AUTOMATIC' &&
+      form.announcementIntervalSeconds !== ''
+    ) {
+      const iv = Number(form.announcementIntervalSeconds);
+      if (!Number.isInteger(iv) || iv < 1) {
+        errors.push('Announcement interval (seconds) must be at least 1 for automatic draws.');
+      }
+    }
     return errors;
   }, [
     form.purchaseStartsAt,
@@ -524,17 +543,23 @@ export function CampaignForm({
     form.dailyDrawDayOffset,
     form.singleDrawAt,
     form.minimumWeightGrams,
+    form.drawExecutionMode,
+    form.announcementIntervalSeconds,
     isDaily,
   ]);
 
   const readinessItems = [
     { label: 'Name & description', ok: Boolean(form.name.trim()), step: 1 },
     {
-      label: 'Valid schedule & min weight',
+      label: 'Valid schedule, mode & min weight',
       ok:
         Boolean(form.purchaseStartsAt && form.purchaseEndsAt && form.minimumWeightGrams) &&
+        Boolean(form.drawExecutionMode) &&
         liveValidationErrors.length === 0 &&
-        (isDaily || Boolean(form.singleDrawAt)),
+        (isDaily || Boolean(form.singleDrawAt)) &&
+        (form.drawExecutionMode !== 'AUTOMATIC' ||
+          (Number.isInteger(Number(form.announcementIntervalSeconds)) &&
+            Number(form.announcementIntervalSeconds) >= 1)),
       step: 2,
     },
     { label: `${form.eligibleVariants.length} eligible product(s)`, ok: form.eligibleVariants.length > 0, step: 3 },
@@ -622,6 +647,15 @@ export function CampaignForm({
       }
     }
     if (form.winnerCount < 1) return 'Winner count must be at least 1.';
+    if (!form.drawExecutionMode) {
+      return 'Draw execution mode is required — please select Automatic or Manual.';
+    }
+    if (form.drawExecutionMode === 'AUTOMATIC') {
+      const interval = Number(form.announcementIntervalSeconds);
+      if (!Number.isInteger(interval) || interval < 1) {
+        return 'Announcement interval (seconds) must be a whole number of at least 1 for automatic draws.';
+      }
+    }
     if (
       !form.homeDeliveryEnabled &&
       !form.nomineeCollectionEnabled &&
@@ -659,6 +693,11 @@ export function CampaignForm({
       dailyPurchaseClosesAt: isDaily ? toBackendTime(form.dailyPurchaseClosesAt) : null,
       dailyDrawAt: isDaily ? toBackendTime(form.dailyDrawAt) : null,
       dailyDrawDayOffset: isDaily ? Math.max(0, Number(form.dailyDrawDayOffset) || 0) : 0,
+      drawExecutionMode: form.drawExecutionMode as 'AUTOMATIC' | 'MANUAL',
+      announcementIntervalSeconds:
+        form.drawExecutionMode === 'AUTOMATIC'
+          ? Math.max(1, Math.round(Number(form.announcementIntervalSeconds) || 10))
+          : null,
     };
   }
 
@@ -728,7 +767,15 @@ export function CampaignForm({
     const validationError = validate();
     if (validationError) {
       if (validationError.includes('name')) setWizardStep(1);
-      else if (validationError.includes('Purchase') || validationError.includes('weight') || validationError.includes('draw') || validationError.includes('Daily') || validationError.includes('Winner')) setWizardStep(2);
+      else if (
+        validationError.includes('Purchase') ||
+        validationError.includes('weight') ||
+        validationError.includes('draw') ||
+        validationError.includes('Daily') ||
+        validationError.includes('Winner') ||
+        validationError.includes('execution mode') ||
+        validationError.includes('Announcement interval')
+      ) setWizardStep(2);
       else if (validationError.includes('pickup') || validationError.includes('collection')) setWizardStep(4);
       else if (validationError.includes('Terms')) setWizardStep(5);
       notifyToast(validationError, 'error');
@@ -1416,6 +1463,119 @@ export function CampaignForm({
               />
             </label>
           )}
+
+          <fieldset
+            className="col-span-full rounded-xl border border-amber-200/80 bg-amber-50/40 p-4"
+            disabled={!editable}
+          >
+            <legend className="px-1.5 text-sm font-semibold text-zinc-900">
+              Draw Execution Mode <span className="text-rose-600">*</span>
+            </legend>
+            <p className="mb-3 text-xs text-zinc-600">
+              Choose whether winners are drawn on schedule or started manually by an admin.
+            </p>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label
+                className={`group relative flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-4 transition-colors ${
+                  form.drawExecutionMode === 'AUTOMATIC'
+                    ? 'border-amber-500 shadow-sm ring-1 ring-amber-400/50'
+                    : 'border-zinc-200 hover:border-amber-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="drawExecutionMode"
+                  value="AUTOMATIC"
+                  required
+                  checked={form.drawExecutionMode === 'AUTOMATIC'}
+                  onChange={() => {
+                    updateField('drawExecutionMode', 'AUTOMATIC');
+                    if (!form.announcementIntervalSeconds) {
+                      updateField('announcementIntervalSeconds', '10');
+                    }
+                  }}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500/30 ${
+                    form.drawExecutionMode === 'AUTOMATIC'
+                      ? 'border-amber-600'
+                      : 'border-zinc-300 group-hover:border-amber-400'
+                  }`}
+                >
+                  {form.drawExecutionMode === 'AUTOMATIC' && (
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-600" />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm font-semibold text-zinc-900">Automatic</strong>
+                  <small className="mt-1 block max-w-prose text-xs leading-5 text-zinc-600">
+                    Runs on schedule and announces winners at the configured interval.
+                  </small>
+                </span>
+              </label>
+
+              <label
+                className={`group relative flex cursor-pointer items-start gap-3 rounded-lg border bg-white p-4 transition-colors ${
+                  form.drawExecutionMode === 'MANUAL'
+                    ? 'border-amber-500 shadow-sm ring-1 ring-amber-400/50'
+                    : 'border-zinc-200 hover:border-amber-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="drawExecutionMode"
+                  value="MANUAL"
+                  required
+                  checked={form.drawExecutionMode === 'MANUAL'}
+                  onChange={() => updateField('drawExecutionMode', 'MANUAL')}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-amber-500/30 ${
+                    form.drawExecutionMode === 'MANUAL'
+                      ? 'border-amber-600'
+                      : 'border-zinc-300 group-hover:border-amber-400'
+                  }`}
+                >
+                  {form.drawExecutionMode === 'MANUAL' && (
+                    <span className="h-2.5 w-2.5 rounded-full bg-amber-600" />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <strong className="block text-sm font-semibold text-zinc-900">Manual</strong>
+                  <small className="mt-1 block max-w-prose text-xs leading-5 text-zinc-600">
+                    Admin starts the draw and announces each winner manually.
+                  </small>
+                </span>
+              </label>
+            </div>
+
+            {!form.drawExecutionMode && (
+              <p className="mt-2 text-xs font-medium text-rose-600">
+                Please select either Automatic or Manual before saving.
+              </p>
+            )}
+
+            {form.drawExecutionMode === 'AUTOMATIC' && (
+              <label className="mt-3 block max-w-xs text-xs font-semibold text-zinc-800">
+                Announcement Interval (Seconds) *
+                <Input
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  disabled={!editable}
+                  value={form.announcementIntervalSeconds}
+                  onChange={e => updateField('announcementIntervalSeconds', e.target.value)}
+                  className="mt-1"
+                  placeholder="10"
+                />
+              </label>
+            )}
+          </fieldset>
         </div>
       </Card>
       </div>

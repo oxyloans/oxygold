@@ -1655,8 +1655,19 @@ export interface MyParticipation {
   entryCreatedAt: string;
   paymentVerificationPending: boolean;
   drawPhase: string;
-  eligibilityMessage: string;
+  eligibilityMessage?: string | null;
+  statusMessage?: string | null;
   serverTime: string;
+}
+
+export interface MyPurchase {
+  campaignPurchaseId?: number;
+  purchaseId?: number;
+  orderId?: number;
+  purchaseTimestamp?: string | null;
+  eligibilityMode: "SINGLE_ORDER" | "CUMULATIVE" | string;
+  eligibilityContribution: string;
+  statusMessage?: string | null;
 }
 
 export interface EligibleProduct {
@@ -1698,6 +1709,13 @@ export const fetchMyParticipation = async (campaignId: number, luckyDrawId?: num
   readApiResponse<MyParticipation>(
     await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-participation${luckyDrawId ? `?luckyDrawId=${luckyDrawId}` : ""}`),
   );
+
+export const fetchMyPurchases = async (campaignId: number): Promise<MyPurchase[]> => {
+  const response = await readApiResponse<MyPurchase[] | CampaignPageResult<MyPurchase>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-purchases`),
+  );
+  return Array.isArray(response) ? response : response?.content ?? [];
+};
 
 export const fetchMyEntries = async (page = 0, size = 20) =>
   readApiResponse<CampaignPageResult<MyEntry>>(

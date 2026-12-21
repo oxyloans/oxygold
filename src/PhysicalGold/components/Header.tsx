@@ -174,9 +174,11 @@ const Header: React.FC<HeaderProps> = ({
                   title="Wishlist"
                 >
                   <Heart size={24} />
-                  <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
-                    {wishlistCount ?? 0}
-                  </span>
+                  {wishlistCount > 0 && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
+                      {wishlistCount ?? 0}
+                    </span>
+                  )}
                 </button>
 
                 {/* Cart */}
@@ -194,9 +196,11 @@ const Header: React.FC<HeaderProps> = ({
                   title="My Cart"
                 >
                   <ShoppingCart size={24} />
-                  <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
-                    {totalItems ?? 0}
-                  </span>
+                  {totalItems > 0 && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
+                      {totalItems ?? 0}
+                    </span>
+                  )}
                 </button>
 
                 {/* Help Desk */}
@@ -280,7 +284,17 @@ const Header: React.FC<HeaderProps> = ({
                 ))}
                 <button
                   type="button"
-                  onClick={() => navigate("/physical-gold/campaigns")}
+                  onClick={() => {
+                    navigate("/physical-gold/campaigns");
+                    // if (location.pathname === "/physical-gold") {
+                    //   document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    // } else {
+                    //   navigate("/physical-gold#live-campaigns");
+                    //   window.setTimeout(() => {
+                    //     document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    //   }, 150);
+                    // }
+                  }}
                   className={`relative cursor-pointer pb-1 font-sans text-[13px] uppercase tracking-wide transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns")
                       ? "font-semibold text-primary"
                       : "text-[#27272A] hover:text-primary"
@@ -315,6 +329,14 @@ const Header: React.FC<HeaderProps> = ({
                 onClick={() => {
                   setIsMobileMenuOpen(false);
                   navigate("/physical-gold/campaigns");
+                  // if (location.pathname === "/physical-gold") {
+                  //   document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  // } else {
+                  //   navigate("/physical-gold#live-campaigns");
+                  //   window.setTimeout(() => {
+                  //     document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  //   }, 150);
+                  // }
                 }}
                 className={`py-3 px-4 text-sm font-sans rounded-md transition-colors uppercase tracking-wide text-left ${
                   location.pathname.startsWith("/physical-gold/campaigns")
@@ -322,7 +344,7 @@ const Header: React.FC<HeaderProps> = ({
                     : "text-foreground hover:text-primary hover:bg-secondary"
                 }`}
               >
-                Rewards
+                Campaigns
               </button>
 
               {categories.length > 0 && (
@@ -331,7 +353,7 @@ const Header: React.FC<HeaderProps> = ({
                     onClick={() => setIsCategoriesOpen(!isCategoriesOpen)}
                     className="flex items-center justify-between py-3 px-4 text-sm font-sans rounded-md transition-colors uppercase tracking-wide text-left text-foreground hover:text-primary hover:bg-secondary"
                   >
-                    Jewellery Categories
+                    All Coins
                     {isCategoriesOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                   {isCategoriesOpen && (

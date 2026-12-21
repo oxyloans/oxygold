@@ -165,6 +165,7 @@ export interface CampaignHeroCardProps {
   ctaDisabled?: boolean;
   showCtaArrow?: boolean;
   chips?: string[];
+  customCta?: React.ReactNode;
   onCtaClick: () => void;
   onBannerClick?: () => void;
   className?: string;
@@ -181,6 +182,7 @@ export function CampaignHeroCard({
   ctaDisabled = false,
   showCtaArrow = true,
   chips = [],
+  customCta,
   onCtaClick,
   onBannerClick,
   className = "",
@@ -289,14 +291,18 @@ export function CampaignHeroCard({
             ))}
           </div>
         )}
-        <button
-          className="og-button og-gold"
-          type="button"
-          onClick={onCtaClick}
-          disabled={ctaDisabled}
-        >
-          {ctaLabel} {showCtaArrow && <ArrowRight size={17} />}
-        </button>
+        {customCta ? (
+          customCta
+        ) : (
+          <button
+            className="og-button og-gold"
+            type="button"
+            onClick={onCtaClick}
+            disabled={ctaDisabled}
+          >
+            {ctaLabel} {showCtaArrow && <ArrowRight size={17} />}
+          </button>
+        )}
       </div>
     </section>
   );
