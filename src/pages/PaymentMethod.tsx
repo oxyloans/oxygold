@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import TermsModal from "../components/TermsModal";
 import { load } from "@cashfreepayments/cashfree-js";
+import { getCashfreeMode } from "../Config";
 import { apiCall } from "../utils/tokenManager";
 import TokenManager from "../utils/tokenManager";
 import { API_BASE_URL } from "../Config";
@@ -32,7 +33,7 @@ const PaymentMethod = ({ onDataPass }: { onDataPass: (data: any) => void }) => {
   useEffect(() => {
     const initCashfree = async () => {
       try {
-        const cashfree = await load({ mode: 'production' });
+        const cashfree = await load({ mode: getCashfreeMode() });
         setCashfree(cashfree);
       } catch (error) {
         console.error('Cashfree initialization failed:', error);

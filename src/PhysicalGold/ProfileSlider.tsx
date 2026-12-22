@@ -1,5 +1,6 @@
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { getCashfreeMode } from "../Config";
 import {
     ArrowLeft,
     Check,
@@ -258,6 +259,18 @@ const formatISTDateTime = (dateString?: string | number | Date | null, includeSu
 
 const formatDate = (dateString: string) => {
     return formatISTDateTime(dateString, false);
+};
+
+const formatDateOnly = (dateString?: string | number | Date | null): string => {
+    if (!dateString) return "—";
+    const d = parseToDate(dateString);
+    if (!d) return String(dateString);
+    return d.toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
 };
 
 const formatTimelineDate = (dateString: string) => {
@@ -1354,7 +1367,7 @@ const ProfilePage: React.FC = () => {
         try {
             const res = await retryOrderPayment(order.orderId);
             if (res?.success && res?.data?.paymentSessionId) {
-                const cashfree = await load({ mode: "production" });
+                const cashfree = await load({ mode: getCashfreeMode() });
                 const txnId = res.data.transactionId;
                 const paymentSessionId = res.data.paymentSessionId;
                 cashfree.checkout({
@@ -2455,7 +2468,7 @@ const ProfilePage: React.FC = () => {
                                                             <div className="flex flex-wrap items-start justify-between gap-2">
                                                                 <div>
                                                                     <p className="text-[13px] font-semibold text-[#1A1A1A]">UTR: {entry.utrNumber ?? entry.utr ?? "—"}</p>
-                                                                    <p className="mt-1 text-[11px] text-[#8A8A8A]">{transactionDate ? formatDate(transactionDate) : "—"}</p>
+                                                                    <p className="mt-1 text-[11px] text-[#8A8A8A]">{transactionDate ? formatDateOnly(transactionDate) : "—"}</p>
                                                                 </div>
                                                                 <div className="text-right">
                                                                     {amount != null && <p className="text-[13px] font-semibold text-[#1A1A1A]">{DISPLAY_INR(Number(amount))}</p>}

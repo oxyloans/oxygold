@@ -2096,6 +2096,9 @@ const ProductDetailsPage: React.FC = () => {
                 <p className="mt-3 text-xs leading-relaxed text-[#4A4A4A]">
                   Price breakup is loaded from the Gold and Silver live rates.
                 </p>
+                <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#8B6914]">
+                  Note: Handling charges &amp; online payment fee (if applicable) are added at checkout.
+                </p>
               </div>
 
               {/* Drawer Footer */}

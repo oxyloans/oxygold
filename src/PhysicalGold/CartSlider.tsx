@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { getCashfreeMode } from "../Config";
 import {
   AlertTriangle,
   ChevronRight,
@@ -73,7 +74,7 @@ interface Address {
 interface PageState {
   addresses: Address[];
   selectedAddressId: string;
-  paymentMode: "WALLET" | "CASHFREE" | "COD";
+  paymentMode: "WALLET" | "CASHFREE";
   walletBalance: number | null;
   loadingAddresses: boolean;
   loadingCheckout: boolean;
@@ -998,7 +999,7 @@ const CartPage: React.FC = () => {
     try {
       // await confirmOrder(s.orderId);
       if (s.paymentMode === "CASHFREE" && s.paymentSessionId) {
-        const modeType = testuser ? "sandbox" : "production";
+        const modeType = getCashfreeMode(Boolean(testuser));
         const cashfree = await load({ mode: modeType });
         const orderNumber = s.orderSuccess?.orderNumber || "";
         cashfree.checkout({

@@ -37,7 +37,11 @@ const FAQPage: React.FC = () => {
     },
     {
       question: "What payment methods do you accept?",
-      answer: "We accept all major payment methods including credit/debit cards, UPI, net banking, and digital wallets. All transactions are secured with SSL encryption."
+      answer: "All orders are prepaid only. We accept UPI, credit/debit cards, net banking, and OxyGold Wallet. Cash on Delivery (COD) is not available. All transactions are secured with SSL encryption."
+    },
+    {
+      question: "Can I cancel my order or request a refund?",
+      answer: "All gold and silver purchases are final once confirmed. We do not offer order cancellations, refunds, or Cash on Delivery (COD)."
     },
     {
       question: "Can I customize jewellery?",
@@ -45,7 +49,7 @@ const FAQPage: React.FC = () => {
     },
     {
       question: "What if I receive a damaged product?",
-      answer: "If you receive a damaged or defective product, please contact us immediately with photos. We will arrange for immediate replacement or full refund at no additional cost."
+      answer: "If you receive a damaged or defective product, please contact us immediately with photos and an unboxing video. We will verify and arrange for an immediate replacement at no additional cost."
     },
     {
       question: "How is the gold price calculated?",

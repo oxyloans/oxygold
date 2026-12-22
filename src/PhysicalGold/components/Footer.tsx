@@ -1,5 +1,5 @@
 import React from "react";
-import { Facebook, Instagram, Twitter, Mail, Phone, PhoneCall, MapPin } from "lucide-react";
+import { Mail, Phone, PhoneCall, MapPin } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import Logo from "../../assets/oxygoldlogo-wk.webp";
 import AppStoreBadge from "../../components/AppStoreBadge";
@@ -23,8 +23,9 @@ const Footer: React.FC = () => {
               />
             </div>
             <p className="text-sm leading-relaxed" style={{ color: "hsl(30, 15%, 70%)" }}>
-              Your trusted destination for authentic 22K hallmarked gold jewellery.
-              Crafted with precision, delivered with care.
+              Your trusted destination for authentic 22K hallmarked gold jewellery,
+              24K gold coins, and 999 pure silver coins. Crafted with precision,
+              delivered with care.
             </p>
             {/* App Store & Google Play Badges */}
             <div className="mt-5 flex flex-wrap items-center gap-3">
@@ -67,9 +68,7 @@ const Footer: React.FC = () => {
             <ul className="space-y-2 text-sm">
               <li><a href="/privacy-policy.html" className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Privacy Policy</a></li>
               <li><button onClick={() => navigate("/physical-gold/terms-conditions")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Terms & Conditions</button></li>
-              <li><button onClick={() => navigate("/physical-gold/return-refund-exchange-policy")} className="transition-colors hover:text-[#C29B27] cursor-pointer text-left" style={{ color: "hsl(30, 15%, 70%)" }}>Return, Refund & Exchange Policy</button></li>
-              {/* <li><button onClick={() => navigate("/physical-gold/shipping-policy")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Shipping Policy</button></li>
-              <li><button onClick={() => navigate("/physical-gold/return-refund-policy")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Return & Refund Policy</button></li> */}
+              <li><button onClick={() => navigate("/physical-gold/shipping-policy")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Shipping Policy</button></li>
               <li><button onClick={() => navigate("/physical-gold/faq")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>FAQs</button></li>
             </ul>
           </div>

@@ -293,11 +293,13 @@ export const CampaignDashboardHero: React.FC<{
                 })
                 .catch(() => {});
             }
-            setLiveModalState({
-              open: true,
-              winner: newlyPublished,
-              countdownSec: 12,
-            });
+            if (activeTab === "live") {
+              setLiveModalState({
+                open: true,
+                winner: newlyPublished,
+                countdownSec: 12,
+              });
+            }
           }
         }
       }

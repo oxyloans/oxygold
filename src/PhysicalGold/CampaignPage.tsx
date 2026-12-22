@@ -210,6 +210,32 @@ export function PrizeClaimModal({
   const [recipientPhone, setRecipientPhone] = useState("");
   const [nomineeName, setNomineeName] = useState("");
   const [nomineePhone, setNomineePhone] = useState("");
+  const [winnerName, setWinnerName] = useState(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "{}");
+      return u.fullName || u.name || [u.firstName, u.lastName].filter(Boolean).join(" ") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [winnerCity, setWinnerCity] = useState("");
+  const [winnerMobile, setWinnerMobile] = useState(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "{}");
+      return u.mobileNumber || u.phoneNumber || u.mobile || "";
+    } catch {
+      return "";
+    }
+  });
+  const [winnerEmail, setWinnerEmail] = useState(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("user") || "{}");
+      return u.email || "";
+    } catch {
+      return "";
+    }
+  });
+  const [winnerConsent, setWinnerConsent] = useState(false);
   const [error, setError] = useState("");
 
   // Stable idempotency key per (winnerId, method) to prevent duplicate claims
@@ -231,7 +257,12 @@ export function PrizeClaimModal({
         setDetail(d);
         const list = Array.isArray(addrs) ? addrs : [];
         setAddresses(list);
-        if (list.length > 0) setSelectedAddressId(Number(list[0].id));
+        if (list.length > 0) {
+          setSelectedAddressId(Number(list[0].id));
+          if (!winnerCity && list[0]?.city) {
+            setWinnerCity(String(list[0].city));
+          }
+        }
         const opts = d?.collectionOptions;
         if (opts?.homeDeliveryEnabled) setMethod("HOME_DELIVERY");
         else if (opts?.nomineeCollectionEnabled) setMethod("NOMINEE_COLLECTION");
@@ -296,6 +327,14 @@ export function PrizeClaimModal({
   async function handleClaim() {
     setError("");
     if (!prize.claimAvailable || !detail || claiming) { setError("Prize claim is not available."); return; }
+    if (!winnerName.trim() || !winnerCity.trim() || !winnerMobile.trim()) {
+      setError("Please enter your name, city, and mobile number to claim the prize.");
+      return;
+    }
+    if (!winnerConsent) {
+      setError("Please agree to the winner display consent to claim your prize.");
+      return;
+    }
     if (method === "HOME_DELIVERY" || method === "NOMINEE_COLLECTION") {
       if (!selectedAddressId) {
         setError("Please select a delivery address.");
@@ -303,8 +342,7 @@ export function PrizeClaimModal({
       }
       if (quote && !quote.serviceable) {
         setError(
-          quote.blockingReasons?.join(", ") ||
-            "Selected address is not serviceable for this prize.",
+          "Home delivery is currently not available for this address. Please choose another address or switch to Self-Pickup.",
         );
         return;
       }
@@ -334,12 +372,12 @@ export function PrizeClaimModal({
             : null,
         pickupLocationId: method === "SELF_PICKUP" ? selectedPickupId : null,
         recipientName:
-          method === "HOME_DELIVERY" && recipientName.trim()
-            ? recipientName.trim()
+          method === "HOME_DELIVERY"
+            ? (recipientName.trim() || winnerName.trim() || undefined)
             : undefined,
         recipientPhone:
-          method === "HOME_DELIVERY" && recipientPhone.trim()
-            ? recipientPhone.trim()
+          method === "HOME_DELIVERY"
+            ? (recipientPhone.trim() || winnerMobile.trim() || undefined)
             : undefined,
         nomineeName: method === "NOMINEE_COLLECTION" ? nomineeName.trim() : undefined,
         nomineePhone: method === "NOMINEE_COLLECTION" ? nomineePhone.trim() : undefined,
@@ -352,7 +390,12 @@ export function PrizeClaimModal({
       onClaimed();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to submit prize claim.");
+      const msg = err instanceof Error ? err.message : "Unable to submit prize claim.";
+      setError(
+        msg.includes("LOCATION_NOT_SERVICEABLE")
+          ? "Home delivery is not available for this address. Please choose another address or switch to Self-Pickup."
+          : msg,
+      );
     } finally {
       setClaiming(false);
     }
@@ -553,13 +596,27 @@ export function PrizeClaimModal({
                                 quote.currency || "INR",
                               )}`
                             : "Serviceable - No delivery fee quoted"
-                          : "Not serviceable for this address"}
+                          : "Delivery is not available for this address."}
                       </div>
+                      {!quote.serviceable && opts?.selfPickupEnabled && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMethod("SELF_PICKUP");
+                            setError("");
+                          }}
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#8B6914] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#705410]"
+                        >
+                          <MapPin size={12} /> Switch to Self-Pickup
+                        </button>
+                      )}
                       {quote.blockingReasons?.length > 0 && (
                         <ul className="list-disc pl-4 mt-1">
-                          {quote.blockingReasons.map((r, i) => (
-                            <li key={i}>{r}</li>
-                          ))}
+                          {quote.blockingReasons
+                            .filter(r => !r.includes("LOCATION_NOT_SERVICEABLE"))
+                            .map((r, i) => (
+                              <li key={i}>{r}</li>
+                            ))}
                         </ul>
                       )}
                     </div>
@@ -722,6 +779,57 @@ export function PrizeClaimModal({
                 </div>
               )}
 
+              {/* Winner Details & Consent (BUG-018) */}
+              <div className="space-y-2.5 rounded-xl border border-[#EFEAE2] bg-[#FAF8F4] p-3.5">
+                <div className="text-xs font-semibold text-[#1A1A1A]">
+                  Winner Details &amp; Consent
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Full name *"
+                    value={winnerName}
+                    onChange={e => setWinnerName(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="City *"
+                    value={winnerCity}
+                    onChange={e => setWinnerCity(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-xs bg-white"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="Mobile number *"
+                    value={winnerMobile}
+                    onChange={e => setWinnerMobile(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-xs bg-white"
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email (optional)"
+                    value={winnerEmail}
+                    onChange={e => setWinnerEmail(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-zinc-300 text-xs bg-white"
+                  />
+                </div>
+                <label className="flex items-start gap-2 text-[11px] text-[#5A544C] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={winnerConsent}
+                    onChange={e => setWinnerConsent(e.target.checked)}
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-300 accent-[#8B6914]"
+                  />
+                  <span>
+                    I consent to claim this prize. We&apos;ll show your name and city on the winners list; your mobile/email are used only to deliver your prize.
+                  </span>
+                </label>
+              </div>
+
               <div className="flex justify-end gap-2 pt-2 border-t border-[#EFEAE2]">
                 <button
                   type="button"
@@ -735,6 +843,10 @@ export function PrizeClaimModal({
                   disabled={
                     claiming ||
                     quoting ||
+                    !winnerConsent ||
+                    !winnerName.trim() ||
+                    !winnerCity.trim() ||
+                    !winnerMobile.trim() ||
                     !prize.claimAvailable ||
                     !detail ||
                     !(method === "HOME_DELIVERY" ? opts?.homeDeliveryEnabled : method === "NOMINEE_COLLECTION" ? opts?.nomineeCollectionEnabled : opts?.selfPickupEnabled) ||
@@ -1581,7 +1693,19 @@ export default function CampaignPage() {
           prizesLoading ? <LoadingState text="Loading your prizes..."/> : prizesError && prizes.length === 0 ? <EmptyState text={prizesError} onRetry={() => void loadMyPrizes(0, false)}/> : prizes.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Gift size={28}/></div><h2>No prizes won yet</h2><p>Published prizes and collection options will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
             <div className="og-list-caption">Showing {prizes.length} of {prizesTotal} prizes</div><div className="og-history-grid">{prizes.map(p => <article className="og-panel og-history-card" key={p.winnerId}>
               <div className="og-history-head"><div className="og-history-image"><SafeImage src={p.banner?.url} alt={p.campaignName} fallback={<Gift size={26}/>}/></div><div><h2>{p.campaignName}</h2><p>Rank #{p.winningRank} - Draw {fmtDate(p.drawDate)}</p></div><StatusBadge status={p.customerStatus}/></div>
-              <div className="og-prize-copy"><strong>{p.rewardProductName}</strong><small>{p.rewardWeightGrams}g x {p.rewardQuantity} - Expected delivery: {fmtDate(p.expectedDeliveryDate)}</small></div>
+              <div className="og-prize-copy">
+                <strong>{p.rewardProductName}</strong>
+                <small>
+                  {p.rewardWeightGrams}g x {p.rewardQuantity}
+                  {p.expectedDeliveryDate && new Date(p.expectedDeliveryDate).getTime() >= new Date().setHours(0, 0, 0, 0)
+                    ? ` - Expected delivery: ${fmtDate(p.expectedDeliveryDate)}`
+                    : " - Delivery / pickup scheduled upon claim"}
+                </small>
+              </div>
+              <p className="og-muted">
+                <MapPin size={13} className="inline mr-1" />
+                Pickup Address: CC-02, Indu Fortune Fields, KPHB, Hyderabad, Telangana – 500085
+              </p>
               {p.claimAvailable && p.claimDeadline && <div className="og-notice"><Clock size={16}/> Claim before {fmtDateTime(p.claimDeadline)}</div>}
               {p.prizeCollectionType && <p className="og-muted">Collection: {p.prizeCollectionType.replace(/_/g, " ")}</p>}
               {p.deliveryPaymentStatus && <p className="og-muted">Payment: {p.deliveryPaymentStatus.replace(/_/g, " ")}</p>}

@@ -11,7 +11,7 @@ import {
 } from "./physicalGoldData";
 import { API_BASE_URL } from "../Config";
 const BASE_URL = `${API_BASE_URL}/oxygold-api`;
-const PUBLIC_API_KEY = "bwjpL6+95jM2BFkBQfHteyT7eSVNQpLKBPuHQihGzNo=";
+const getPublicApiKey = () => import.meta.env.VITE_OXYGOLD_API_KEY?.trim() || "";
 
 export const hiddenLogin = async (mobileNumber: string, password: string) => {
   const response = await fetch(`${BASE_URL}/auth/admin/hiddenlogin`, {
@@ -167,7 +167,12 @@ const authenticatedFetch = async (
     headers.delete("X-API-KEY");
   } else {
     headers.delete("Authorization");
-    headers.set("X-API-KEY", PUBLIC_API_KEY);
+    const apiKey = getPublicApiKey();
+    if (apiKey) {
+      headers.set("X-API-KEY", apiKey);
+    } else {
+      headers.delete("X-API-KEY");
+    }
   }
 
   // 3. Only set JSON if we aren't sending a File/FormData
@@ -390,7 +395,12 @@ export const fetchProductRatings = async (
           sortBy: params.sortBy ?? "createdAt",
           direction: params.direction ?? "DESC",
         }).toString(),
-      { headers: { accept: "*/*", "X-API-KEY": PUBLIC_API_KEY } },
+      {
+        headers: {
+          accept: "*/*",
+          ...(getPublicApiKey() ? { "X-API-KEY": getPublicApiKey() } : {}),
+        },
+      },
     ),
   );
 
@@ -557,14 +567,18 @@ export const fetchProductVariants = async (
   productId: string,
   options?: { includeImages?: boolean },
 ): Promise<{ variants: ProductVariant[]; product: PhysicalGoldProduct }> => {
+  if (!productId || productId === "undefined" || productId === "null") {
+    return { variants: [], product: null as any };
+  }
+
   const response = await authenticatedFetch(
-    `${BASE_URL}/productvariants/getVariantByProduct?productId=${productId}`,
+    `${BASE_URL}/productvariants/getVariantByProduct?productId=${encodeURIComponent(productId)}`,
     {
       method: "GET",
     },
   );
 
-  if (response.status === 404) {
+  if (response.status === 404 || response.status === 400) {
     return { variants: [], product: null as any };
   }
 
@@ -1360,12 +1374,11 @@ export const fetchGoldSilverRateBreakdown = async (
   const url = quantity && quantity > 0
     ? `${API_BASE_URL}/oxygold-api/admin/categories/variants/${encodeURIComponent(variantId)}/price-breakup?quantity=${quantity}`
     : `${API_BASE_URL}/oxygold-api/admin/categories/variants/${encodeURIComponent(variantId)}/price-breakup`;
+  const apiKey = getPublicApiKey();
   const response = await fetch(
     url,
     {
-      headers: {
-        "X-API-KEY": PUBLIC_API_KEY,
-      },
+      headers: apiKey ? { "X-API-KEY": apiKey } : undefined,
     }
   );
   const payload = await response.json().catch(() => null);
