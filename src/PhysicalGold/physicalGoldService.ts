@@ -13,14 +13,14 @@ import { API_BASE_URL } from "../Config";
 const BASE_URL = `${API_BASE_URL}/oxygold-api`;
 const PUBLIC_API_KEY = "bwjpL6+95jM2BFkBQfHteyT7eSVNQpLKBPuHQihGzNo=";
 
-export const hiddenLogin = async (mobileNumber: string) => {
+export const hiddenLogin = async (mobileNumber: string, password: string) => {
   const response = await fetch(`${BASE_URL}/auth/admin/hiddenlogin`, {
     method: "POST",
     headers: {
       Accept: "*/*",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ mobileNumber }),
+    body: JSON.stringify({ mobileNumber, password }),
   });
 
   const result = await response.json().catch(() => null);

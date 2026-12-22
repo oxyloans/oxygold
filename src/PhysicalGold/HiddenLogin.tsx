@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { hiddenLogin } from './physicalGoldService';
 import adminGoldBg from '../assets/admin_gold_bg.webp';
 
-const HIDDEN_LOGIN_PASSWORD = 'admin0306';
 type FieldErrors = { mobileNumber?: string; password?: string };
 
 const HiddenLogin = () => {
@@ -28,14 +27,15 @@ const HiddenLogin = () => {
             setFieldErrors({ mobileNumber: 'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.' });
             return;
         }
-        if (password !== HIDDEN_LOGIN_PASSWORD) {
-            setFieldErrors({ password: 'The access password is incorrect.' });
+        if (!password) {
+            setFieldErrors({ password: 'Enter the admin access password.' });
             return;
         }
 
         setLoading(true);
         try {
-            const result = await hiddenLogin(normalizedNumber);
+            // Password is verified server-side against HIDDEN_LOGIN_PASSWORD (no client-side secret).
+            const result = await hiddenLogin(normalizedNumber, password);
             localStorage.setItem(
                 'user',
                 JSON.stringify({
