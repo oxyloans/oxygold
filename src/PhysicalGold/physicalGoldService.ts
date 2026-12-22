@@ -708,6 +708,8 @@ export const uploadUserImage = async (file: File): Promise<string> => {
   return data.url || data.data?.url || data;
 };
 
+import { registrationSource, clearRegistrationSource } from "../utils/registrationSource";
+
 export const loginOrRegister = async (params: {
   phoneNumber: string;
   registrationType: string;
@@ -720,12 +722,16 @@ export const loginOrRegister = async (params: {
   const response = await fetch(`${BASE_URL}/auth/userLoginOrRegister`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      ...params,
+      utmSource: params.userType === "Register" && params.mobileOtpValue ? registrationSource() : undefined,
+    }),
   });
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.message || data?.error || "Authentication failed");
   }
+  if (params.mobileOtpValue && data?.success !== false) clearRegistrationSource();
   return data;
 };
 

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../Config';
 
+import { registrationSource, clearRegistrationSource } from '../utils/registrationSource';
 const API_AUTH = `${API_BASE_URL}/oxygold-api/auth/userLoginOrRegister`;
 const API_ROLE = `${API_BASE_URL}/oxygold-api/auth/createRole`;
 
@@ -76,11 +77,13 @@ const Register = () => {
           userType: 'Register',
           mobileOtpSessionId: sessionId,
           mobileOtpValue: otpValue,
+          utmSource: registrationSource(),
           "userRole": "user",
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.message || data?.error || 'Invalid OTP');
+      if (data?.success !== false) clearRegistrationSource();
       const token =
         data?.token || data?.data?.token || data?.result?.token ||
         data?.accessToken || data?.data?.accessToken || '';
