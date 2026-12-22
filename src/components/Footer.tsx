@@ -105,6 +105,35 @@ const Footer = () => {
         </a>
       </div>
 
+      {/* Company Information Bar */}
+      <div
+        style={{
+          maxWidth: 1200,
+          margin: '0 auto',
+          padding: '12px 16px',
+          textAlign: 'center',
+          fontSize: 13,
+          lineHeight: 1.6,
+          color: 'rgba(255,255,255,0.85)',
+        }}
+      >
+        <div>
+          <strong>Legal Business Name:</strong> OXYIDEAS PARTNERS LLP &nbsp;|&nbsp;{' '}
+          <strong>Brand Name:</strong> OXYGOLD.AI
+        </div>
+        <div>
+          <strong>Registered Office Address:</strong> CC-02, Indu Fortune Fields, KPHB, Hyderabad, Telangana – 500085, India.
+        </div>
+        <div>
+          <strong>Customer Support:</strong>{' '}
+          <a href="tel:+918143271103" style={{ color: '#f5d36c' }}>+91 81432 71103</a> &nbsp;|&nbsp;{' '}
+          <strong>Toll-Free:</strong>{' '}
+          <a href="tel:04041897778" style={{ color: '#f5d36c' }}>040 4189 7778</a> &nbsp;|&nbsp;{' '}
+          <strong>Email:</strong>{' '}
+          <a href="mailto:support@oxygold.ai" style={{ color: '#f5d36c' }}>support@oxygold.ai</a>
+        </div>
+      </div>
+
       {/* Bottom Bar */}
       <div className="footer-bottom">
         <div className="footer-bottom-content">
@@ -122,7 +151,7 @@ const Footer = () => {
           </a>
 
           <p className="copyright">
-            © 2026 OXYGOLD.AI. All rights reserved.
+            © 2026 OXYGOLD.AI (OXYIDEAS PARTNERS LLP). All rights reserved.
           </p>
           <div className="footer-bottom-links">
             <button
@@ -136,11 +165,13 @@ const Footer = () => {
               <ArrowUp size={13} className="back-to-top-icon" />
             </button>
             <span className="separator">|</span>
+            <a href="/about">About Us</a>
+            <span className="separator">|</span>
+            <a href="/contact">Contact Us</a>
+            <span className="separator">|</span>
             <a href="/terms">Terms & Conditions</a>
             <span className="separator">|</span>
             <a href="/privacy">Privacy Policy</a>
-            <span className="separator">|</span>
-            <a href="/contact">Contact Us</a>
           </div>
         </div>
       </div>

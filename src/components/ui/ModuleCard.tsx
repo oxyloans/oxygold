@@ -10,6 +10,7 @@ type Props = {
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
   tag: string;
+  statusLabel?: string;
 };
 
 export default function ModuleCard({
@@ -17,6 +18,7 @@ export default function ModuleCard({
   subtitle,
   icon: Icon,
   tag,
+  statusLabel = "AVAILABLE",
 }: Props) {
   return (
     <div className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 p-5 transition-all duration-300 hover:-translate-y-1 hover:bg-white/7">
@@ -71,10 +73,10 @@ export default function ModuleCard({
         </div>
       </div>
 
-      {/* ✅ Coming Soon Footer */}
+      {/* Status Footer */}
       <div className="relative mt-4 pt-3 border-t border-white/10 flex items-center justify-between">
-        <span className="text-[10px] font-semibold tracking-[0.18em] text-white/50">
-          COMING SOON
+        <span className="text-[10px] font-semibold tracking-[0.18em] text-amber-300/80">
+          {statusLabel}
         </span>
 
         <span

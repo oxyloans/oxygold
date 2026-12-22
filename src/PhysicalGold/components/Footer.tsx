@@ -62,9 +62,11 @@ const Footer: React.FC = () => {
           {/* Policies */}
           <div>
             <h4 className="font-semibold mb-4 text-sm uppercase tracking-wider" style={{ color: "hsl(38, 80%, 55%)" }}>
-              Policies
+              Company &amp; Policies
             </h4>
             <ul className="space-y-2 text-sm">
+              <li><button onClick={() => navigate("/about")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>About Us</button></li>
+              <li><button onClick={() => navigate("/contact")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Contact Us</button></li>
               <li><a href="/privacy-policy.html" className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Privacy Policy</a></li>
               <li><button onClick={() => navigate("/physical-gold/terms-conditions")} className="transition-colors hover:text-[#C29B27] cursor-pointer" style={{ color: "hsl(30, 15%, 70%)" }}>Terms & Conditions</button></li>
               <li><button onClick={() => navigate("/physical-gold/return-refund-exchange-policy")} className="transition-colors hover:text-[#C29B27] cursor-pointer text-left" style={{ color: "hsl(30, 15%, 70%)" }}>Return, Refund & Exchange Policy</button></li>
@@ -79,10 +81,18 @@ const Footer: React.FC = () => {
             <h4 className="font-semibold mb-4 text-sm uppercase tracking-wider" style={{ color: "hsl(38, 80%, 55%)" }}>
               Contact Us
             </h4>
-            <ul className="space-y-3 text-sm" style={{ color: "hsl(30, 15%, 70%)" }}>
+            <ul className="space-y-2.5 text-sm" style={{ color: "hsl(30, 15%, 70%)" }}>
+              <li>
+                <span className="font-semibold" style={{ color: "hsl(38, 80%, 55%)" }}>Legal Business Name:</span>{" "}
+                <span className="font-semibold text-white">OXYIDEAS PARTNERS LLP</span>
+              </li>
+              <li>
+                <span className="font-semibold" style={{ color: "hsl(38, 80%, 55%)" }}>Brand Name:</span>{" "}
+                <span className="font-semibold text-white">OXYGOLD.AI</span>
+              </li>
               <li className="flex items-start gap-2">
                 <MapPin size={16} className="mt-0.5 flex-shrink-0" style={{ color: "hsl(38, 80%, 55%)" }} />
-                <span>OXYIDEAS PARTNERS LLP, CC-03, Indu Fortune Fields, KPHB, Hyderabad, Telangana - 500085</span>
+                <span>Registered Office: CC-02, Indu Fortune Fields, KPHB, Hyderabad, Telangana – 500085, India.</span>
               </li>
               <li className="flex items-start gap-2">
                 <MapPin size={16} className="mt-0.5 flex-shrink-0" style={{ color: "hsl(38, 80%, 55%)" }} />
@@ -98,7 +108,7 @@ const Footer: React.FC = () => {
                   title="Click to call Toll Free: 040 4189 7778"
                 >
                   <span className="font-medium transition-colors group-hover:text-[#C29B27]">
-                    Toll Free: 040 4189 7778
+                    Toll-Free: 040 4189 7778
                   </span>
                   <span className="text-xs font-medium" style={{ color: "hsl(38, 80%, 55%)" }}>
                     (24/7)
@@ -108,7 +118,7 @@ const Footer: React.FC = () => {
               <li className="flex items-center gap-2">
                 <Phone size={16} className="flex-shrink-0" style={{ color: "hsl(38, 80%, 55%)" }} />
                 <a href="tel:+918143271103" className="transition-colors hover:text-[#C29B27]" style={{ color: "hsl(30, 15%, 70%)" }}>
-                  <span>+91 81432 71103</span>
+                  <span>Customer Support: +91 81432 71103</span>
                 </a>
               </li>
               <li className="flex items-center gap-2">

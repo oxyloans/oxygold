@@ -653,31 +653,6 @@ export default function GoldProductsLanding() {
       <div className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:52px_52px]" />
 
       <div className="relative mx-auto w-full max-w-8xl sm:px-4 px-2 pb-6 pt-4  sm:pb-10 sm:pt-8  lg:pb-8 lg:pt-6">
-        {!promoBannerFailed && (
-          <div className="mx-auto mb-4 w-full max-w-[650px] overflow-hidden rounded-xl border border-[#D4AF37]/30 bg-white shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-6 sm:rounded-2xl">
-            <picture className="block w-full aspect-[4/1] md:aspect-[3/1]">
-              <source
-                media="(min-width: 768px)"
-                srcSet="/comingsoon-wide.webp"
-                width={1300}
-                height={433}
-              />
-
-              <img
-                src="/comingsoon-mobile.webp"
-                alt="OXYGOLD.AI Jewellery Promotion Banner"
-                width={520}
-                height={130}
-                loading="eager"
-                decoding="sync"
-                {...({ fetchpriority: "high" } as Record<string, string>)}
-                onError={() => setPromoBannerFailed(true)}
-                className="block w-full h-full object-contain"
-              />
-            </picture>
-          </div>
-        )}
-
         <header className="mx-auto max-w-3xl text-center">
           <h1
             id="gold-products-title"
@@ -799,19 +774,77 @@ export default function GoldProductsLanding() {
         )}
 
         {!loading && error && (
-          <div className="mt-6 flex min-h-[680px] flex-col items-center justify-center rounded-2xl border border-red-300/20 bg-red-400/[0.06] p-6 text-center backdrop-blur-md sm:mt-8 sm:p-8">
-            <p className="text-sm font-semibold text-red-200">
-              {error}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => setRetryKey((key) => key + 1)}
-              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D36C] px-5 py-3 text-xs font-black text-[#2B0A59]"
-            >
-              <RefreshCw size={15} />
-              Try Again
-            </button>
+          <div className="mt-6 rounded-2xl border border-[#D4AF37]/25 bg-white/[0.05] p-6 backdrop-blur-md sm:mt-8 sm:p-8">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+              <div>
+                <h2 className="text-lg sm:text-xl font-bold text-[#F5D36C]">
+                  Featured Gold &amp; Silver Products
+                </h2>
+                <p className="text-xs sm:text-sm text-white/75 mt-1">
+                  Explore BIS Hallmarked 22K Gold Jewellery, 24K Pure Gold Coins &amp; 999 Silver Coins by OXYGOLD.AI.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRetryKey((key) => key + 1)}
+                className="inline-flex items-center gap-2 self-start rounded-xl bg-gradient-to-r from-[#D4AF37] to-[#F5D36C] px-4 py-2.5 text-xs font-black text-[#2B0A59]"
+              >
+                <RefreshCw size={14} />
+                Refresh Live Catalog
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {[
+                {
+                  name: '24K Digital Gold (999.5 Purity)',
+                  desc: 'Buy, sell & store fractional 24K digital gold with instant liquidity and insured vaulting.',
+                  tag: '24K • 999.5',
+                  to: '/buy-gold',
+                  cta: 'Buy Digital Gold',
+                },
+                {
+                  name: '22K BIS Hallmarked Gold Coins',
+                  desc: 'Certified 1g, 2g, 5g & 10g 22K/24K gold coins with doorstep insured delivery.',
+                  tag: 'BIS Hallmarked',
+                  to: '/physical-gold',
+                  cta: 'View Gold Coins',
+                },
+                {
+                  name: '999 Pure Silver Coins & Bars',
+                  desc: 'Investment-grade 999 fine silver coins in 10g, 20g, 50g & 100g denominations.',
+                  tag: '999 Silver',
+                  to: '/physical-gold',
+                  cta: 'View Silver Coins',
+                },
+                {
+                  name: '22K Gold Jewellery Collection',
+                  desc: 'Certified rings, necklaces, bangles & traditional ornaments with transparent making charges.',
+                  tag: '22K Jewellery',
+                  to: '/physical-gold',
+                  cta: 'Explore Jewellery',
+                },
+              ].map((item) => (
+                <div
+                  key={item.name}
+                  className="flex flex-col justify-between rounded-xl border border-white/15 bg-white/[0.04] p-4"
+                >
+                  <div>
+                    <span className="inline-block rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#F5D36C]">
+                      {item.tag}
+                    </span>
+                    <h3 className="mt-2.5 text-sm font-bold text-white">{item.name}</h3>
+                    <p className="mt-1.5 text-xs text-white/70 leading-relaxed">{item.desc}</p>
+                  </div>
+                  <Link
+                    to={item.to}
+                    className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#D4AF37] to-[#F5D36C] px-3 py-2 text-xs font-bold text-[#2B0A59]"
+                  >
+                    {item.cta}
+                    <ArrowRight size={13} />
+                  </Link>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -1010,7 +1043,9 @@ export default function GoldProductsLanding() {
                                   : "text-sm sm:text-lg"
                                 }`}
                             >
-                              {currency.format(displayPrice)}
+                              {displayPrice > 0
+                                ? currency.format(displayPrice)
+                                : 'Live Market Rate'}
                             </p>
                           )}
 

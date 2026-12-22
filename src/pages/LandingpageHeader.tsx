@@ -10,7 +10,7 @@ type Props = {
 };
 
 const NAV_LINKS: LinkItem[] = [
-  { label: "About Us", targetId: "hero" },
+  { label: "About Us", targetId: "about-page" },
   { label: "Buy Silver Coins", targetId: "buy-silver" },
   { label: "Buy Gold Coins", targetId: "buy-gold" },
 
@@ -19,6 +19,7 @@ const NAV_LINKS: LinkItem[] = [
   { label: "Our Platforms", targetId: "platforms" },
 
   { label: "Our Certificates", targetId: "our-certifications" },
+  { label: "Contact Us", targetId: "contact-page" },
 ];
 
 const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
@@ -83,11 +84,7 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
     setSidebarOpen(false);
     
     if (targetId === "buy-silver" || targetId === "buy-gold") {
-      if (isLoggedIn) {
-        navigate("/physical-gold");
-      } else {
-        window.location.href = "/login";
-      }
+      navigate("/physical-gold");
       return;
     }
 
@@ -102,6 +99,14 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
     }
     if (targetId === "lease-gold-page") {
       navigate("/lease-gold");
+      return;
+    }
+    if (targetId === "about-page") {
+      navigate("/about");
+      return;
+    }
+    if (targetId === "contact-page") {
+      navigate("/contact");
       return;
     }
     const onLanding = location.pathname === "/" || location.pathname === "/oxygold";

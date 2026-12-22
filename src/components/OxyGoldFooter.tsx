@@ -16,10 +16,13 @@ type OxyGoldFooterProps = {
 };
 
 const DEFAULT_LINKS: LinkItem[] = [
-  { label: "Terms & Conditions", href: "/terms" },
-  { label: "Privacy Policy", href: "/privacy" },
-  { label: "Return, Refund & Exchange Policy", href: "/physical-gold/return-refund-exchange-policy" },
+  { label: "About Us", href: "/about" },
   { label: "Contact Us", href: "/contact" },
+  { label: "Terms & Conditions", href: "/physical-gold/terms-conditions" },
+  { label: "Privacy Policy", href: "/physical-gold/privacy-policy" },
+  { label: "Return, Refund & Exchange Policy", href: "/physical-gold/return-refund-exchange-policy" },
+  { label: "Cancellation Policy", href: "/physical-gold/cancellation-policy" },
+  { label: "Shipping Policy", href: "/physical-gold/shipping-policy" },
 ];
 
 const footerEcosystemLinks: LinkItem[] = [
@@ -46,8 +49,8 @@ const footerEcosystemLinks: LinkItem[] = [
 ];
 
 export default function OxyGoldFooter({
-  aboutText = `OXYGOLD.AI is India's Digital Gold Bank — a secure, tech-driven platform designed to bring transparency, trust, and traceability to the gold ecosystem. Built for investors, bullion traders, and institutions seeking vault-grade digital authority.`,
-  address1 = "OXYIDEAS PARTNERS LLP, CC-02, Indu Fortune Fields, KPHB, Hyderabad, Telangana - 500085",
+  aboutText = `OXYGOLD.AI is India's Digital Gold & Bullion Platform — operated by OXYIDEAS PARTNERS LLP, a secure, tech-driven platform designed to bring transparency, trust, and traceability to digital gold, 22K hallmarked jewellery, and silver coins.`,
+  address1 = "Registered Office Address: CC-02, Indu Fortune Fields, KPHB, Hyderabad, Telangana – 500085, India.",
   address2 = "AI Research Center, Entrance D, SE02 Concourse, Miyapur Metro Station, Hyderabad, Telangana 500049",
   phones = ["+91 81432 71103"],
   email = "support@oxygold.ai",
@@ -104,14 +107,20 @@ export default function OxyGoldFooter({
             </div>
           </div>
 
-          {/* Column 2: Office Address & Contact */}
+          {/* Column 2: Company Information & Contact */}
           <div className="space-y-4">
             <span className="text-xs font-semibold uppercase tracking-widest text-amber-300/80">
-              OFFICE ADDRESS
+              COMPANY INFORMATION &amp; OFFICE ADDRESS
             </span>
-          
 
-            <div className="flex flex-col gap-3 mt-4 text-gray-300/90 text-sm sm:text-base leading-relaxed pt-1">
+            <div className="flex flex-col gap-2.5 mt-4 text-gray-300/90 text-sm sm:text-base leading-relaxed pt-1">
+              <div className="text-sm sm:text-base text-gray-200">
+                <span className="font-semibold text-amber-300">Legal Business Name:</span>{" "}
+                <span className="font-bold text-white">OXYIDEAS PARTNERS LLP</span>
+                <span className="mx-2 text-gray-500">|</span>
+                <span className="font-semibold text-amber-300">Brand Name:</span>{" "}
+                <span className="font-bold text-white">OXYGOLD.AI</span>
+              </div>
               <div className="flex gap-2.5 items-start">
                 <MapPin size={16} className="mt-1 text-amber-400 flex-shrink-0" aria-hidden="true" />
                 <p className="m-0 leading-relaxed">{address1}</p>
@@ -127,14 +136,14 @@ export default function OxyGoldFooter({
                   className="inline-flex flex-wrap items-center gap-x-1.5 text-sm text-gray-200 hover:text-amber-300 transition-colors"
                   title="Click to call Toll Free: 040 4189 7778"
                 >
-                  <span className="font-medium">Toll Free: 040 4189 7778</span>
+                  <span className="font-medium">Toll-Free: 040 4189 7778</span>
                   <span className="text-xs font-medium text-amber-400">(24/7)</span>
                 </a>
               </div>
               <div className="flex gap-2.5 items-center">
                 <Phone size={15} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
                 <span className="text-sm text-gray-300/90">
-                  Mobile Number:{" "}
+                  Customer Support:{" "}
                   {phones.map((p, idx) => (
                     <React.Fragment key={p}>
                       {idx > 0 && " , "}
@@ -150,13 +159,16 @@ export default function OxyGoldFooter({
               </div>
               <div className="flex gap-2.5 items-center">
                 <Mail size={15} className="text-amber-400 flex-shrink-0" aria-hidden="true" />
-                <a
-                  href={`mailto:${email}`}
-                  className="text-sm text-gray-300/90 hover:text-amber-300 transition-colors truncate"
-                  title="Email Us"
-                >
-                  {email}
-                </a>
+                <span className="text-sm text-gray-300/90">
+                  Email:{" "}
+                  <a
+                    href={`mailto:${email}`}
+                    className="hover:text-amber-300 transition-colors"
+                    title="Email Us"
+                  >
+                    {email}
+                  </a>
+                </span>
               </div>
             </div>
           </div>
@@ -193,7 +205,7 @@ export default function OxyGoldFooter({
         {/* Bottom row */}
         <div className="mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-gray-400/80 w-full text-center sm:text-left">
           <p className="m-0">
-            © {year}-{year + 1} OXYGOLD.AI. All rights reserved.
+            © {year}-{year + 1} OXYGOLD.AI (OXYIDEAS PARTNERS LLP). All rights reserved.
           </p>
           <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 sm:gap-4">
             <button

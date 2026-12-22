@@ -254,10 +254,13 @@ const TermsConditions: React.FC = () => {
 
             <section>
               <h2 className="mb-3 text-[18px] font-semibold text-[#1A1A1A]">9. Contact Information</h2>
-              <div className="mt-3 rounded-lg border border-[#E8E0D5] bg-[#F5F2EE] p-4">
-                <p className="font-semibold text-[#1A1A1A]">OXYIDEAS PARTNERS LLP</p>
+              <div className="mt-3 rounded-lg border border-[#E8E0D5] bg-[#F5F2EE] p-4 space-y-1">
+                <p className="font-semibold text-[#1A1A1A]">Legal Business Name: OXYIDEAS PARTNERS LLP</p>
+                <p>Brand Name: OXYGOLD.AI</p>
+                <p>Registered Office Address: CC-02, Indu Fortune Fields, KPHB, Hyderabad, Telangana – 500085, India.</p>
                 <p>Email: support@oxygold.ai</p>
-                <p>Phone: +91 81432 71103</p>
+                <p>Customer Support: +91 81432 71103</p>
+                <p>Toll-Free: 040 4189 7778</p>
               </div>
             </section>
           </div>

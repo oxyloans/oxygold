@@ -19,8 +19,8 @@ import SectionHeader from "./ui/SectionHeader";
 import ModuleCard from "./ui/ModuleCard";
 import GoldRatesTickerStrip from "./ui/GoldRatesTickerStrip";
 import GoldProductsLanding from "./GoldProductsLanding";
+import OxyGoldFooter from "./OxyGoldFooter";
 
-const OxyGoldFooter = lazy(() => import("./OxyGoldFooter"));
 const GoldRatesDashboard = lazy(() => import("./GoldRatesDashboard"));
 const AIBookSection = lazy(() => import("./AIBookSection"));
 const DesignGoldOrnaments = lazy(() => import("./DesignGoldOrnaments"));
@@ -156,8 +156,8 @@ const modules8 = [
     tag: "NEW",
   },
   {
-    title: "GOLD INSURANCE",
-    subtitle: "Protection layer",
+    title: "INSURED VAULTING",
+    subtitle: "Vault protection & custody",
     icon: ShieldCheck,
     tag: "NEW",
   },
@@ -174,14 +174,14 @@ const modules8 = [
     tag: "NEW",
   },
   {
-    title: "GOLD LOAN",
-    subtitle: "Instant credit line",
+    title: "GOLD GIFTING",
+    subtitle: "Digital & physical gold gifts",
     icon: Wallet,
     tag: "NEW",
   },
   {
-    title: "BUY ETF",
-    subtitle: "Market exposure",
+    title: "HALLMARKED JEWELLERY",
+    subtitle: "22K BIS certified ornaments",
     icon: Landmark,
     tag: "NEW",
   },
@@ -742,7 +742,7 @@ export default function OxyGoldLandingPage({ assets }: Props) {
                         built like a{" "}
 
                         <span className="font-semibold text-white/90">
-                          Digital Gold Bank
+                          Digital Gold &amp; Bullion Platform
                         </span>
                         .
                       </p>
@@ -803,9 +803,7 @@ export default function OxyGoldLandingPage({ assets }: Props) {
           lg:mt-20
         "
       >
-        <LazySection minHeight={360}>
-          <OxyGoldFooter />
-        </LazySection>
+        <OxyGoldFooter />
       </section>
     </div>
   );

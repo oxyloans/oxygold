@@ -101,6 +101,8 @@ const CertificatesPage = lazy(() => import('./components/CertificatesPage'));
 const LeaseGoldLanding = lazy(() => import('./components/LeaseGoldLanding'));
 const SellYourOldGoldPage = lazy(() => import('./components/SellYourOldGoldPage'));
 const SilverRewardCampaign = lazy(() => import('./pages/SilverRewardCampaign'));
+const AboutUs = lazy(() => import('./pages/AboutUs'));
+const ContactUs = lazy(() => import('./pages/ContactUs'));
 
 // Global loading fallback
 function PageLoader() {
@@ -237,6 +239,14 @@ function AppContent() {
     "/hiddenlogin/",
     "/buy5gmsget5gms",
     "/buy5gmsget5gms/",
+    "/about",
+    "/about/",
+    "/about-us",
+    "/about-us/",
+    "/contact",
+    "/contact/",
+    "/contact-us",
+    "/contact-us/",
   ].includes(location.pathname) ||
     location.pathname.startsWith("/physical-gold") ||
     location.pathname.startsWith("/admin") ||
@@ -304,11 +314,17 @@ function AppContent() {
             <Route path="/sell-summary" element={<SellSummary />} />
             <Route path="/bank-account" element={<BankAccount />} />
             <Route path="/terms-conditions" element={<TermsConditions termsData={transactionData} flowType={transactionData?.flowType || 'buy'} />} />
-            <Route path="/terms" element={<Navigate to="/terms-conditions" replace />} />
+            <Route path="/terms" element={<Navigate to="/physical-gold/terms-conditions" replace />} />
+            <Route path="/terms-and-conditions" element={<Navigate to="/physical-gold/terms-conditions" replace />} />
             <Route path="/privacy" element={<Navigate to="/physical-gold/privacy-policy" replace />} />
             <Route path="/privacy-policy" element={<Navigate to="/physical-gold/privacy-policy" replace />} />
             <Route path="/return-refund-exchange-policy" element={<Navigate to="/physical-gold/return-refund-exchange-policy" replace />} />
-            <Route path="/contact" element={<Navigate to="/" replace />} />
+            <Route path="/cancellation-policy" element={<Navigate to="/physical-gold/cancellation-policy" replace />} />
+            <Route path="/shipping-policy" element={<Navigate to="/physical-gold/shipping-policy" replace />} />
+            <Route path="/about" element={<AboutUs />} />
+            <Route path="/about-us" element={<Navigate to="/about" replace />} />
+            <Route path="/contact" element={<ContactUs />} />
+            <Route path="/contact-us" element={<Navigate to="/contact" replace />} />
             <Route path="/sell-success" element={<SellSuccess />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/faq" element={<FAQ />} />
