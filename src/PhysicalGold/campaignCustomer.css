@@ -1,7 +1,9 @@
 /* OxyGold Campaigns — Direction A: Luxury Ivory & Obsidian Stage */
 .og-rewards,
 .og-hero,
-.og-mint-card {
+.og-mint-card,
+.og-hub,
+.og-winner-modal-mask {
   --og-ink: #1a1a1a;
   --og-muted: #6b6b6b;
   --og-gold: #c29b27;
@@ -255,8 +257,10 @@
 }
 .og-button svg { flex: none; }
 .og-gold {
-  background: linear-gradient(135deg, var(--og-gold), var(--og-gold-dark));
-  border-color: var(--og-gold-dark); color: #fff;
+  background: linear-gradient(135deg, var(--og-gold, #c29b27), var(--og-gold-dark, #8b6914));
+  border-color: var(--og-gold-dark, #8b6914);
+  color: #fff;
+  cursor: pointer;
   box-shadow: 0 2px 8px rgba(194,155,39,.25);
 }
 .og-gold:not(:disabled):hover {
@@ -264,7 +268,12 @@
   box-shadow: 0 4px 14px rgba(194,155,39,.35);
   transform: translateY(-1px);
 }
-.og-outline { color: var(--og-gold-dark); background: var(--og-surface); border-color: rgba(194,155,39,.4); }
+.og-outline {
+  color: var(--og-gold-dark, #8b6914);
+  background: var(--og-surface, #fdfaf4);
+  border-color: rgba(194,155,39,.4);
+  cursor: pointer;
+}
 .og-outline:not(:disabled):hover { background: #fdf0d0; border-color: var(--og-gold); transform: translateY(-1px); }
 .og-small-btn { min-height: 34px; padding: 6px 10px; font-size: 12px !important; }
 .og-card-body > .og-button { width: 100%; }
@@ -1642,13 +1651,25 @@
 
 /* Compact 1-N Winners Strip */
 .og-hub-winners-strip {
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid rgba(212, 175, 55, 0.42);
   background: linear-gradient(135deg, #fffdf5 0%, #fdf6e2 100%);
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+}
+.og-hub-winners-strip.is-single {
+  width: min(400px, calc(100vw - 32px));
+  max-width: 400px;
+}
+.og-hub-winners-strip.is-single .og-hub-winners-hscroll {
+  overflow-x: visible;
+  padding: 4px 0 2px;
+}
+.og-hub-winners-strip.is-single .og-hub-winner-card {
+  flex: 1 1 100%;
+  width: 100%;
 }
 .og-hub-winners-head {
   display: flex;

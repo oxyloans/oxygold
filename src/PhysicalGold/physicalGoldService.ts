@@ -764,17 +764,6 @@ export const logout = async (refreshToken: string) => {
   return true;
 };
 
-export const fetchWalletTransactions = async (userId: number) => {
-  const response = await authenticatedFetch(
-    `${BASE_URL}/wallet/${userId}/transactions`,
-  );
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch transactions");
-  }
-  return data;
-};
-
 export const fetchWalletBalance = async (userId: number) => {
   const response = await authenticatedFetch(
     `${BASE_URL}/wallet/getWallet/${userId}`,
@@ -1797,9 +1786,16 @@ export const fetchCampaignEligibleProducts = async (campaignId: number, page = 0
     await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/eligible-products?page=${page}&size=${size}`),
   );
 
-export const fetchLuckyDrawResults = async (campaignId: number, luckyDrawId: number) =>
+export const fetchLuckyDrawResults = async (
+  campaignId: number,
+  luckyDrawId: number,
+  signal?: AbortSignal,
+) =>
   readApiResponse<PublicLuckyDrawResults>(
-    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/lucky-draws/${luckyDrawId}/results`),
+    await authenticatedFetch(
+      `${BASE_URL}/campaigns/${campaignId}/lucky-draws/${luckyDrawId}/results`,
+      { cache: "no-store", signal },
+    ),
   );
 
 export const fetchPublicParticipants = async (campaignId: number, luckyDrawId: number, page = 0, size = 20) =>

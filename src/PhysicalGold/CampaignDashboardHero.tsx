@@ -6,7 +6,6 @@ import {
   ChevronRight,
   Crown,
   Gift,
-  Play,
   Search,
   Ticket,
   Trophy,
@@ -256,14 +255,18 @@ export const CampaignDashboardHero: React.FC<{
     if (!activeCampaignId || !currentDrawId) return;
     let active = true;
     let timer: number | undefined;
+    let controller: AbortController | null = null;
     const drawKey = `${activeCampaignId}:${currentDrawId}`;
 
     const poll = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
       const [res, pub] = await Promise.all([
-        fetchLuckyDrawResults(activeCampaignId, currentDrawId).catch(() => null),
+        fetchLuckyDrawResults(activeCampaignId, currentDrawId, signal).catch(() => null),
         fetchPublicParticipants(activeCampaignId, currentDrawId, 0, 20).catch(() => null),
       ]);
-      if (!active) return;
+      if (!active || signal.aborted) return;
 
       if (res && res.campaignId === activeCampaignId && res.luckyDrawId === currentDrawId) {
         setResults(res);
@@ -309,16 +312,27 @@ export const CampaignDashboardHero: React.FC<{
         setParticipantsTotal(pub.totalElements ?? (pub.content?.length ?? 0));
       }
 
+      const statusUpper = (res?.luckyDrawStatus ?? "").toUpperCase();
       const terminal =
-        res &&
-        ["COMPLETED", "CANCELLED"].includes(res.luckyDrawStatus) &&
-        res.winnersRemaining === 0;
+        Boolean(res) &&
+        (statusUpper === "BLOCKED" ||
+          statusUpper === "CANCELLED" ||
+          (statusUpper === "COMPLETED" && res!.winnersRemaining === 0));
       if (!terminal) {
         const statusNow = (res?.luckyDrawStatus || currentDraw?.drawStatus || "").toUpperCase();
+        const scheduledAt = currentDraw?.scheduledDrawAt || detail?.currentScheduledDrawAt;
+        const drawAtMs = scheduledAt ? Date.parse(scheduledAt) : NaN;
+        const isDrawDue = Number.isFinite(drawAtMs) && Date.now() >= drawAtMs;
         const fast =
           activeTab === "live" ||
-          ["DRAWING", "DRAW_PENDING", "AWAITING_RESULTS"].includes(statusNow);
-        timer = window.setTimeout(() => void poll(), fast ? 5000 : 15000);
+          isDrawDue ||
+          ["DRAWING", "DRAW_PENDING", "FINALIZING", "FROZEN", "AWAITING_RESULTS"].includes(statusNow);
+        const delayMs = fast
+          ? 1500
+          : Number.isFinite(drawAtMs) && drawAtMs > Date.now()
+            ? Math.min(Math.max(250, drawAtMs - Date.now()), 15000)
+            : 15000;
+        timer = window.setTimeout(() => void poll(), delayMs);
       }
     };
 
@@ -326,8 +340,9 @@ export const CampaignDashboardHero: React.FC<{
     return () => {
       active = false;
       if (timer !== undefined) window.clearTimeout(timer);
+      controller?.abort();
     };
-  }, [activeCampaignId, currentDrawId, activeTab, currentDraw?.drawStatus]);
+  }, [activeCampaignId, currentDrawId, activeTab, currentDraw?.drawStatus, currentDraw?.scheduledDrawAt, detail?.currentScheduledDrawAt]);
 
   const activeSubject = detail ?? activeSummary;
   const now = useServerClock(activeSubject?.serverTime);
@@ -456,16 +471,33 @@ export const CampaignDashboardHero: React.FC<{
     stage === "ACTIVE" || stage === "UPCOMING" ? "details" : "draw"
   }`;
 
+  const isFinishedWinnersView =
+    stage === "COMPLETED" || activeTab === "winners";
+
   const ctaLabel =
     stage === "ACTIVE"
       ? "Shop Eligible Products"
       : stage === "UPCOMING"
         ? "Preview Details"
-        : "View Draw Status";
+        : isFinishedWinnersView
+          ? "View Winners"
+          : "View Draw Status";
 
   const handlePrimaryCta = () => {
     if (stage === "ACTIVE" || stage === "UPCOMING") {
       navigate(detailsUrl);
+      return;
+    }
+    if (isFinishedWinnersView) {
+      if (myWin) {
+        navigate("/physical-gold/campaigns?tab=prizes");
+      } else if (winners.length > 1) {
+        setOpenDrawer("winners");
+      } else if (winners.length === 1) {
+        setModalWinnerInfo(buildIdentifiedWinner(winners[0], undefined, rewards));
+      } else {
+        navigate(detailsUrl);
+      }
       return;
     }
     // Keep user on dashboard: open honest Live Waiting modal (or winning spin) in place!
@@ -838,7 +870,7 @@ export const CampaignDashboardHero: React.FC<{
           aria-label="Published winners"
           onClick={() => setOpenDrawer("none")}
         >
-          <div className="og-hub-overlay-card og-hub-winners-strip" onClick={(e) => e.stopPropagation()}>
+          <div className={`og-hub-overlay-card og-hub-winners-strip ${filteredWinners.length === 1 ? "is-single" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="og-hub-winners-head">
               <span>
                 <Crown size={14} /> Published Winners ({winners.length})
@@ -932,20 +964,6 @@ export const CampaignDashboardHero: React.FC<{
                   <div className="og-hub-winner-card-actions">
                     <button
                       type="button"
-                      className="og-hub-mini-btn"
-                      onClick={() => {
-                        setOpenDrawer("none");
-                        setLiveModalState({
-                          open: true,
-                          winner: w,
-                          countdownSec: 12,
-                        });
-                      }}
-                    >
-                      <Play size={11} /> Spin
-                    </button>
-                    <button
-                      type="button"
                       className="og-hub-mini-btn is-gold"
                       onClick={() => {
                         setOpenDrawer("none");
@@ -953,7 +971,7 @@ export const CampaignDashboardHero: React.FC<{
                         else setModalWinnerInfo(buildIdentifiedWinner(w, undefined, rewards));
                       }}
                     >
-                      {isMyRank ? (myWin?.claimAvailable ? "Claim" : "Track") : "View"}
+                      {isMyRank ? (myWin?.claimAvailable ? "Claim" : "Track") : "View Winner"}
                     </button>
                   </div>
                 </article>
@@ -1015,8 +1033,12 @@ export const CampaignDashboardHero: React.FC<{
             onClick={() => {
               if (myWin) {
                 navigate("/physical-gold/campaigns?tab=prizes");
+              } else if (winners.length > 1) {
+                setOpenDrawer("winners");
+              } else if (winners.length === 1) {
+                setModalWinnerInfo(buildIdentifiedWinner(winners[0], undefined, rewards));
               } else {
-                setLiveModalState({ open: true, winner: winners[0], countdownSec: 12 });
+                setLiveModalState({ open: true, winner: undefined, countdownSec: 12 });
               }
             }}
           >
@@ -1032,8 +1054,8 @@ export const CampaignDashboardHero: React.FC<{
               <>
                 <span className="og-floating-icon is-gold"><Trophy size={13} /></span>
                 <span className="og-floating-copy">
-                  <strong>#1 {winners[0].maskedWinnerName}</strong>
-                  <small>Won {winners[0].rewardProductName} · Watch Spin</small>
+                  <strong>#{winners[0].rank} {winners[0].maskedWinnerName}</strong>
+                  <small>Won {winners[0].rewardProductName} · {winners.length > 1 ? "View All Winners" : "View Winner"}</small>
                 </span>
               </>
             ) : (

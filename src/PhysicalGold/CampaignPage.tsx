@@ -1223,17 +1223,21 @@ export default function CampaignPage() {
     }
     let active = true;
     let timer: number | undefined;
+    let controller: AbortController | null = null;
     let participantsInitialized = false;
     setDrawLoading(true);
     async function refresh() {
       const id = parsedCampaignId!;
       const drawId = selectedDrawId!;
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
       const [part, res, pub] = await Promise.all([
         fetchMyParticipation(id, drawId).catch(() => null),
-        fetchLuckyDrawResults(id, drawId).catch(() => null),
+        fetchLuckyDrawResults(id, drawId, signal).catch(() => null),
         fetchPublicParticipants(id, drawId, 0, 20).catch(() => null),
       ]);
-      if (!active) return;
+      if (!active || signal.aborted) return;
       if (part && part.campaignId === id && part.drawId === drawId) setParticipation(part);
       if (res && res.campaignId === id && res.luckyDrawId === drawId) {
         setDrawResults(res);
@@ -1254,15 +1258,34 @@ export default function CampaignPage() {
         participantsInitialized = true;
       } else setParticipantsError(true);
       setDrawLoading(false);
-      const terminal = res && ["COMPLETED", "CANCELLED"].includes(res.luckyDrawStatus) && res.winnersRemaining === 0;
+      const statusUpper = (res?.luckyDrawStatus ?? "").toUpperCase();
+      const terminal =
+        Boolean(res) &&
+        (statusUpper === "BLOCKED" ||
+          statusUpper === "CANCELLED" ||
+          (statusUpper === "COMPLETED" && res!.winnersRemaining === 0));
       if (!terminal) {
-        const awaiting = requestedView === "draw" || ["DRAWING", "DRAW_PENDING", "AWAITING_RESULTS"].includes(res?.luckyDrawStatus ?? part?.drawPhase ?? "");
-        timer = window.setTimeout(() => void refresh(), awaiting ? 5000 : 15000);
+        const phaseUpper = (res?.luckyDrawStatus ?? part?.drawPhase ?? "").toUpperCase();
+        const scheduledAt =
+          detail?.luckyDrawSchedule?.find(d => d.drawId === selectedDrawId)?.scheduledDrawAt ||
+          detail?.currentScheduledDrawAt;
+        const drawAtMs = scheduledAt ? Date.parse(scheduledAt) : NaN;
+        const isDrawDue = Number.isFinite(drawAtMs) && Date.now() >= drawAtMs;
+        const awaiting =
+          requestedView === "draw" ||
+          isDrawDue ||
+          ["DRAWING", "DRAW_PENDING", "FINALIZING", "FROZEN", "AWAITING_RESULTS"].includes(phaseUpper);
+        const delayMs = awaiting
+          ? 1500
+          : Number.isFinite(drawAtMs) && drawAtMs > Date.now()
+            ? Math.min(Math.max(250, drawAtMs - Date.now()), 15000)
+            : 15000;
+        timer = window.setTimeout(() => void refresh(), delayMs);
       }
     }
     void refresh();
-    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); };
-  }, [parsedCampaignId, selectedDrawId, drawRefresh, requestedView]);
+    return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); controller?.abort(); };
+  }, [parsedCampaignId, selectedDrawId, drawRefresh, requestedView, detail]);
 
   const loadMoreParticipants = async () => {
     if (!parsedCampaignId || !selectedDrawId || loadingMoreParticipants || participantsLast) return;

@@ -179,6 +179,7 @@ export async function campaignRequest<T = unknown>(
   const send = (bearer: string) =>
     fetch(url, {
       method: operation.method,
+      cache: 'no-store',
       headers: {
         Authorization: `Bearer ${bearer}`,
         ...(body !== undefined && !multipart

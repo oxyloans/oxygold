@@ -190,7 +190,7 @@ export function WinnerIdentifiedModal({
           )}
 
           <div className="og-winner-modal-verified">
-            <ShieldCheck size={15} /> Official backend-verified lucky draw winner
+            <ShieldCheck size={15} /> Official Verified Lucky Draw Winner
           </div>
 
           {isCurrentUserWinner && onClaimPrize ? (

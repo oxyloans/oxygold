@@ -5,14 +5,12 @@ import {
     ArrowLeft,
     Check,
     CheckCircle2,
-    History,
     Loader2,
     LogOut,
     MapPin,
     Map as MapIcon,
     Pencil,
     Plus,
-    Minus,
     Package,
     ChevronDown,
     ChevronUp,
@@ -39,7 +37,6 @@ import {
     addAddress,
     fetchAddresses,
     fetchWalletBalance,
-    fetchWalletTransactions,
     uploadWalletDocument,
     saveWalletUtrDetails,
     fetchWalletUtrDetails,
@@ -173,7 +170,6 @@ interface PageState {
     isFetchingLocation: boolean;
     locationError: string;
     walletBalance: number;
-    walletTransactions: any[];
     isWalletLoading: boolean;
     orders: Order[];
     isOrdersLoading: boolean;
@@ -501,7 +497,6 @@ const ProfilePage: React.FC = () => {
         isFetchingLocation: false,
         locationError: "",
         walletBalance: 0,
-        walletTransactions: [],
         isWalletLoading: false,
         orders: [],
         isOrdersLoading: false,
@@ -689,9 +684,8 @@ const ProfilePage: React.FC = () => {
         setUtrHistoryLoading(true);
         setUtrHistoryError("");
         try {
-            const [balResult, txResult, utrResult] = await Promise.allSettled([
+            const [balResult, utrResult] = await Promise.allSettled([
                 fetchWalletBalance(uid),
-                fetchWalletTransactions(uid),
                 fetchWalletUtrDetails(uid),
             ]);
 
@@ -699,12 +693,6 @@ const ProfilePage: React.FC = () => {
                 patch({ walletBalance: balResult.value?.data?.balance || 0 });
             } else {
                 console.error("Failed to fetch wallet balance:", balResult.reason);
-            }
-
-            if (txResult.status === "fulfilled") {
-                patch({ walletTransactions: txResult.value?.data || [] });
-            } else {
-                console.error("Failed to fetch wallet transactions:", txResult.reason);
             }
 
             if (utrResult.status === "fulfilled") {
@@ -2487,34 +2475,6 @@ const ProfilePage: React.FC = () => {
                                             </div>
                                         )}
                                     </section>
-
-                                    {/* Transactions */}
-                                    <h4 className="text-[18px] font-semibold text-[#1A1A1A] mb-3">Transaction History</h4>
-                                    {s.walletTransactions.length === 0 ? (
-                                        <div className="text-center py-12">
-                                            <History className="h-8 w-8 text-[#D1C7BB] mx-auto mb-3" />
-                                            <p className="text-[12px] text-[#8A8A8A]">No transactions yet</p>
-                                        </div>
-                                    ) : (
-                                        <div className="divide-y divide-[#F0EBE1] border border-[#E8E0D5] rounded-xl overflow-hidden">
-                                            {s.walletTransactions.map((tx, i) => (
-                                                <div key={i} className="flex items-center justify-between px-5 py-3.5 bg-white hover:bg-[#FAFAF8] transition">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className={`h-7 w-7 rounded-full flex items-center justify-center ${tx.type === "CREDIT" ? "bg-emerald-50 text-emerald-600" : "bg-rose-50 text-rose-500"}`}>
-                                                            {tx.type === "CREDIT" ? <Plus size={12} /> : <Minus size={12} />}
-                                                        </div>
-                                                        <div>
-                                                            <p className="text-[13px] font-medium text-[#1A1A1A]">{tx.description || "Transaction"}</p>
-                                                            <p className="text-[11px] text-[#8A8A8A]">{formatDate(tx.createdAt)}</p>
-                                                        </div>
-                                                    </div>
-                                                    <span className={`text-[13px] font-semibold ${tx.type === "CREDIT" ? "text-emerald-600" : "text-[#1A1A1A]"}`}>
-                                                        {tx.type === "CREDIT" ? "+" : "−"}{tx.amount?.toLocaleString("en-IN")}
-                                                    </span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
                                 </>
                             )}
                         </div>

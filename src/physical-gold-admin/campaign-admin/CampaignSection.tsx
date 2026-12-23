@@ -52,7 +52,9 @@ import type {
   CampaignType,
   DrawView,
   ExecuteResult,
+  ExecutionStatus,
   LuckyDrawResults,
+  LuckyDrawStatus,
   PageResponse,
   ParticipantView,
   PrizeCollectionType,
@@ -650,6 +652,25 @@ function CampaignsListSection({
 }
 
 /* ── 4. Lucky Draws Section ── */
+function isAdminDrawTerminal(
+  exec?: ExecutionStatus,
+  status?: LuckyDrawStatus,
+): boolean {
+  const s = exec?.drawStatus ?? status;
+  if (s === 'BLOCKED' || s === 'CANCELLED') return true;
+  if (s !== 'COMPLETED' || !exec) return false;
+  const resolvedCount = exec.publishedWinnerCount + exec.unallocatedRankCount;
+  const allRanksAccountedFor =
+    exec.configuredWinnerCount > 0
+      ? resolvedCount >= exec.configuredWinnerCount
+      : true;
+  return (
+    exec.remainingRanks <= 0 &&
+    exec.nextExecutableRank === null &&
+    allRanksAccountedFor
+  );
+}
+
 function LuckyDrawsSection({ campaignId }: { campaignId?: number }) {
   const choices = useDrawChoices(campaignId);
   const [selectedDrawId, setSelectedDrawId] = useState('');
@@ -662,6 +683,8 @@ function LuckyDrawsSection({ campaignId }: { campaignId?: number }) {
   const [announcingId, setAnnouncingId] = useState<number | 'all' | null>(null);
 
   const idempotencyRef = useRef<{ key: string; token: string } | null>(null);
+  const choicesReloadRef = useRef(choices.reload);
+  choicesReloadRef.current = choices.reload;
 
   useEffect(() => {
     if (choices.draws.length > 0 && !selectedDrawId) {
@@ -696,6 +719,104 @@ function LuckyDrawsSection({ campaignId }: { campaignId?: number }) {
   useEffect(() => {
     void loadDraw();
   }, [loadDraw]);
+
+  const currentDrawStatus =
+    results?.execution?.drawStatus ?? drawDetail?.configuration.status;
+  const scheduledDrawAt = drawDetail?.configuration.scheduledDrawAt;
+  const drawTerminal = isAdminDrawTerminal(
+    results?.execution,
+    drawDetail?.configuration.status,
+  );
+  const scheduledMs = scheduledDrawAt ? Date.parse(scheduledDrawAt) : NaN;
+  const isScheduledDue = Number.isFinite(scheduledMs) && Date.now() >= scheduledMs;
+  const isAutoPollingFast =
+    !drawTerminal &&
+    Boolean(campaignId && selectedDrawId && drawDetail) &&
+    (isScheduledDue ||
+      currentDrawStatus === 'FINALIZING' ||
+      currentDrawStatus === 'FROZEN' ||
+      currentDrawStatus === 'DRAWING');
+
+  useEffect(() => {
+    if (!campaignId || !selectedDrawId || !drawDetail || drawTerminal) return;
+
+    let active = true;
+    let timer: number | undefined;
+    let controller: AbortController | null = null;
+    let lastKnownStatus = currentDrawStatus;
+
+    const scheduleNext = (delayMs: number) => {
+      if (!active) return;
+      timer = window.setTimeout(() => void tick(), delayMs);
+    };
+
+    const nextDelayMs = (status?: LuckyDrawStatus) => {
+      const due = Number.isFinite(scheduledMs) && Date.now() >= scheduledMs;
+      const executing =
+        due ||
+        status === 'FINALIZING' ||
+        status === 'FROZEN' ||
+        status === 'DRAWING';
+      if (executing) return 1500;
+      if (Number.isFinite(scheduledMs) && scheduledMs > Date.now()) {
+        return Math.min(Math.max(250, scheduledMs - Date.now()), 15000);
+      }
+      return 15000;
+    };
+
+    const tick = async () => {
+      if (!active) return;
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
+
+      try {
+        const res = await getLuckyDrawResults(
+          campaignId,
+          selectedDrawId,
+          0,
+          50,
+          signal,
+        );
+        if (!active || signal.aborted) return;
+
+        setResults(res);
+        const nextStatus = res.execution?.drawStatus;
+        if (nextStatus && nextStatus !== lastKnownStatus) {
+          lastKnownStatus = nextStatus;
+          getLuckyDraw(campaignId, selectedDrawId, signal)
+            .then((detail) => {
+              if (active && !signal.aborted) setDrawDetail(detail);
+            })
+            .catch(() => {});
+        }
+
+        if (isAdminDrawTerminal(res.execution, lastKnownStatus)) {
+          choicesReloadRef.current();
+          return;
+        }
+        scheduleNext(nextDelayMs(nextStatus ?? lastKnownStatus));
+      } catch {
+        if (!active || signal.aborted) return;
+        scheduleNext(nextDelayMs(lastKnownStatus));
+      }
+    };
+
+    scheduleNext(nextDelayMs(currentDrawStatus));
+
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [
+    campaignId,
+    selectedDrawId,
+    drawDetail?.configuration.id,
+    scheduledMs,
+    drawTerminal,
+    isAutoPollingFast,
+  ]);
 
   if (!campaignId) {
     return (
@@ -760,7 +881,15 @@ function LuckyDrawsSection({ campaignId }: { campaignId?: number }) {
     <div className="space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>Lucky Draw Control</CardTitle>
+          <div className="flex items-center gap-2.5">
+            <CardTitle>Lucky Draw Control</CardTitle>
+            {isAutoPollingFast && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                Live syncing
+              </span>
+            )}
+          </div>
           <Button
             variant="outline"
             size="sm"
