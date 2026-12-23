@@ -86,6 +86,7 @@ export interface CampaignConfiguration {
   dailyPurchaseClosesAt: string | null;
   dailyDrawAt: string | null;
   dailyDrawDayOffset: number;
+  includePreviousWinners?: boolean;
   eligibilityMode: EligibilityMode;
   minimumWeightGrams: number;
   paymentCutoffPolicy: PaymentCutoffPolicy;
@@ -498,6 +499,7 @@ export interface CampaignConfigWrite {
   dailyPurchaseClosesAt?: string | null;
   dailyDrawAt?: string | null;
   dailyDrawDayOffset: number;
+  includePreviousWinners: boolean;
   drawExecutionMode: 'AUTOMATIC' | 'MANUAL';
   announcementIntervalSeconds: number | null;
 }

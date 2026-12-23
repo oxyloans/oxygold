@@ -103,6 +103,7 @@ interface FormState {
   dailyPurchaseClosesAt: string;
   dailyDrawAt: string;
   dailyDrawDayOffset: number;
+  includePreviousWinners: boolean;
   singleDrawAt: string;
   winnerCount: number;
   eligibilityMode: EligibilityMode;
@@ -179,6 +180,7 @@ function emptyForm(): FormState {
     dailyPurchaseClosesAt: '18:00',
     dailyDrawAt: '19:00',
     dailyDrawDayOffset: 0,
+    includePreviousWinners: false,
     singleDrawAt: '',
     winnerCount: 1,
     eligibilityMode: 'SINGLE_ORDER',
@@ -262,6 +264,7 @@ function formFromDetails(details: CampaignDetails): FormState {
     dailyPurchaseClosesAt: toTimeInput(c.dailyPurchaseClosesAt) || '18:00',
     dailyDrawAt: toTimeInput(c.dailyDrawAt) || '19:00',
     dailyDrawDayOffset: c.dailyDrawDayOffset ?? 0,
+    includePreviousWinners: Boolean(c.includePreviousWinners),
     singleDrawAt: toDatetimeLocal(firstCfg?.scheduledDrawAt),
     winnerCount,
     eligibilityMode: c.eligibilityMode ?? 'SINGLE_ORDER',
@@ -687,6 +690,7 @@ export function CampaignForm({
       dailyPurchaseClosesAt: isDaily ? toBackendTime(form.dailyPurchaseClosesAt) : null,
       dailyDrawAt: isDaily ? toBackendTime(form.dailyDrawAt) : null,
       dailyDrawDayOffset: isDaily ? Math.max(0, Number(form.dailyDrawDayOffset) || 0) : 0,
+      includePreviousWinners: Boolean(form.includePreviousWinners),
       drawExecutionMode: form.drawExecutionMode as 'AUTOMATIC' | 'MANUAL',
       announcementIntervalSeconds:
         form.drawExecutionMode === 'AUTOMATIC'
@@ -1394,6 +1398,31 @@ export function CampaignForm({
               />
             </label>
           )}
+
+          <div className="col-span-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
+            <label
+              htmlFor="includePreviousWinners"
+              style={{ display: 'grid', gridTemplateColumns: '16px minmax(0, 1fr)', alignItems: 'start', gap: '10px', cursor: editable ? 'pointer' : 'default' }}
+            >
+              <input
+                id="includePreviousWinners"
+                type="checkbox"
+                disabled={!editable}
+                checked={form.includePreviousWinners}
+                onChange={e => updateField('includePreviousWinners', e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#6339b4]"
+                style={{ width: '16px', height: '16px', minHeight: '16px' }}
+              />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-slate-900">
+                  Include previous winners in daily draws
+                </span>
+                <span className="mt-0.5 block text-xs font-normal leading-relaxed text-slate-600">
+                  Unchecked: once a customer wins they are excluded from later draws. Checked: past winners can participate again if they make a qualifying purchase.
+                </span>
+              </span>
+            </label>
+          </div>
 
           <label>
             Winner Count per Draw *
