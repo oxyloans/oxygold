@@ -1,3 +1,4 @@
+import { claimEntryNotice, confirmedCampaign } from "./campaignEntryNotice";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
@@ -22,69 +23,6 @@ import { CampaignEntryMint } from "./CampaignEntryMint";
 import { NaturalFireworks } from "./NaturalFireworks";
 import PhysicalGoldHeader from "./components/Header";
 
-function extractCampaignEligibility(
-    payload: any,
-    matchIds: { orderId?: string | null; internalId?: string | null; orderNumber?: string | null },
-): CampaignEligibility | null {
-    const normalize = (value: any): CampaignEligibility | null => {
-        if (!value || typeof value !== "object") return null;
-        if (typeof value.campaignName !== "string" && typeof value.status !== "string") return null;
-        return {
-            campaignName: typeof value.campaignName === "string" ? value.campaignName : "Campaign",
-            status: typeof value.status === "string" ? value.status : "UNKNOWN",
-        };
-    };
-
-    const root = payload?.data ?? payload;
-    if (!root) return null;
-
-    if (root.campaignEligibility) {
-        return normalize(root.campaignEligibility);
-    }
-
-    const list: any[] | null = Array.isArray(root)
-        ? root
-        : Array.isArray(root.orders)
-            ? root.orders
-            : Array.isArray(root.content)
-                ? root.content
-                : null;
-
-    if (!list || list.length === 0) return null;
-
-    const candidates = [matchIds.orderNumber, matchIds.internalId, matchIds.orderId]
-        .filter((v): v is string => Boolean(v && v.trim()))
-        .map((v) => v.trim().toLowerCase());
-
-    const matched = candidates.length
-        ? list.find((item) => {
-            if (!item || typeof item !== "object") return false;
-            const itemIds = [
-                item.orderNumber,
-                item.order_number,
-                item.orderId,
-                item.order_id,
-                item.id,
-                item.internalId,
-                item.razorpayOrderId,
-                item.gatewayOrderId,
-                item.cashfreeOrderId,
-                item.paymentOrderId,
-            ]
-                .filter((v) => v !== undefined && v !== null)
-                .map((v) => String(v).trim().toLowerCase());
-            return itemIds.some((id) => candidates.includes(id));
-        })
-        : undefined;
-
-    if (matched) {
-        return normalize(matched.campaignEligibility);
-    }
-
-    const withEligibility = list.find((item) => normalize(item?.campaignEligibility));
-    return normalize(withEligibility?.campaignEligibility);
-}
-
 const PaymentStatusPage: React.FC = () => {
     const navigate = useNavigate();
     const reducedMotion = useReducedMotion();
@@ -95,9 +33,7 @@ const PaymentStatusPage: React.FC = () => {
     const [campaignEligibility, setCampaignEligibility] = useState<CampaignEligibility | null>(null);
     const { clearCart } = useCart();
 
-    const isLuckyDrawEligible =
-        campaignEligibility !== null &&
-        campaignEligibility.status?.trim().toUpperCase() === "ELIGIBLE";
+    const isLuckyDrawEligible = campaignEligibility?.status === "ELIGIBLE";
 
     const orderId = searchParams.get("order_id");
     const internalId = searchParams.get("internal_id");
@@ -109,9 +45,11 @@ const PaymentStatusPage: React.FC = () => {
             return;
         }
 
+        let cancelled = false;
         const handleVerify = async () => {
             try {
                 const webhookRes = await paymentWebhook(orderId);
+                if (cancelled) return;
                 const paymentStatus = webhookRes?.status; // "SUCCESS" | "PENDING" | "FAILED"
 
                 if (paymentStatus === "SUCCESS") {
@@ -122,24 +60,24 @@ const PaymentStatusPage: React.FC = () => {
                     } catch (invoiceErr) {
                         console.error("Invoice generation failed:", invoiceErr);
                     }
+                    if (cancelled) return;
                     clearCart();
-                    const activeCampaignCtx = getLastCampaignOrder();
-                    if (activeCampaignCtx) {
-                        setCampaignOrder(activeCampaignCtx);
-                    }
-                    try {
-                        const viewOrderRes = await viewOrder(generationId);
-                        const eligibility = extractCampaignEligibility(viewOrderRes, {
-                            orderId,
-                            internalId,
-                            orderNumber: urlOrderNumber,
-                        });
-                        setCampaignEligibility(eligibility);
-                    } catch (eligibilityErr) {
-                        console.error("Failed to fetch campaign eligibility:", eligibilityErr);
-                    }
+                    setCampaignOrder(null);
+                    setCampaignEligibility(null);
                     clearCampaignCheckoutContext();
                     setStatus("SUCCESS");
+
+                    const entry = await confirmedCampaign(generationId, viewOrder, undefined, () => cancelled);
+                    if (cancelled || !entry || entry.status === "ALREADY_ELIGIBLE") return;
+                    if (entry.status === "ELIGIBLE") {
+                        claimEntryNotice(generationId, entry);
+                    }
+                    setCampaignEligibility(entry);
+                    const saved = getLastCampaignOrder();
+                    if (saved && saved.orderId === String(generationId) &&
+                        entry.campaignId === saved.campaignId && entry.drawId && entry.status === "ELIGIBLE") {
+                        setCampaignOrder({ ...saved, drawId: entry.drawId });
+                    }
                 } else if (paymentStatus === "PENDING") {
                     clearCampaignCheckoutContext();
                     setStatus("PENDING");
@@ -155,6 +93,7 @@ const PaymentStatusPage: React.FC = () => {
         };
 
         handleVerify();
+        return () => { cancelled = true; };
     }, [orderId, clearCart, internalId, urlOrderNumber]);
 
     const handleDownloadInvoice = async () => {
@@ -360,6 +299,15 @@ const PaymentStatusPage: React.FC = () => {
                                 );
                             })()}
 
+                            {campaignEligibility?.status === "IN_PROGRESS" && (
+                                <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                                    Your eligible items count toward {campaignEligibility.campaignName}.
+                                    Reach the minimum weight before this draw closes to qualify.
+                                </p>
+                            )}
+                            {campaignEligibility?.status === "PENDING_PAYMENT" && (
+                                <p role="status">Campaign entry is awaiting payment verification.</p>
+                            )}
                             {campaignOrder && (
                                 <CampaignEntryMint
                                     order={campaignOrder}

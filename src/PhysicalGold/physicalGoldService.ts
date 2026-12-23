@@ -1018,12 +1018,14 @@ export const fetchUserOrders = async (userId: number): Promise<Order[]> => {
 };
 
 export interface CampaignEligibility {
+  campaignId?: number;
+  drawId?: number;
   campaignName: string;
   status: string;
 }
 
 export const viewOrder = async (orderId: string | number) => {
-  const response = await authenticatedFetch(`${BASE_URL}/order/viewOrder/${orderId}`);
+  const response = await authenticatedFetch(`${BASE_URL}/order/viewOrder/${orderId}`, { cache: "no-store" });
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.message || "Failed to fetch order details");
@@ -1761,7 +1763,7 @@ export const fetchCampaignDetail = async (campaignId: number) =>
 
 export const fetchMyParticipation = async (campaignId: number, luckyDrawId?: number) =>
   readApiResponse<MyParticipation>(
-    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-participation${luckyDrawId ? `?luckyDrawId=${luckyDrawId}` : ""}`),
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-participation${luckyDrawId ? `?luckyDrawId=${luckyDrawId}` : ""}`, { cache: "no-store" }),
   );
 
 export const fetchMyPurchases = async (campaignId: number): Promise<MyPurchase[]> => {

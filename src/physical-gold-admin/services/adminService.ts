@@ -1734,6 +1734,27 @@ export const fetchDeliveryBoyOrders = async (
   );
 };
 
+
+export const fetchUtmSources = async (): Promise<string[]> => {
+  const response = await adminAuthenticatedFetch(`${BASE_URL}/auth/utm-sources`);
+  const result = await response.json();
+  if (!response.ok || !result.success || !Array.isArray(result.data)) {
+    throw new Error(result.message || "Failed to load UTM sources");
+  }
+  return result.data;
+};
+
+export const fetchUsersByUtmSource = async (source: string) => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/auth/users-by-utm-source?utmSource=${encodeURIComponent(source)}`,
+  );
+  const result = await response.json();
+  if (!response.ok || !result.success || !Array.isArray(result.data)) {
+    throw new Error(result.message || "Failed to load registrations for this source");
+  }
+  return result.data;
+};
+
 export const viewAllUsers = async (
   page: number,
   size: number,

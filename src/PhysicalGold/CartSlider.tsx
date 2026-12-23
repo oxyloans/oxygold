@@ -1,3 +1,5 @@
+import { confirmedCampaign } from "./campaignEntryNotice";
+import { showCampaignEntry } from "./showCampaignEntry";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { getCashfreeMode } from "../Config";
@@ -39,14 +41,18 @@ import {
   setLastCampaignOrder,
   type CampaignCheckoutContext,
 } from "./campaignCheckoutContext";
-import { confirmCampaignAvailability } from "./campaignAvailability";
+import { campaignCartProgress } from "./campaignCartProgress";
+import { confirmCampaignAvailability, watchCampaignAvailability } from "./campaignAvailability";
 import { QuantitySelector } from "./components/ui/QuantitySelector";
 import { useCart } from "./CartContext";
 import { useWishlist } from "./WishlistContext";
 import {
     fetchAddresses,
     fetchCampaignDetail,
+    fetchMyParticipation,
+    type MyParticipation,
     createOrder,
+    viewOrder,
     fetchWalletBalance,
     confirmOrder,
     getUserProfile,
@@ -767,6 +773,35 @@ const CartPage: React.FC = () => {
     return analyzeCampaignCart(items, campaignCtx);
   }, [campaignCtx, cartItems]);
 
+  const [drawProgress, setDrawProgress] = useState<MyParticipation | null>(null);
+  useEffect(() => {
+    if (!campaignCtx) return;
+    const { campaignId } = campaignCtx;
+    let version = 0;
+    const watcher = watchCampaignAvailability(campaignId, fetchCampaignDetail, (detail, confirmed) => {
+      const request = ++version;
+      setDrawProgress(null);
+      const drawId = detail?.currentDrawId;
+      if (!confirmed || !drawId || detail.participationAvailability !== "OPEN") return;
+      void fetchMyParticipation(campaignId, drawId).then(part => {
+        if (request === version && part.campaignId === campaignId && part.drawId === drawId) {
+          setDrawProgress(part);
+        }
+      }).catch(() => { /* Availability watcher retries on the next refresh. */ });
+    });
+    window.addEventListener("focus", watcher.refresh);
+    return () => {
+      ++version;
+      watcher.stop();
+      window.removeEventListener("focus", watcher.refresh);
+    };
+  }, [campaignCtx]);
+
+  const cartGrams = campaignAnalysis?.eligibleItems.reduce(
+    (sum, item) => sum + (Number(item.weight) || 0) * (Number(item.quantity) || 1), 0,
+  ) ?? 0;
+  const progress = drawProgress && campaignCartProgress(drawProgress, cartGrams);
+
   const isOnlinePayment = Boolean(campaignCtx) || s.paymentMode === "CASHFREE";
   const onlinePaymentFee = isOnlinePayment
     ? Math.round(amountDue * 0.02 * 100) / 100
@@ -922,6 +957,7 @@ const CartPage: React.FC = () => {
       if (res.success) {
         if (campaignCtx) {
           setLastCampaignOrder({
+            orderId: String(res.data.id ?? res.data.orderId ?? ""),
             userId,
             campaignId: campaignCtx.campaignId,
             campaignName: campaignCtx.campaignName,
@@ -934,6 +970,11 @@ const CartPage: React.FC = () => {
         const orderNumber = res.data.orderNumber;
 
         if (effectivePaymentMode === "WALLET") {
+          // The order response precedes the wallet post-commit eligibility update.
+          if (orderId && res.data.campaignEligibility) {
+            const entry = await confirmedCampaign(orderId, viewOrder);
+            showCampaignEntry(orderId, entry);
+          }
           clearCart();
           navigate(`/physical-gold/profile?tab=orders`);
           patch({ loadingCheckout: false });
@@ -1685,28 +1726,26 @@ const CartPage: React.FC = () => {
                 <p className="text-[12px] text-[#5A544C]">
                   {campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
                     ? campaignAnalysis.blockingReason
-                    : `Your cart qualifies (minimum ${campaignCtx.minimumWeightGrams}g). Complete your online payment via Cashfree to confirm your draw entry.`}
+                    : !progress
+                      ? "Draw progress is not available yet. Only verified payments count."
+                      : progress.cumulative
+                        ? `${progress.verified}g verified in this draw + ${Number(cartGrams.toFixed(6))}g in your cart. You can buy in smaller orders before this draw closes.`
+                        : "Only this order counts toward the minimum. Payment must be verified."}
                 </p>
-                {campaignAnalysis && campaignCtx.minimumWeightGrams > 0 && (() => {
-                  const eligibleGrams = campaignAnalysis.eligibleItems.reduce(
-                    (sum, item) => sum + (Number(item.weight) || 0) * (Number(item.quantity) || 1),
-                    0,
-                  );
-                  const pct = Math.max(
-                    0,
-                    Math.min(100, (eligibleGrams / campaignCtx.minimumWeightGrams) * 100),
-                  );
-                  const meetsMin = eligibleGrams >= campaignCtx.minimumWeightGrams;
+                {progress && campaignAnalysis?.canCheckoutForCampaign && (() => {
+                  const pct = Math.min(100, (progress.total / progress.minimum) * 100);
+                  const meetsMin = progress.remaining === 0;
                   return (
                     <div className="pt-1.5 max-w-sm">
                       <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
                         <span className={meetsMin ? "text-emerald-700" : "text-[#8B6914]"}>
-                          {meetsMin
-                            ? "✓ Qualifies for Lucky Draw Entry after payment"
-                            : `${Math.max(0, Number((campaignCtx.minimumWeightGrams - eligibleGrams).toFixed(3)))}g more to qualify`}
+                          {drawProgress?.eligibilityStatus === "QUALIFIED"
+                            ? "Already qualified for this draw"
+                            : meetsMin ? "Qualifies after payment verification"
+                            : `${progress.remaining}g more to qualify`}
                         </span>
                         <span className="text-[#5A544C] tabular-nums">
-                          {Number(eligibleGrams.toFixed(3))}g / {campaignCtx.minimumWeightGrams}g
+                          {progress.total}g / {progress.minimum}g
                         </span>
                       </div>
                       <div

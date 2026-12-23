@@ -15,7 +15,7 @@ import Pagination from '../components/ui/Pagination';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import Toast from '../../PhysicalGold/components/Toast';
-import { viewAllUsers, updateTestUserStatus } from '../services/adminService';
+import { fetchUtmSources, fetchUsersByUtmSource, viewAllUsers, updateTestUserStatus } from '../services/adminService';
 
 interface UserData {
   userId: number;
@@ -33,14 +33,18 @@ interface UserData {
 }
 
 const Users: React.FC = () => {
-    const [users, setUsers] = useState<UserData[]>([]);
+    const [rows, setUsers] = useState<UserData[]>([]);
+    const [sources, setSources] = useState<string[]>([]);
+    const [source, setSource] = useState('');
+    const [sourceStatus, setSourceStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+    const [sourceAttempt, setSourceAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
     const [currentPage, setCurrentPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
-    const [totalElements, setTotalElements] = useState(0);
+    const [serverCount, setServerCount] = useState(0);
     const pageSize = 10;
     const [searchType, setSearchType] = useState<'name' | 'phoneNumber'>('name');
     const [searchValue, setSearchValue] = useState('');
+    const [query, setQuery] = useState('');
 
     // Test User update states
     const [updatingUserId, setUpdatingUserId] = useState<number | null>(null);
@@ -53,48 +57,75 @@ const Users: React.FC = () => {
       type: 'success' | 'error' | 'warning' | 'info';
     } | null>(null);
 
-    const fetchUsers = async (page: number, search?: string, type?: 'name' | 'phoneNumber') => {
+    useEffect(() => {
+        let active = true;
+        setSourceStatus('loading');
+        fetchUtmSources().then(values => {
+            if (!active) return;
+            setSources(values);
+            setSourceStatus('ready');
+        }).catch(() => {
+            if (active) setSourceStatus('error');
+        });
+        return () => { active = false; };
+    }, [sourceAttempt]);
+
+    // Source results are returned in full. Only the unfiltered API takes page and search parameters.
+    const serverPage = source ? 0 : currentPage;
+    const serverName = !source && searchType === 'name' ? query : '';
+    const serverPhone = !source && searchType === 'phoneNumber' ? query : '';
+    useEffect(() => {
+        let active = true;
         setLoading(true);
-        try {
-            const params: any = { page, size: pageSize };
-            if (search && type) {
-                params[type] = search;
+        setUsers([]);
+        setServerCount(0);
+        const load = async () => {
+            if (source) {
+                const matches = await fetchUsersByUtmSource(source);
+                if (active) setUsers(matches);
+                return;
             }
-            const response = await viewAllUsers(params.page, params.size, params.name, params.phoneNumber);
-            if (response?.success) {
-                setUsers(response.data.content || []);
-                setTotalPages(response.data.totalPages || 0);
-                setTotalElements(response.data.totalElements || 0);
-            }
-        } catch (error) {
-            console.error('Failed to fetch users:', error);
-            setUsers([]);
-            setTotalElements(0);
-            setTotalPages(0);
-        } finally {
-            setLoading(false);
-        }
-    };
+            const response = await viewAllUsers(serverPage, pageSize, serverName, serverPhone);
+            if (!active) return;
+            if (!response.success) throw new Error(response.message || 'Failed to load users');
+            setUsers(response.data.content || []);
+            setServerCount(response.data.totalElements || 0);
+        };
+        load().catch(error => {
+            if (active) setToast({ type: 'error', message: error.message || 'Failed to load users' });
+        }).finally(() => {
+            if (active) setLoading(false);
+        });
+        return () => { active = false; };
+    }, [source, serverPage, serverName, serverPhone]);
 
-    useEffect(() => {
-        fetchUsers(currentPage);
-    }, [currentPage]);
-
-    useEffect(() => {
-        if (searchValue === '') {
-            setCurrentPage(0);
-            fetchUsers(0);
-        }
-    }, [searchValue]);
+    const matches = React.useMemo(() => {
+        if (!source || !query) return rows;
+        const term = query.toLowerCase().replace(/\s+/g, '');
+        return rows.filter(user => {
+            const value = searchType === 'phoneNumber' ? user.phoneNumber || ''
+                : (user.firstName || '') + (user.lastName || '');
+            return value.toLowerCase().replace(/\s+/g, '').includes(term);
+        });
+    }, [rows, source, query, searchType]);
+    const users = source ? matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize) : rows;
+    const totalElements = source ? matches.length : serverCount;
+    const totalPages = Math.ceil(totalElements / pageSize);
 
     const handlePageChange = (page: number) => {
         setCurrentPage(page);
     };
 
     const handleSearch = () => {
-        if (searchValue) {
+        setCurrentPage(0);
+        setQuery(searchValue.trim());
+    };
+
+    const changeSearch = (value: string) => {
+        setSearchValue(value);
+        if (!value) {
             setCurrentPage(0);
-            fetchUsers(0, searchValue, searchType);
+            setQuery('');
         }
     };
 
@@ -144,7 +175,13 @@ const Users: React.FC = () => {
         }
     };
 
-    const columns = [
+    const columns: {
+      header: string;
+      key: string;
+      width?: string;
+      align?: 'left' | 'center' | 'right';
+      render?: (value: any, item: UserData) => React.ReactNode;
+    }[] = [
       {
         header: "SR No",
         key: "srNo",
@@ -379,12 +416,28 @@ const Users: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
+              {sourceStatus === 'error' ? (
+                <button type="button" className="text-xs font-semibold text-rose-700"
+                  onClick={() => setSourceAttempt(n => n + 1)}>Retry loading UTM sources</button>
+              ) : (
+                <select
+                  aria-label="UTM source"
+                  value={source}
+                  disabled={sourceStatus === 'loading'}
+                  onChange={e => { setSource(e.target.value); setCurrentPage(0); }}
+                  className="min-w-0 lg:max-w-52 px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-white focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="">{sourceStatus === 'loading' ? 'Loading sources…' : 'All UTM sources'}</option>
+                  {sources.map(value => <option key={value} value={value}>{value}</option>)}
+                </select>
+              )}
               <select
                 value={searchType}
-                onChange={(e) =>
-                  setSearchType(e.target.value as "name" | "phoneNumber")
-                }
+                onChange={(e) => {
+                  setSearchType(e.target.value as "name" | "phoneNumber");
+                  changeSearch('');
+                }}
                 className="px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent cursor-pointer"
               >
                 <option value="name">Name</option>
@@ -395,7 +448,7 @@ const Users: React.FC = () => {
                 <input
                   type="text"
                   value={searchValue}
-                  onChange={(e) => setSearchValue(e.target.value)}
+                  onChange={(e) => changeSearch(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
                   placeholder={`Search by ${
                     searchType === "name" ? "name" : "mobile number"
@@ -411,7 +464,7 @@ const Users: React.FC = () => {
                 {searchValue && (
                   <button
                     type="button"
-                    onClick={() => setSearchValue("")}
+                    onClick={() => changeSearch("")}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
                   >
                     <X size={15} />

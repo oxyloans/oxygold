@@ -52,14 +52,14 @@ export function CampaignEntryMint({
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetchMyParticipation(order.campaignId);
-      setParticipation(res);
+      const res = await fetchMyParticipation(order.campaignId, order.drawId);
+      setParticipation(res.campaignId === order.campaignId && res.drawId === order.drawId ? res : null);
     } catch {
       setParticipation(null);
     } finally {
       setLoading(false);
     }
-  }, [order.campaignId]);
+  }, [order.campaignId, order.drawId]);
 
   useEffect(() => {
     void load();

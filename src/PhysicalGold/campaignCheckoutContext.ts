@@ -85,6 +85,8 @@ export function clearCampaignCheckoutContext(): void {
 }
 
 export interface LastCampaignOrder {
+  orderId: string;
+  drawId?: number;
   userId: number;
   campaignId: number;
   campaignName: string;
@@ -133,6 +135,7 @@ export function getLastCampaignOrder(
     return {
       userId: parsed.userId,
       campaignId: parsed.campaignId,
+      orderId: parsed.orderId ?? "",
       campaignName: parsed.campaignName || `Campaign #${parsed.campaignId}`,
       minimumWeightGrams:
         typeof parsed.minimumWeightGrams === "number"
