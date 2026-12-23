@@ -11,7 +11,6 @@ import {
 } from "./physicalGoldData";
 import { API_BASE_URL } from "../Config";
 const BASE_URL = `${API_BASE_URL}/oxygold-api`;
-const getPublicApiKey = () => import.meta.env.VITE_OXYGOLD_API_KEY?.trim() || "";
 
 export const hiddenLogin = async (mobileNumber: string, password: string) => {
   const response = await fetch(`${BASE_URL}/auth/admin/hiddenlogin`, {
@@ -160,19 +159,12 @@ const authenticatedFetch = async (
   // 1. Initialize using the browser's Headers class
   const headers = new Headers(options.headers);
 
-  // 2. Use the user's bearer token when logged in, otherwise use the public API key.
+  // Only signed-in requests carry credentials.
   const authToken = getAuthToken();
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
-    headers.delete("X-API-KEY");
   } else {
     headers.delete("Authorization");
-    const apiKey = getPublicApiKey();
-    if (apiKey) {
-      headers.set("X-API-KEY", apiKey);
-    } else {
-      headers.delete("X-API-KEY");
-    }
   }
 
   // 3. Only set JSON if we aren't sending a File/FormData
@@ -187,7 +179,6 @@ const authenticatedFetch = async (
     try {
       const newToken = await refreshAccessToken(authToken);
       headers.set("Authorization", `Bearer ${newToken}`);
-      headers.delete("X-API-KEY");
       // Retry with fresh access token
       response = await fetch(url, { ...options, headers });
     } catch (error) {
@@ -398,7 +389,6 @@ export const fetchProductRatings = async (
       {
         headers: {
           accept: "*/*",
-          ...(getPublicApiKey() ? { "X-API-KEY": getPublicApiKey() } : {}),
         },
       },
     ),
@@ -1374,13 +1364,7 @@ export const fetchGoldSilverRateBreakdown = async (
   const url = quantity && quantity > 0
     ? `${API_BASE_URL}/oxygold-api/admin/categories/variants/${encodeURIComponent(variantId)}/price-breakup?quantity=${quantity}`
     : `${API_BASE_URL}/oxygold-api/admin/categories/variants/${encodeURIComponent(variantId)}/price-breakup`;
-  const apiKey = getPublicApiKey();
-  const response = await fetch(
-    url,
-    {
-      headers: apiKey ? { "X-API-KEY": apiKey } : undefined,
-    }
-  );
+  const response = await fetch(url);
   const payload = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(payload?.message || "Failed to fetch price breakdown");

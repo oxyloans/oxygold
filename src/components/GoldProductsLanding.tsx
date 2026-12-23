@@ -145,7 +145,6 @@ function mapCategoryResponseToProducts(data: unknown): Product[] {
 }
 
 async function fetchCategoriesWithProductsCached(
-  apiKey: string,
   force = false,
 ): Promise<Product[]> {
   if (!force && productsCache) {
@@ -160,7 +159,6 @@ async function fetchCategoriesWithProductsCached(
       method: 'GET',
       headers: {
         Accept: 'application/json',
-        'X-API-KEY': apiKey,
       },
     });
 
@@ -181,12 +179,7 @@ async function fetchCategoriesWithProductsCached(
 
 // Start prefetching landing products immediately if on home page
 if (typeof window !== 'undefined' && window.location.pathname === '/') {
-  const initialApiKey = import.meta.env.VITE_OXYGOLD_API_KEY?.trim();
-  if (initialApiKey) {
-    void fetchCategoriesWithProductsCached(initialApiKey).catch(
-      () => undefined,
-    );
-  }
+  void fetchCategoriesWithProductsCached().catch(() => undefined);
 }
 
 const currency = new Intl.NumberFormat('en-IN', {
@@ -357,16 +350,6 @@ export default function GoldProductsLanding() {
     let cancelled = false;
 
     async function loadProducts() {
-      const apiKey = import.meta.env.VITE_OXYGOLD_API_KEY?.trim();
-
-      if (!apiKey) {
-        setError(
-          'Products are temporarily unavailable. Please try again shortly.',
-        );
-        setLoading(false);
-        return;
-      }
-
       if (!productsCache || retryKey > 0) {
         setLoading(true);
       }
@@ -375,7 +358,6 @@ export default function GoldProductsLanding() {
 
       try {
         const mappedProducts = await fetchCategoriesWithProductsCached(
-          apiKey,
           retryKey > 0,
         );
         if (!cancelled) {

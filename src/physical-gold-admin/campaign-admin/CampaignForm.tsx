@@ -536,6 +536,11 @@ export function CampaignForm({
     isDaily,
   ]);
 
+  const deliveryLocations = form.deliveryLocations.filter(l => l.city || l.state || l.postalCode);
+  const missingHomeDelivery = form.homeDeliveryEnabled &&
+    !deliveryLocations.some(l => l.active !== false && /^[1-9][0-9]{5}$/.test(l.postalCode ?? ''));
+  const deliveryHint = 'Home delivery requires at least one active location with a valid 6-digit PIN code.';
+
   const readinessItems = [
     { label: 'Name & description', ok: Boolean(form.name.trim()), step: 1 },
     {
@@ -553,9 +558,10 @@ export function CampaignForm({
     { label: `${form.eligibleVariants.length} eligible product(s)`, ok: form.eligibleVariants.length > 0, step: 3 },
     { label: `${validPrizes.length} rank prize(s) ready`, ok: validPrizes.length > 0, step: 3 },
     {
-      label: 'Delivery / pickup configured',
+      label: missingHomeDelivery ? deliveryHint : 'Delivery / pickup configured',
       ok:
         (form.homeDeliveryEnabled || form.nomineeCollectionEnabled || form.selfPickupEnabled) &&
+        !missingHomeDelivery &&
         (!form.selfPickupEnabled || form.pickupLocations.length > 0),
       step: 4,
     },
@@ -711,7 +717,7 @@ export function CampaignForm({
         claimDeadlineAt: form.claimDeadlineAt ? toOffsetIso(form.claimDeadlineAt) ?? null : null,
         prizeDeliveryInstructions: form.prizeDeliveryInstructions.trim() || null,
       },
-      deliveryLocations: form.deliveryLocations.filter(l => l.city || l.state || l.postalCode),
+      deliveryLocations,
       pickupLocations: form.pickupLocations.filter(
         l => l.locationName.trim() && l.addressLine.trim(),
       ),
@@ -965,6 +971,11 @@ export function CampaignForm({
 
   async function handleStatusTransition(target: 'ACTIVE' | 'INACTIVE') {
     if (!details) return;
+    if (target === 'ACTIVE' && missingHomeDelivery) {
+      setWizardStep(4);
+      notifyToast(deliveryHint, 'error');
+      return;
+    }
     setStatusBusy(true);
     try {
       await updateCampaignStatus(
@@ -1809,6 +1820,9 @@ export function CampaignForm({
 
           {(form.homeDeliveryEnabled || form.nomineeCollectionEnabled) && (
             <div className="ca-subcard">
+              {missingHomeDelivery && (
+                <p role="status" className="px-4 pt-3 text-sm text-amber-800">{deliveryHint}</p>
+              )}
               <div className="ca-card-head" style={{ padding: '10px 14px' }}>
                 <strong>Delivery Locations</strong>
                 <Button
