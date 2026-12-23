@@ -80,7 +80,7 @@ export function buildIdentifiedWinner(
 
   return {
     rank,
-    name: winner?.maskedWinnerName || participant?.maskedName || "Official Winner",
+    name: winner?.winnerName?.trim() || winner?.maskedWinnerName || participant?.maskedName || "Official Winner",
     entryLabel: winner?.publicWinnerId
       ? `Entry #${winner.publicWinnerId}`
       : participant

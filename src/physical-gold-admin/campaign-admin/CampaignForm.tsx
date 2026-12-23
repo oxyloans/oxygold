@@ -103,6 +103,8 @@ interface FormState {
   dailyPurchaseClosesAt: string;
   dailyDrawAt: string;
   dailyDrawDayOffset: number;
+  scheduleMode: 'DAILY_FIXED' | 'ROLLING_DAILY' | 'INTERVAL';
+  drawIntervalMinutes: number;
   includePreviousWinners: boolean;
   singleDrawAt: string;
   winnerCount: number;
@@ -180,6 +182,8 @@ function emptyForm(): FormState {
     dailyPurchaseClosesAt: '18:00',
     dailyDrawAt: '19:00',
     dailyDrawDayOffset: 0,
+    scheduleMode: 'DAILY_FIXED',
+    drawIntervalMinutes: 30,
     includePreviousWinners: false,
     singleDrawAt: '',
     winnerCount: 1,
@@ -264,6 +268,8 @@ function formFromDetails(details: CampaignDetails): FormState {
     dailyPurchaseClosesAt: toTimeInput(c.dailyPurchaseClosesAt) || '18:00',
     dailyDrawAt: toTimeInput(c.dailyDrawAt) || '19:00',
     dailyDrawDayOffset: c.dailyDrawDayOffset ?? 0,
+    scheduleMode: c.scheduleMode ?? 'DAILY_FIXED',
+    drawIntervalMinutes: c.drawIntervalMinutes ?? 30,
     includePreviousWinners: Boolean(c.includePreviousWinners),
     singleDrawAt: toDatetimeLocal(firstCfg?.scheduledDrawAt),
     winnerCount,
@@ -440,6 +446,21 @@ export function CampaignForm({
   const isEdit = Boolean(details?.configuration?.id);
   const editable = !details || isCampaignEditable(details.configuration);
   const isDaily = form.campaignType === 'DAILY';
+  const isInterval = isDaily && form.scheduleMode === 'INTERVAL';
+  const intervalPreview = useMemo(() => {
+    if (!isInterval || !form.purchaseStartsAt || !form.purchaseEndsAt) return null;
+    const start = Date.parse(form.purchaseStartsAt);
+    const end = Date.parse(form.purchaseEndsAt);
+    if (!(end > start)) return null;
+    const formatter = new Intl.DateTimeFormat('en-GB', { timeZone: form.timezone, dateStyle: 'short' });
+    if (formatter.format(start) !== formatter.format(end))
+      return { error: 'Interval draws must start and finish on the same day in the campaign time zone.' };
+    const step = form.drawIntervalMinutes * 60000;
+    if ((end - start) % step !== 0)
+      return { error: 'Choose a duration that divides evenly into the draw interval.' };
+    const time = new Intl.DateTimeFormat('en-IN', { timeZone: form.timezone, hour: 'numeric', minute: '2-digit' });
+    return { times: Array.from({ length: (end - start) / step }, (_, i) => time.format(start + (i + 1) * step)) };
+  }, [isInterval, form.purchaseStartsAt, form.purchaseEndsAt, form.drawIntervalMinutes, form.timezone]);
 
   const validPrizes = useMemo(
     () => form.prizes.filter(p => p.variantId != null && p.expectedDeliveryDate),
@@ -486,7 +507,9 @@ export function CampaignForm({
         errors.push('Purchase end date/time must be greater than purchase start date/time.');
       }
     }
-    if (isDaily) {
+    if (isInterval) {
+      if (intervalPreview?.error) errors.push(intervalPreview.error);
+    } else if (isDaily) {
       if (
         form.dailyPurchaseOpensAt &&
         form.dailyPurchaseClosesAt &&
@@ -536,7 +559,7 @@ export function CampaignForm({
     form.minimumWeightGrams,
     form.drawExecutionMode,
     form.announcementIntervalSeconds,
-    isDaily,
+    isDaily, isInterval, intervalPreview,
   ]);
 
   const deliveryLocations = form.deliveryLocations.filter(l => l.city || l.state || l.postalCode);
@@ -624,7 +647,9 @@ export function CampaignForm({
     if (!Number.isFinite(minW) || minW <= 0) {
       return 'Minimum qualifying weight (grams) must be greater than 0.';
     }
-    if (isDaily) {
+    if (isInterval) {
+      if (!intervalPreview?.times) return intervalPreview?.error ?? 'Check the interval schedule.';
+    } else if (isDaily) {
       if (!form.dailyPurchaseOpensAt || !form.dailyPurchaseClosesAt || !form.dailyDrawAt) {
         return 'Daily campaigns require daily purchase open, close, and draw times.';
       }
@@ -678,18 +703,20 @@ export function CampaignForm({
       purchaseStartsAt: toOffsetIso(form.purchaseStartsAt)!,
       purchaseEndsAt: toOffsetIso(form.purchaseEndsAt)!,
       minimumWeightGrams: Number(form.minimumWeightGrams),
-      eligibilityMode: form.eligibilityMode,
-      paymentCutoffPolicy: form.paymentCutoffPolicy,
+      eligibilityMode: isInterval ? ('SINGLE_ORDER' as const) : form.eligibilityMode,
+      scheduleMode: isDaily ? form.scheduleMode : 'DAILY_FIXED',
+      drawIntervalMinutes: isInterval ? form.drawIntervalMinutes : null,
+      paymentCutoffPolicy: isInterval ? 'STRICT' as const : form.paymentCutoffPolicy,
       paymentGraceSeconds:
-        form.paymentCutoffPolicy === 'GRACE'
+        !isInterval && form.paymentCutoffPolicy === 'GRACE'
           ? Math.max(0, Number(form.paymentGraceSeconds) || 0)
           : 0,
       timezone: form.timezone.trim() || 'Asia/Kolkata',
       visibility: form.visibility,
-      dailyPurchaseOpensAt: isDaily ? toBackendTime(form.dailyPurchaseOpensAt) : null,
-      dailyPurchaseClosesAt: isDaily ? toBackendTime(form.dailyPurchaseClosesAt) : null,
-      dailyDrawAt: isDaily ? toBackendTime(form.dailyDrawAt) : null,
-      dailyDrawDayOffset: isDaily ? Math.max(0, Number(form.dailyDrawDayOffset) || 0) : 0,
+      dailyPurchaseOpensAt: isDaily && !isInterval ? toBackendTime(form.dailyPurchaseOpensAt) : null,
+      dailyPurchaseClosesAt: isDaily && !isInterval ? toBackendTime(form.dailyPurchaseClosesAt) : null,
+      dailyDrawAt: isDaily && !isInterval ? toBackendTime(form.dailyDrawAt) : null,
+      dailyDrawDayOffset: isDaily && !isInterval ? Math.max(0, Number(form.dailyDrawDayOffset) || 0) : 0,
       includePreviousWinners: Boolean(form.includePreviousWinners),
       drawExecutionMode: form.drawExecutionMode as 'AUTOMATIC' | 'MANUAL',
       announcementIntervalSeconds:
@@ -1342,7 +1369,40 @@ export function CampaignForm({
             />
           </label>
 
-          {isDaily ? (
+          {isDaily && (
+            <label>
+              Draw schedule
+              <Select value={form.scheduleMode} disabled={!editable}
+                onChange={e => updateField('scheduleMode', e.target.value as typeof form.scheduleMode)}>
+                <option value="DAILY_FIXED">Daily fixed</option>
+                {form.scheduleMode === 'ROLLING_DAILY' && <option value="ROLLING_DAILY">Rolling daily</option>}
+                <option value="INTERVAL">Interval (multiple draws per day)</option>
+              </Select>
+            </label>
+          )}
+          {isInterval ? (
+            <>
+              <label>
+                Draw every
+                <Select value={String(form.drawIntervalMinutes)} disabled={!editable}
+                  onChange={e => updateField('drawIntervalMinutes', Number(e.target.value))}>
+                  {[5, 10, 15, 30, 60].map(minutes =>
+                    <option key={minutes} value={minutes}>{minutes} minutes</option>)}
+                </Select>
+              </label>
+              <div className="col-span-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-stone-800" aria-live="polite">
+                <strong>{intervalPreview?.times ? intervalPreview.times.length + ' scheduled draw(s)' : 'Interval schedule'} &middot; {form.timezone}</strong>
+                <p className="mt-1 text-xs">Each draw counts only purchases verified within its window. At draw time the next window begins. The last draw is at the campaign end.</p>
+                {intervalPreview?.times && (
+                  <ol className="mt-3 flex max-h-40 flex-wrap gap-2 overflow-auto">
+                    {intervalPreview.times.map((time, i) => <li key={i} className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs">
+                      <span className="mr-2 text-stone-500">#{i + 1}</span>{time}
+                    </li>)}
+                  </ol>
+                )}
+              </div>
+            </>
+          ) : isDaily ? (
             <>
               <label>
                 Daily Purchase Opens At *
@@ -1439,8 +1499,8 @@ export function CampaignForm({
           <label>
             Eligibility Mode *
             <Select
-              value={form.eligibilityMode}
-              disabled={!editable}
+              value={isInterval ? 'SINGLE_ORDER' : form.eligibilityMode}
+              disabled={!editable || isInterval}
               onChange={e => updateField('eligibilityMode', e.target.value as EligibilityMode)}
             >
               <option value="SINGLE_ORDER">SINGLE_ORDER</option>
@@ -1465,8 +1525,8 @@ export function CampaignForm({
           <label>
             Payment Cutoff Policy *
             <Select
-              value={form.paymentCutoffPolicy}
-              disabled={!editable}
+              value={isInterval ? 'STRICT' : form.paymentCutoffPolicy}
+              disabled={!editable || isInterval}
               onChange={e =>
                 updateField('paymentCutoffPolicy', e.target.value as PaymentCutoffPolicy)
               }
@@ -1476,7 +1536,7 @@ export function CampaignForm({
             </Select>
           </label>
 
-          {form.paymentCutoffPolicy === 'GRACE' && (
+          {!isInterval && form.paymentCutoffPolicy === 'GRACE' && (
             <label>
               Payment Grace Window (Seconds)
               <Input

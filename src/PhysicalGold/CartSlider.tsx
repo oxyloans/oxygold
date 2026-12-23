@@ -251,11 +251,9 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
 
 interface ConsentModalProps {
   isOpen: boolean;
-  mobileConsent: boolean;
   emailConsent: boolean;
   loading: boolean;
   error: string;
-  onMobileChange: (checked: boolean) => void;
   onEmailChange: (checked: boolean) => void;
   onSkip: () => void;
   onConfirm: () => void;
@@ -263,11 +261,9 @@ interface ConsentModalProps {
 
 const ConsentModal: React.FC<ConsentModalProps> = ({
   isOpen,
-  mobileConsent,
   emailConsent,
   loading,
   error,
-  onMobileChange,
   onEmailChange,
   onSkip,
   onConfirm,
@@ -289,22 +285,13 @@ const ConsentModal: React.FC<ConsentModalProps> = ({
             Lucky draw announcement consent
           </h2>
           <p id="winner-consent-description" className="mt-1.5 text-[12px] leading-5 text-[#6B6258]">
-            If you win a lucky draw, choose which details may be displayed in the winner announcement. You can skip this step and continue your order.
+            You can skip this step and continue your order.
+          </p>
+          <p className="mt-2 rounded-lg border border-[#E8DEC3] bg-[#FDF8EC] px-3 py-2 text-[11.5px] font-medium leading-4.5 text-[#7A5C10]">
+            Note: Only if you check the email address consent are you eligible to participate in the lucky draw.
           </p>
         </div>
         <div className="space-y-3 px-5 py-4">
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
-            <input
-              type="checkbox"
-              checked={mobileConsent}
-              onChange={(event) => onMobileChange(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-[#8B6914]"
-            />
-            <span>
-              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Name and mobile number</span>
-              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">Allow your name and mobile number to appear in the lucky draw winner announcement.</span>
-            </span>
-          </label>
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
             <input
               type="checkbox"
@@ -313,8 +300,8 @@ const ConsentModal: React.FC<ConsentModalProps> = ({
               className="mt-0.5 h-4 w-4 accent-[#8B6914]"
             />
             <span>
-              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Include email address</span>
-              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">Include your email address with your name and mobile number in the announcement.</span>
+              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Email address</span>
+              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">This email will be used for lucky draw notifications and disclosures.</span>
             </span>
           </label>
           {error && (
@@ -463,7 +450,6 @@ const CartPage: React.FC = () => {
   const [isCouponsModalOpen, setIsCouponsModalOpen] = useState(false);
   const [testuser, setTestuser] = useState(false);
   const [consentModalOpen, setConsentModalOpen] = useState(false);
-  const [consentMobile, setConsentMobile] = useState(false);
   const [consentEmail, setConsentEmail] = useState(false);
   const [consentLoading, setConsentLoading] = useState(false);
   const [consentError, setConsentError] = useState("");
@@ -684,10 +670,12 @@ const CartPage: React.FC = () => {
         const preferredDefault =
           mapped.find(hasValidLocationCoordinates) ?? mapped[0];
 
+        const loadedWalletBalance: number | null = balRes?.success ? (balRes.data?.balance ?? 0) : null;
         patch({
           addresses: mapped,
           selectedAddressId: preferredDefault?.id ?? "",
-          walletBalance: balRes?.success ? (balRes.data?.balance ?? 0) : null,
+          walletBalance: loadedWalletBalance,
+          ...(loadedWalletBalance === null || loadedWalletBalance <= 0 ? { paymentMode: "CASHFREE" as const } : {}),
           loadingAddresses: false,
         });
       } catch (err) {
@@ -894,7 +882,6 @@ const CartPage: React.FC = () => {
 
         const consentTaken = profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true";
         if (!consentTaken && !skipConsentCheck) {
-          setConsentMobile(profile?.mobileConsent === true);
           setConsentEmail(profile?.emailConsent === true);
           setConsentError("");
           setConsentModalOpen(true);
@@ -1002,8 +989,8 @@ const CartPage: React.FC = () => {
   };
 
   const handleConsentConfirm = async () => {
-    if (!consentMobile && !consentEmail) {
-      setConsentError("Select mobile number, email address, or both, or choose Skip & continue.");
+    if (!consentEmail) {
+      setConsentError("Check the email address consent to be eligible for the lucky draw, or choose Skip & continue.");
       return;
     }
 
@@ -1011,7 +998,7 @@ const CartPage: React.FC = () => {
     setConsentError("");
     try {
       await saveUserConsent({
-        mobileConsent: consentMobile,
+        mobileConsent: false,
         emailConsent: consentEmail,
       });
       setConsentModalOpen(false);
@@ -1162,14 +1149,9 @@ const CartPage: React.FC = () => {
       />
       <ConsentModal
         isOpen={consentModalOpen}
-        mobileConsent={consentMobile}
         emailConsent={consentEmail}
         loading={consentLoading}
         error={consentError}
-        onMobileChange={(checked) => {
-          setConsentMobile(checked);
-          setConsentError("");
-        }}
         onEmailChange={(checked) => {
           setConsentEmail(checked);
           setConsentError("");
@@ -2183,14 +2165,18 @@ const CartPage: React.FC = () => {
                   <div className="grid grid-cols-1 gap-3">
                     {(["WALLET", "CASHFREE"] as const).map((mode) => {
                       const isWallet = mode === "WALLET";
-                      const isDisabled = isWallet && Boolean(campaignCtx);
+                      const isWalletZero = isWallet && (s.walletBalance === null || s.walletBalance <= 0);
+                      const isDisabled = isWallet && (Boolean(campaignCtx) || isWalletZero);
                       const isSelected = s.paymentMode === mode;
                       return (
                         <button
                           key={mode}
                           type="button"
                           disabled={isDisabled}
-                          onClick={() => patch({ paymentMode: mode, cartError: "" })}
+                          onClick={() => {
+                            if (isDisabled) return;
+                            patch({ paymentMode: mode, cartError: "" });
+                          }}
                           className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed opacity-60" : ""}`}
                         >
                           <div
@@ -2240,28 +2226,30 @@ const CartPage: React.FC = () => {
                 Order Summary
               </h2>
 
-              <div className="mb-4 rounded-xl border border-[#E8E0D5] bg-[#FAF8F5] px-3.5 py-3">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8A8A8A]">
-                    Payment Method
-                  </span>
-                  <span className="inline-flex items-center rounded-full bg-[#F5EDD6] px-2 py-0.5 text-[10px] font-bold text-[#8B6914]">
-                    Selected
-                  </span>
+              {s.step !== "CART" && (
+                <div className="mb-4 rounded-xl border border-[#E8E0D5] bg-[#FAF8F5] px-3.5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8A8A8A]">
+                      Payment Method
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-[#F5EDD6] px-2 py-0.5 text-[10px] font-bold text-[#8B6914]">
+                      Selected
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <span className="text-[13px] font-semibold text-[#1A1A1A]">
+                      {isOnlinePayment ? "Online Payment" : "OxyGold Wallet"}
+                    </span>
+                    <span className="text-right text-[11px] font-medium text-[#6B6B6B]">
+                      {isOnlinePayment ? (
+                        <span className="font-bold text-[#8B6914]">+2% fee applies</span>
+                      ) : (
+                        "No online payment fee"
+                      )}
+                    </span>
+                  </div>
                 </div>
-                <div className="mt-2 flex items-center justify-between gap-3">
-                  <span className="text-[13px] font-semibold text-[#1A1A1A]">
-                    {isOnlinePayment ? "Online Payment" : "OxyGold Wallet"}
-                  </span>
-                  <span className="text-right text-[11px] font-medium text-[#6B6B6B]">
-                    {isOnlinePayment ? (
-                      <span className="font-bold text-[#8B6914]">+2% fee applies</span>
-                    ) : (
-                      "No online payment fee"
-                    )}
-                  </span>
-                </div>
-              </div>
+              )}
 
               {/* Coupons & Offers Section — Modal Box Trigger */}
               <div className="mb-4 rounded-2xl border border-[#E8E0D5] bg-[#FAF8F5] p-3.5 shadow-2xs">
@@ -2451,7 +2439,7 @@ const CartPage: React.FC = () => {
                   </div>
                 )}
 
-                {onlinePaymentFee > 0 && (
+                {s.step !== "CART" && onlinePaymentFee > 0 && (
                   <div className="flex justify-between items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px]">
                     <span className="font-semibold text-[#8B6914]">Online payment fee <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold">2%</span></span>
                     <span className="font-bold text-[#8B6914]">
@@ -2465,7 +2453,7 @@ const CartPage: React.FC = () => {
                     Total To Pay
                   </span>
                   <span className="text-[18px] font-bold text-[#8B6914]">
-                    {formatINRPrecise(checkoutAmountDue)}
+                    {formatINRPrecise(s.step === "CART" ? amountDue : checkoutAmountDue)}
                   </span>
                 </div>
               </div>

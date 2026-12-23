@@ -1874,6 +1874,7 @@ export interface PublicParticipant {
 export interface PublishedWinner {
   rank: number;
   publicWinnerId: string;
+  winnerName?: string | null;
   maskedWinnerName: string;
   address?: string | null;
   rewardProductName: string;

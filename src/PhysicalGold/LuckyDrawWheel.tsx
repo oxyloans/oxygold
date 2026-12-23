@@ -9,14 +9,14 @@ export function buildWheelSlices(
   participants: PublicParticipant[],
   winner?: PublishedWinner,
 ): { slices: Array<{ id: string; label: string; isWinner: boolean }>; winnerIndex: number } {
-  const winnerLabel = winner?.maskedWinnerName || "Winner";
+  const winnerLabel = winner?.winnerName?.trim() || winner?.maskedWinnerName || "Winner";
   const winnerId = winner ? `win-${winner.rank}-${winner.publicWinnerId}` : "win-0";
   const pool: Array<{ id: string; label: string; isWinner: boolean }> = [];
   const seen = new Set<string>();
 
   for (const p of participants) {
     if (pool.length >= 7) break;
-    if (winner && p.maskedName === winner.maskedWinnerName && seen.size === 0) {
+    if (winner && (p.maskedName === winner.maskedWinnerName || (winner.winnerName && p.maskedName === winner.winnerName)) && seen.size === 0) {
       seen.add(p.maskedName);
       continue;
     }
@@ -181,7 +181,7 @@ export function LuckyDrawWheel({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: reduced ? 0 : 0.35 }}
         >
-          <Crown size={14} /> Winner: <strong>{winner.maskedWinnerName}</strong>
+          <Crown size={14} /> Winner: <strong>{winner.winnerName?.trim() || winner.maskedWinnerName}</strong>
         </motion.div>
       )}
     </div>

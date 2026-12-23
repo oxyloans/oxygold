@@ -2032,16 +2032,13 @@ const ProfilePage: React.FC = () => {
                                                 {getAnnouncementConsentLabel(s.announcementConsent)}
                                             </span>
                                         </div>
-                                        <div className="mt-3 grid gap-2 text-[12px] sm:grid-cols-2">
+                                        <div className="mt-3 text-[12px]">
                                             <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-2.5">
-                                                <span className="text-[#6B6258]">Name and mobile number</span>
-                                                <span className={`font-semibold ${s.announcementConsent.mobileConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
-                                                    {s.announcementConsent.mobileConsent ? "Included" : "Not included"}
-                                                </span>
-                                            </div>
-                                            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-2.5">
-                                                <span className="text-[#6B6258]">Email address</span>
-                                                <span className={`font-semibold ${s.announcementConsent.emailConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
+                                                <div>
+                                                    <span className="block font-medium text-[#1A1A1A]">Email address</span>
+                                                    <span className="block text-[11px] text-[#8A8A8A]">Used for lucky draw notifications and disclosures. Only users who enable email consent are eligible for the draw.</span>
+                                                </div>
+                                                <span className={`shrink-0 font-semibold ${s.announcementConsent.emailConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
                                                     {s.announcementConsent.emailConsent ? "Included" : "Not included"}
                                                 </span>
                                             </div>

@@ -51,9 +51,15 @@ export function countdownParts(target: string | null | undefined, now: number): 
   return { days: Math.floor(total / 86400), hours: Math.floor((total % 86400) / 3600), minutes: Math.floor((total % 3600) / 60), seconds: total % 60, total };
 }
 
+export function winnerDisplayName(
+  winner: Pick<PublishedWinner, "winnerName" | "maskedWinnerName"> | null | undefined,
+): string {
+  return winner?.winnerName?.trim() || winner?.maskedWinnerName?.trim() || "";
+}
+
 export function publishedWinners(result: PublicLuckyDrawResults | null, campaignId: number, drawId: number | null): PublishedWinner[] {
   if (!result || result.campaignId !== campaignId || result.luckyDrawId !== drawId || !Array.isArray(result.winners)) return [];
-  return result.winners.filter(w => w.rank > 0 && Boolean(w.publicWinnerId) && Boolean(w.maskedWinnerName) && Boolean(w.publishedAt)).sort((a, b) => a.rank - b.rank);
+  return result.winners.filter(w => w.rank > 0 && Boolean(w.publicWinnerId) && Boolean(winnerDisplayName(w)) && Boolean(w.publishedAt)).sort((a, b) => a.rank - b.rank);
 }
 
 // Use browser crypto; no additional uuid package required. Supports non-secure local development.

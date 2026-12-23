@@ -1057,6 +1057,7 @@ export default function CampaignPage() {
     if (!parsedCampaignId || !Number.isFinite(parsedCampaignId)) return;
     let active = true;
     let productsInitialized = false;
+    let lastCurrentDrawId: number | null = null;
     setDetailLoading(true);
     const requestedDraw = Number(searchParams.get("drawId")) || null;
     const watcher = watchCampaignAvailability(parsedCampaignId, async id => {
@@ -1094,7 +1095,17 @@ export default function CampaignPage() {
       setAvailabilityConfirmed(confirmed);
       if (d) {
         setDetail(d);
-        setSelectedDrawId(previous => d.luckyDrawSchedule?.some(row => row.drawId === previous)
+        const prior = lastCurrentDrawId;
+        const current = d.currentDrawId ?? null;
+        const schedule = d.luckyDrawSchedule ?? [];
+        const priorDate = schedule.find(row => row.drawId === prior)?.businessDate;
+        const query = new URLSearchParams(window.location.search);
+        const followInterval = priorDate && current && current !== prior &&
+          schedule.some(row => row.drawId === current && row.businessDate === priorDate) &&
+          !query.has("drawId") && query.get("view") !== "draw";
+        if (current) lastCurrentDrawId = current;
+        setSelectedDrawId(previous => followInterval && previous === prior ? current
+          : d.luckyDrawSchedule?.some(row => row.drawId === previous)
           ? previous : d.luckyDrawSchedule?.some(row => row.drawId === requestedDraw)
             ? requestedDraw : d.currentDrawId ?? d.luckyDrawSchedule?.[0]?.drawId ?? null);
       }
@@ -1490,7 +1501,7 @@ export default function CampaignPage() {
       <div className="og-section-head"><h2><Calendar size={18}/> Draw Schedule</h2><span className="og-muted">Select a draw</span></div>
       <div className="og-draw-tabs">{detail.luckyDrawSchedule.map(row => (
         <button type="button" key={row.drawId} aria-pressed={row.drawId === selectedDrawId} className={`og-draw-tab ${row.drawId === selectedDrawId ? "selected" : ""}`} onClick={() => selectDraw(row.drawId)}>
-          <span>Draw {row.sequenceNumber} - {fmtDate(row.businessDate)}</span><StagePill stage={selectedDrawStage(detail, row, now)} />
+          <span>Draw {row.sequenceNumber} - {fmtDateTime(row.scheduledDrawAt)}</span><StagePill stage={selectedDrawStage(detail, row, now)} />
         </button>
       ))}</div>
     </div>

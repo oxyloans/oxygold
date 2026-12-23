@@ -33,6 +33,7 @@ import {
   campaignCustomerStage,
   publishedWinners,
   selectedDrawStage,
+  winnerDisplayName,
 } from "./campaignCustomerUi";
 import { CampaignHeroCard, SafeImage, useServerClock } from "./CampaignHeroCard";
 import {
@@ -355,7 +356,7 @@ export const CampaignDashboardHero: React.FC<{
         const q = rankSearch.trim().toLowerCase();
         return (
           String(w.rank).includes(q) ||
-          w.maskedWinnerName.toLowerCase().includes(q) ||
+          winnerDisplayName(w).toLowerCase().includes(q) ||
           String(w.publicWinnerId).toLowerCase().includes(q) ||
           (w.rewardProductName || "").toLowerCase().includes(q)
         );
@@ -553,7 +554,7 @@ export const CampaignDashboardHero: React.FC<{
           if (winners.length > 1) setOpenDrawer("winners");
           else setModalWinnerInfo(buildIdentifiedWinner(activeFlipWinner, undefined, rewards));
         }}
-        aria-label={`Winner rank ${activeFlipWinner.rank}: ${activeFlipWinner.maskedWinnerName}`}
+        aria-label={`Winner rank ${activeFlipWinner.rank}: ${winnerDisplayName(activeFlipWinner)}`}
       >
         <AnimatePresence mode="wait">
           <motion.div
@@ -568,7 +569,7 @@ export const CampaignDashboardHero: React.FC<{
               <Crown size={12} /> #{activeFlipWinner.rank}
             </span>
             <span className="og-hero-flip-copy">
-              <strong>{activeFlipWinner.maskedWinnerName}</strong>
+              <strong>{winnerDisplayName(activeFlipWinner)}</strong>
               <small>Won {activeFlipWinner.rewardProductName}</small>
             </span>
             <ArrowRight size={15} className="og-hero-flip-arrow" />
@@ -753,7 +754,7 @@ export const CampaignDashboardHero: React.FC<{
                 aria-label="Open all winners"
               >
                 <Crown size={12} />
-                <strong>#{winners[inlineWinnerIdx % winners.length].rank} {winners[inlineWinnerIdx % winners.length].maskedWinnerName}</strong>
+                <strong>#{winners[inlineWinnerIdx % winners.length].rank} {winnerDisplayName(winners[inlineWinnerIdx % winners.length])}</strong>
                 <span>won {winners[inlineWinnerIdx % winners.length].rewardProductName}</span>
               </button>
             ) : stage === "AWAITING_RESULTS" ? (
@@ -846,7 +847,7 @@ export const CampaignDashboardHero: React.FC<{
                       <small>
                         {win ? (
                           <>
-                            <Crown size={10} /> {win.maskedWinnerName}
+                            <Crown size={10} /> {winnerDisplayName(win)}
                           </>
                         ) : (
                           `${r.weightGrams}g × ${r.quantity}`
@@ -946,12 +947,12 @@ export const CampaignDashboardHero: React.FC<{
                         <span className="og-winner-crown-badge"><Crown size={10} strokeWidth={2.4} /></span>
                       )}
                       <span className="og-hub-winner-initials">
-                        {w.maskedWinnerName.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase() || "W"}
+                        {winnerDisplayName(w).split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase() || "W"}
                       </span>
                     </span>
                     <div className="min-w-0 flex-1">
                       <strong className="flex items-center gap-1">
-                        <span className="truncate">{w.maskedWinnerName}</span>
+                        <span className="truncate">{winnerDisplayName(w)}</span>
                         {isMyRank && <em className="og-you-badge">YOU</em>}
                       </strong>
                       <small>Entry #{w.publicWinnerId}</small>
@@ -1054,7 +1055,7 @@ export const CampaignDashboardHero: React.FC<{
               <>
                 <span className="og-floating-icon is-gold"><Trophy size={13} /></span>
                 <span className="og-floating-copy">
-                  <strong>#{winners[0].rank} {winners[0].maskedWinnerName}</strong>
+                  <strong>#{winners[0].rank} {winnerDisplayName(winners[0])}</strong>
                   <small>Won {winners[0].rewardProductName} · {winners.length > 1 ? "View All Winners" : "View Winner"}</small>
                 </span>
               </>
