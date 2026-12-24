@@ -45,7 +45,7 @@ const PaymentMethod = ({ onDataPass }: { onDataPass: (data: any) => void }) => {
   useEffect(() => {
     if (timeLeft <= 0) {
       navigate("/buy-gold", {
-        state: { error: "Price lock expired. Please try again." },
+        state: { error: "Your price lock expired — please try again." },
       });
       return;
     }
@@ -639,7 +639,7 @@ const PaymentMethod = ({ onDataPass }: { onDataPass: (data: any) => void }) => {
                   {selectedMethod === "wallet" && !selectedWallet
                     ? "Please select a wallet to continue"
                     : timeLeft <= 0
-                      ? "Price lock expired. Please start over."
+                      ? "Your price lock expired — please start over."
                       : "Please accept the Terms & Conditions to continue"}
                 </div>
               )}

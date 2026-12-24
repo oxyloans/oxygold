@@ -327,7 +327,7 @@ const ConsentModal: React.FC<ConsentModalProps> = ({
             className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-            {loading ? "Saving consent..." : "Continue"}
+            {loading ? "Saving your consent..." : "Continue"}
           </button>
         </div>
       </div>
@@ -473,7 +473,7 @@ const CartPage: React.FC = () => {
       await applyCoupon(code);
       setCouponInput(code.trim().toUpperCase());
     } catch (err: any) {
-      setCouponError(err.message || "Failed to apply coupon.");
+      setCouponError(err.message || "Couldn't apply that coupon — please check the code and try again.");
     } finally {
       setIsApplyingCoupon(false);
     }
@@ -489,7 +489,7 @@ const CartPage: React.FC = () => {
       setCouponInput(code.trim().toUpperCase());
       setIsCouponsModalOpen(false);
     } catch (err: any) {
-      setCouponError(err.message || "Failed to apply coupon.");
+      setCouponError(err.message || "Couldn't apply that coupon — please check the code and try again.");
     } finally {
       setIsApplyingCoupon(false);
     }
@@ -815,7 +815,7 @@ const CartPage: React.FC = () => {
       patch({
         cartError:
           campaignAnalysis.blockingReason ||
-          "Cart is not eligible for campaign checkout.",
+          "Your cart isn't ready for Lucky Draw checkout yet.",
       });
       return;
     }
@@ -830,7 +830,7 @@ const CartPage: React.FC = () => {
 
     if (s.paymentMode === "WALLET") {
       if (s.walletBalance === null) {
-        patch({ cartError: "Wallet balance is unavailable. Please refresh and try again." });
+        patch({ cartError: "We couldn't read your wallet balance — please refresh and try again." });
         return;
       }
       if (s.walletBalance < amountDue) {
@@ -849,7 +849,7 @@ const CartPage: React.FC = () => {
   const executeCheckout = async (skipConsentCheck = false) => {
     if (s.paymentMode === "WALLET") {
       if (s.walletBalance === null) {
-        patch({ cartError: "Wallet balance is unavailable. Please refresh and try again." });
+        patch({ cartError: "We couldn't read your wallet balance — please refresh and try again." });
         return;
       }
       if (s.walletBalance < amountDue) {
@@ -866,7 +866,7 @@ const CartPage: React.FC = () => {
     try {
       const userId = JSON.parse(stored)?.data?.userId;
       if (!userId) {
-        alert("Session expired. Please login again.");
+        alert("Your session timed out — please sign in again.");
         return;
       }
 
@@ -916,7 +916,7 @@ const CartPage: React.FC = () => {
           patch({
             cartError:
               freshCheck.blockingReason ||
-              "Cart is not eligible for campaign checkout.",
+              "Your cart isn't ready for Lucky Draw checkout yet.",
             loadingCheckout: false,
           });
           return;
@@ -983,14 +983,14 @@ const CartPage: React.FC = () => {
         }
       }
     } catch (err: any) {
-      alert(err.message || "Checkout failed. Please try again.");
+      alert(err.message || "Checkout didn't go through — please try again.");
       patch({ loadingCheckout: false });
     }
   };
 
   const handleConsentConfirm = async () => {
     if (!consentEmail) {
-      setConsentError("Check the email address consent to be eligible for the lucky draw, or choose Skip & continue.");
+      setConsentError("Tick the email consent to join the Lucky Draw, or choose Skip & continue.");
       return;
     }
 
@@ -1004,7 +1004,7 @@ const CartPage: React.FC = () => {
       setConsentModalOpen(false);
       await executeCheckout();
     } catch (err: any) {
-      setConsentError(err?.message || "Unable to save consent. Please try again.");
+      setConsentError(err?.message || "We couldn't save your consent — please try again.");
     } finally {
       setConsentLoading(false);
     }
@@ -1043,7 +1043,7 @@ const CartPage: React.FC = () => {
         );
       }
     } catch (err: any) {
-      alert(err.message || "Confirmation failed. Please try again.");
+      alert(err.message || "We couldn't confirm your order — please try again.");
     } finally {
       patch({ loadingCheckout: false, confirmOrderModalOpen: false });
     }
@@ -1185,7 +1185,7 @@ const CartPage: React.FC = () => {
         confirmLabel="Confirm & Pay"
         confirmClassName="bg-[#8B6914] text-white hover:bg-[#7A5C10]"
         description={
-          <p>Please review your order summary to proceed with payment.</p>
+          <p>Please check your order summary, then continue to payment.</p>
         }
       />
       <SuccessModal
@@ -1209,7 +1209,7 @@ const CartPage: React.FC = () => {
         title="Complete Your Profile"
         confirmLabel="Go to Profile"
         confirmClassName="bg-[#8B6914] text-white hover:bg-[#7A5C10]"
-        description={<p>We need your profile details to process this order.</p>}
+        description={<p>We just need your profile details to place this order.</p>}
       />
 
       {/* GST Rate & Discount Breakdown Modal */}
@@ -1709,10 +1709,10 @@ const CartPage: React.FC = () => {
                   {campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
                     ? campaignAnalysis.blockingReason
                     : !progress
-                      ? "Draw progress is not available yet. Only verified payments count."
+                      ? "Draw progress isn't ready yet — only verified payments count. 🪙"
                       : progress.cumulative
                         ? `${progress.verified}g verified in this draw + ${Number(cartGrams.toFixed(6))}g in your cart. You can buy in smaller orders before this draw closes.`
-                        : "Only this order counts toward the minimum. Payment must be verified."}
+                        : "Only this order counts toward the minimum, once your payment is verified."}
                 </p>
                 {progress && campaignAnalysis?.canCheckoutForCampaign && (() => {
                   const pct = Math.min(100, (progress.total / progress.minimum) * 100);
