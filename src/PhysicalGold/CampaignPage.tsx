@@ -1639,6 +1639,9 @@ export default function CampaignPage() {
                 </div>
                 {(detail.description || detail.sponsorName || detail.sponsorDetails) && <div className="og-campaign-description">{detail.description && <p>{stripMarkdown(detail.description)}</p>}{detail.sponsorName && <span>Sponsored by <strong>{detail.sponsorName}</strong></span>}{detail.sponsorDetails && <p>{stripMarkdown(detail.sponsorDetails)}</p>}</div>}
                 {detail.availabilityMessage && <div className={`og-notice ${isOpen ? "positive" : ""}`}><Info size={18}/><span>{detail.availabilityMessage}</span></div>}
+                {/* Rules & how-it-works surfaced at the top so buyers read them before purchasing. */}
+                <HowToParticipatePanel minimumWeightGrams={detail.minimumWeightGrams} />
+                {detail.termsAndConditions && <section className="og-panel og-terms"><button className="og-terms-toggle" type="button" aria-expanded={showTerms} onClick={() => setShowTerms(v => !v)}><span><ShieldCheck size={20}/> Terms &amp; Conditions</span>{showTerms ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}</button>{showTerms && <p>{stripMarkdown(detail.termsAndConditions)}</p>}</section>}
                 <EligibleProductsSection
                   eligibleProducts={eligibleProducts}
                   eligibleProductsTotal={eligibleProductsTotal}
@@ -1676,8 +1679,6 @@ export default function CampaignPage() {
                     <MyPurchasesPanel purchases={myPurchases} loading={myPurchasesLoading} error={myPurchasesError} />
                   </>
                 )}
-                <HowToParticipatePanel minimumWeightGrams={detail.minimumWeightGrams} />
-                {detail.termsAndConditions && <section className="og-panel og-terms"><button className="og-terms-toggle" type="button" aria-expanded={showTerms} onClick={() => setShowTerms(v => !v)}><span><ShieldCheck size={20}/> Terms &amp; Conditions</span>{showTerms ? <ChevronUp size={18}/> : <ChevronDown size={18}/>}</button>{showTerms && <p>{stripMarkdown(detail.termsAndConditions)}</p>}</section>}
               </>
             )}
           </div>
@@ -1957,7 +1958,7 @@ function RewardPanel({rewards, onPreviewImage}: {rewards: RankReward[]; onPrevie
 }
 function HowToParticipatePanel({ minimumWeightGrams }: { minimumWeightGrams?: number }) {
   const steps = [
-    { icon: ShoppingBag, text: "Choose from eligible gold or silver products above" },
+    { icon: ShoppingBag, text: "Choose from the eligible gold or silver products below" },
     { icon: ShoppingCart, text: minimumWeightGrams != null ? `Purchase at least ${minimumWeightGrams}g within the campaign window` : "Complete a qualifying purchase within the window" },
     { icon: ShieldCheck, text: "Complete checkout and payment verification" },
     { icon: Ticket, text: "Receive your verified lucky draw entry code" },
