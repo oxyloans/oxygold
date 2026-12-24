@@ -990,7 +990,10 @@ export const verifyPan = async (payload: VerifyPanPayload) => {
 
 export const createOrder = async (orderData: {
   userId: number;
-  addressId: number;
+  // Required for home delivery; omitted for self-pickup.
+  addressId?: number | null;
+  // DELIVERY (default on the server if omitted) or SELF_PICKUP.
+  collectionType?: "DELIVERY" | "SELF_PICKUP";
   notes: string;
   paymentMode: "WALLET" | "CASHFREE" | "COD";
   returnUrl?: string;

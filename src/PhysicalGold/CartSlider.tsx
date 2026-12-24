@@ -29,6 +29,7 @@ import {
   Tag,
   CheckCircle2,
   Plus,
+  Truck,
   PartyPopper,
   Gem,
   Pencil,
@@ -84,9 +85,19 @@ interface Address {
   longitude: string;
 }
 
+// Single OXYGOLD self-pickup centre shown at checkout. The server keeps the
+// authoritative copy (oxygold.pickup.*); keep this text in step with it.
+const PICKUP_CENTRE = {
+  name: "OXYGOLD.AI — Miyapur Metro",
+  address:
+    "AI Research Center, Entrance D, SE02 Concourse, Miyapur Metro Station, Hyderabad, Telangana 500049",
+  timing: "Collect same day or next day. Please carry a valid photo ID.",
+};
+
 interface PageState {
   addresses: Address[];
   selectedAddressId: string;
+  collectionType: "DELIVERY" | "SELF_PICKUP";
   paymentMode: "WALLET" | "CASHFREE";
   walletBalance: number | null;
   loadingAddresses: boolean;
@@ -597,6 +608,7 @@ const CartPage: React.FC = () => {
   const [s, setS] = useState<PageState>({
     addresses: [],
     selectedAddressId: "",
+    collectionType: "DELIVERY",
     paymentMode: "CASHFREE",
     walletBalance: null,
     loadingAddresses: false,
@@ -817,7 +829,8 @@ const CartPage: React.FC = () => {
   }, [patch]);
 
   const handleCheckoutClick = () => {
-    if (!s.selectedAddressId) return;
+    // Self-pickup needs no delivery address; delivery still requires one.
+    if (s.collectionType === "DELIVERY" && !s.selectedAddressId) return;
     if (campaignCtx && campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign) {
       patch({
         cartError:
@@ -936,7 +949,10 @@ const CartPage: React.FC = () => {
 
       const res = await createOrder({
         userId,
-        addressId: parseInt(s.selectedAddressId),
+        collectionType: s.collectionType,
+        ...(s.collectionType === "DELIVERY"
+          ? { addressId: parseInt(s.selectedAddressId) }
+          : {}),
         notes: campaignCtx
           ? `Campaign Order (#${campaignCtx.campaignId})`
           : "Physical Gold Order",
@@ -1929,7 +1945,59 @@ const CartPage: React.FC = () => {
               </>
             ) : (
               <div className="space-y-5">
-                {/* Delivery Address */}
+                {/* How would you like to receive the order? */}
+                <div className="bg-white border border-[#E8E0D5] rounded-xl p-4 shadow-2xs">
+                  <h3 className="text-[14px] font-semibold text-[#1A1A1A] mb-3">
+                    How would you like to receive your order?
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => patch({ collectionType: "DELIVERY", cartError: "" })}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold transition cursor-pointer ${s.collectionType === "DELIVERY" ? "border-[#8B6914] bg-[#F5EDD6]/40 text-[#7A5600]" : "border-[#E8E0D5] text-[#1A1A1A] hover:border-[#C9B87A]"}`}
+                    >
+                      <Truck size={15} /> Home Delivery
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        patch({ collectionType: "SELF_PICKUP", selectedAddressId: "", cartError: "" });
+                        void refreshCart("");
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold transition cursor-pointer ${s.collectionType === "SELF_PICKUP" ? "border-[#8B6914] bg-[#F5EDD6]/40 text-[#7A5600]" : "border-[#E8E0D5] text-[#1A1A1A] hover:border-[#C9B87A]"}`}
+                    >
+                      <MapPin size={15} /> Self-Pickup
+                    </button>
+                  </div>
+                </div>
+
+                {s.collectionType === "SELF_PICKUP" ? (
+                  <div className="bg-white border border-[#E8E0D5] rounded-xl p-5 shadow-2xs">
+                    <h3 className="text-[14px] font-semibold text-[#1A1A1A] mb-3">
+                      Pickup Location
+                    </h3>
+                    <div className="rounded-xl border border-[#C9B87A]/50 bg-[#F5EDD6]/30 p-4">
+                      <div className="flex items-start gap-2.5">
+                        <MapPin size={17} className="shrink-0 text-[#8B6914] mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-[#1A1A1A]">
+                            {PICKUP_CENTRE.name}
+                          </p>
+                          <p className="text-[12px] text-[#5A5248] mt-0.5">
+                            {PICKUP_CENTRE.address}
+                          </p>
+                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#8B6914]/10 px-2.5 py-1 text-[11px] font-semibold text-[#7A5600]">
+                            <Clock size={12} /> {PICKUP_CENTRE.timing}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-[11px] text-[#8A8A8A]">
+                      No delivery fee for self-pickup. We'll message you when your
+                      order is ready to collect. 🪙
+                    </p>
+                  </div>
+                ) : (
                 <div className="bg-white border border-[#E8E0D5] rounded-xl p-5 shadow-2xs">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-[14px] font-semibold text-[#1A1A1A]">
@@ -1952,6 +2020,14 @@ const CartPage: React.FC = () => {
                     <span>Delivery will take</span>
                     <span className="rounded-full bg-[#8B6914] px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-white">
                       10–14 DAYS
+                    </span>
+                  </div>
+                  <div className="mb-4 flex items-center gap-1.5 text-[11px] text-[#8A8A8A]">
+                    <Truck size={13} className="shrink-0 text-[#8B6914]" />
+                    <span>
+                      Delivered by our partner{" "}
+                      <span className="font-semibold text-[#7A5600]">Sequel</span>{" "}
+                      — fully insured from pickup to your door.
                     </span>
                   </div>
                   <div className="space-y-2 max-h-[19rem] overflow-y-auto pr-1.5 overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#D1C7BB_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[#F5F2EE] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D1C7BB] [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#8B6914]">
@@ -2074,6 +2150,7 @@ const CartPage: React.FC = () => {
                     </button>
                   )}
                 </div>
+                )}
 
                 {/* Order Items Review (Placed below Delivery Address during Checkout) */}
                 <div className="bg-white border border-[#E8E0D5] rounded-xl p-5 shadow-2xs">
@@ -2382,13 +2459,14 @@ const CartPage: React.FC = () => {
                 <div>
                   <div className="flex justify-between items-center text-[12px]">
                     <span className="text-[#8A8A8A]">
-                      Delivery
-                      {deliveryDistanceKm !== null && deliveryDistanceKm > 0
-                        ? ` (${deliveryDistanceKm} km)`
-                        : ""}
+                      {s.collectionType === "SELF_PICKUP"
+                        ? "Self-Pickup"
+                        : `Delivery${deliveryDistanceKm !== null && deliveryDistanceKm > 0 ? ` (${deliveryDistanceKm} km)` : ""}`}
                     </span>
                     <span className="font-medium text-[#1A1A1A]">
-                      ₹{deliveryFee.toLocaleString("en-IN")}
+                      {s.collectionType === "SELF_PICKUP"
+                        ? "FREE"
+                        : `₹${deliveryFee.toLocaleString("en-IN")}`}
                     </span>
                   </div>
                   {ratePerKm !== null &&
@@ -2513,7 +2591,7 @@ const CartPage: React.FC = () => {
                                             </div>
                                         )}
                                         <button
-                                            disabled={!s.selectedAddressId || s.loadingCheckout || !!missingLocation || hasInactiveCartItems}
+                                            disabled={(s.collectionType === "DELIVERY" && !s.selectedAddressId) || s.loadingCheckout || !!missingLocation || hasInactiveCartItems}
                                             onClick={handleCheckoutClick}
                                             className="w-full py-2.5 rounded-lg bg-[#8B6914] text-white text-[13px] font-medium hover:bg-[#7A5C10] transition disabled:opacity-50 flex items-center justify-center cursor-pointer"
                                         >
