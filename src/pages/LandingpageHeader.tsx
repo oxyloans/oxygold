@@ -110,12 +110,7 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
       return;
     }
     if (targetId === "gold-insights") {
-      navigate(
-        TokenManager.getInstance().isLoggedIn()
-          ? "/gold-insights"
-          : "/login",
-        { state: { redirectTo: "/gold-insights" } },
-      );
+      navigate("/gold-insights");
       return;
     }
     const onLanding = location.pathname === "/" || location.pathname === "/oxygold";
