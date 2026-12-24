@@ -1760,28 +1760,6 @@ const CartPage: React.FC = () => {
                 Continue as Standard Order
               </button>
             </div>
-            {campaignAnalysis?.ineligibleItems.length ? (
-              <div className="mt-2.5 pt-2.5 border-t border-amber-200 space-y-1.5">
-                <div className="font-semibold text-[11px]">
-                  Items not eligible for this draw:
-                </div>
-                {campaignAnalysis.ineligibleItems.map((item) => (
-                  <div
-                    key={String(item.variantId)}
-                    className="flex items-center justify-between gap-2 bg-white/80 px-2.5 py-1.5 rounded-lg"
-                  >
-                    <span className="truncate font-medium">{item.productName}</span>
-                    <button
-                      type="button"
-                      onClick={() => void removeFromCart(String(item.variantId))}
-                      className="text-rose-700 font-semibold hover:underline shrink-0"
-                    >
-                      Remove item
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : null}
           </div>
         )}
 

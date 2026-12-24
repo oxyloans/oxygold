@@ -88,6 +88,7 @@ export interface CampaignConfiguration {
   dailyDrawDayOffset: number;
   scheduleMode?: 'DAILY_FIXED' | 'ROLLING_DAILY' | 'INTERVAL';
   drawIntervalMinutes?: number | null;
+  windowLengthMinutes?: number | null;
   includePreviousWinners?: boolean;
   eligibilityMode: EligibilityMode;
   minimumWeightGrams: number;
@@ -503,6 +504,7 @@ export interface CampaignConfigWrite {
   dailyDrawDayOffset: number;
   scheduleMode?: 'DAILY_FIXED' | 'ROLLING_DAILY' | 'INTERVAL';
   drawIntervalMinutes?: number | null;
+  windowLengthMinutes?: number | null;
   includePreviousWinners: boolean;
   drawExecutionMode: 'AUTOMATIC' | 'MANUAL';
   announcementIntervalSeconds: number | null;

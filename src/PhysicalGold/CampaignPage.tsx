@@ -1101,7 +1101,8 @@ export default function CampaignPage() {
         const priorDate = schedule.find(row => row.drawId === prior)?.businessDate;
         const query = new URLSearchParams(window.location.search);
         const followInterval = priorDate && current && current !== prior &&
-          schedule.some(row => row.drawId === current && row.businessDate === priorDate) &&
+          schedule.some(row => row.drawId === current && (row.businessDate === priorDate ||
+            Date.parse(row.scheduledDrawAt) - Date.parse(row.purchaseOpensAt) === 86_400_000)) &&
           !query.has("drawId") && query.get("view") !== "draw";
         if (current) lastCurrentDrawId = current;
         setSelectedDrawId(previous => followInterval && previous === prior ? current
@@ -1401,7 +1402,7 @@ export default function CampaignPage() {
     navigate(`/physical-gold/campaigns/${c.campaignId}?view=${customerStage === "ACTIVE" || customerStage === "UPCOMING" ? "details" : "draw"}`);
     window.scrollTo({ top: 0, behavior: "auto" });
   };
-  const selectDraw = (drawId: number) => {
+  const selectDraw = (drawId: number, view?: "details" | "draw") => {
     setParticipation(null);
     setDrawResults(null);
     setPublicParticipants([]);
@@ -1409,6 +1410,7 @@ export default function CampaignPage() {
     setSelectedDrawId(drawId);
     const params = new URLSearchParams(searchParams);
     params.set("drawId", String(drawId));
+    if (view) params.set("view", view);
     setSearchParams(params, { replace: true });
   };
   const loadMore = (fn: () => void, loading: boolean, text: string) => (
@@ -1418,6 +1420,9 @@ export default function CampaignPage() {
   const drawAt = selectedScheduleRow?.scheduledDrawAt || detail?.currentScheduledDrawAt;
   const opensAt = selectedScheduleRow?.purchaseOpensAt || detail?.purchaseStartsAt;
   const closesAt = selectedScheduleRow?.purchaseClosesAt || detail?.purchaseEndsAt;
+  const rollingDay = Boolean(drawAt && opensAt && Date.parse(drawAt) - Date.parse(opensAt) === 86_400_000);
+  const effectiveOpen = rollingDay && detail?.purchaseStartsAt && opensAt &&
+    Date.parse(detail.purchaseStartsAt) > Date.parse(opensAt) ? detail.purchaseStartsAt : opensAt;
   const shopProducts = () => document.getElementById("qualifying-products")?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   const openWinnerFromParticipant = (p: PublicParticipant) => {
@@ -1569,7 +1574,7 @@ export default function CampaignPage() {
                     </div>
                   </div>
                 </section>
-                {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} onIdentifyWinner={(info) => setIdentifiedWinner(info)} /> :
+                {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} onIdentifyWinner={(info) => setIdentifiedWinner(info)} onSelectDraw={selectDraw} onExploreCampaigns={backToRewards} /> :
                   <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={28}/></div><h2>{stage === "COMPLETED" ? "Campaign Completed" : "Lucky Draw Schedule"}</h2><p>{detail.availabilityMessage || "No draw has been scheduled for this campaign."}</p></section>}
                 {participantsPanel}
                 {rewards.length > 0 && (
@@ -1589,7 +1594,7 @@ export default function CampaignPage() {
                   campaign={detail}
                   banners={banners}
                   stage={stage}
-                  opensAt={opensAt}
+                  opensAt={effectiveOpen}
                   closesAt={closesAt}
                   now={now}
                   chips={[
@@ -1619,7 +1624,7 @@ export default function CampaignPage() {
                   }
                 />
                 <div className="og-facts">
-                  <Fact icon={<Calendar size={21}/>} label="Purchase Period"><strong>{fmtDateTime(opensAt)}</strong><small>to {fmtDateTime(closesAt)}</small></Fact>
+                  <Fact icon={<Calendar size={21}/>} label={rollingDay && effectiveOpen === opensAt ? "24-hour buying window" : "Purchase Period"}><strong>{fmtDateTime(effectiveOpen)}</strong><small>{rollingDay ? 'until draw at ' : 'to '}{fmtDateTime(rollingDay ? drawAt : closesAt)}</small></Fact>
                   <Fact icon={<ShoppingBag size={21}/>} label="Minimum Purchase"><strong>{detail.minimumWeightGrams} grams</strong><small>{detail.eligibilityMode === "CUMULATIVE" ? "Cumulative" : detail.eligibilityMode === "SINGLE_ORDER" ? "Single order" : detail.eligibilityMode}</small></Fact>
                   <Fact icon={<Trophy size={21}/>} label="Lucky Winners"><strong>{selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount} {(selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount) === 1 ? "Winner" : "Winners"}</strong></Fact>
                   <Fact icon={<Clock size={21}/>} label="Scheduled Draw"><strong>{fmtDateTime(drawAt)}</strong><small>Indian Standard Time</small></Fact>
@@ -2229,8 +2234,8 @@ function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSel
   );
 }
 
-function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh, onIdentifyWinner}: {
-  campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;onIdentifyWinner?:(info:IdentifiedWinnerInfo)=>void;
+function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh, onIdentifyWinner, onSelectDraw, onExploreCampaigns}: {
+  campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;onIdentifyWinner?:(info:IdentifiedWinnerInfo)=>void;onSelectDraw?:(drawId:number, view?:"details"|"draw")=>void;onExploreCampaigns?:()=>void;
 }) {
   const reduced = useReducedMotion();
   const winners = useMemo(() => publishedWinners(results,campaign.campaignId,drawId),[results,campaign.campaignId,drawId]);
@@ -2285,8 +2290,22 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
   const drawAt = row?.scheduledDrawAt || campaign.currentScheduledDrawAt;
   const drawAtMs = drawAt ? new Date(drawAt).getTime() : NaN;
   const time = countdownParts(drawAt, now);
+  const totalParticipantsCount = results?.totalEligibleEntries ?? participantsTotal;
   const waiting = !rolling && winners.length === 0;
   const resultComplete = stage === "COMPLETED" || (results != null && results.winnersRemaining === 0 && results.totalWinners > 0);
+  const noEligibleParticipants = resultComplete && waiting && !loading && !resultsError && totalParticipantsCount === 0;
+  const nextOpenDraw = useMemo(() => {
+    const schedule = campaign.luckyDrawSchedule ?? [];
+    const active = schedule.find(
+      (d) => d.drawId !== drawId && selectedDrawStage(campaign, d, now) === "ACTIVE"
+    );
+    if (active) return { row: active, stage: "ACTIVE" as CustomerStage };
+    const upcoming = schedule.find(
+      (d) => d.drawId !== drawId && selectedDrawStage(campaign, d, now) === "UPCOMING"
+    );
+    if (upcoming) return { row: upcoming, stage: "UPCOMING" as CustomerStage };
+    return null;
+  }, [campaign, drawId, now]);
   const revealComplete = winners.length > 0 && signature === revealed && !rolling;
   const past = !time || time.total === 0;
   const elapsedMs = past && Number.isFinite(drawAtMs) ? Math.max(0, now - drawAtMs) : 0;
@@ -2300,15 +2319,17 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
       : revealPhase === "slow"
         ? "Closing in on the result…"
         : "Revealing the winner…"
-    : stage === "COMPLETED" && waiting
-      ? "Results not published"
-      : !past
-        ? isFinalMinute
-          ? "Draw Opening Soon!"
-          : "Awaiting Lucky Draw"
-        : drawing
-          ? "Draw in progress"
-          : "Awaiting Results";
+    : noEligibleParticipants
+      ? "No Eligible Participants"
+      : stage === "COMPLETED" && waiting
+        ? "Results not published"
+        : !past
+          ? isFinalMinute
+            ? "Draw Opening Soon!"
+            : "Awaiting Lucky Draw"
+          : drawing
+            ? "Draw in progress"
+            : "Awaiting Results";
 
   const beaconLabel = rolling
     ? revealPhase === "lock" ? "VERIFIED RESULT" : "REVEAL LIVE"
@@ -2318,9 +2339,11 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
         ? "OPENING SHORTLY"
         : past && !resultComplete
           ? "AWAITING PUBLICATION"
-          : resultComplete
-            ? "DRAW CLOSED"
-            : "SCHEDULED DRAW";
+          : noEligibleParticipants
+            ? "DRAW DROPPED"
+            : resultComplete
+              ? "DRAW CLOSED"
+              : "SCHEDULED DRAW";
 
   const visiblePeople = participants.slice(0, Math.min(participants.length, 5));
   const marqueeSource = participants.slice(0, 12);
@@ -2380,6 +2403,26 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
               {!past ? <>
                 <p>{isFinalMinute ? "Draw window is about to open — stay right here!" : "The draw is scheduled to start in"}</p>
                 <Countdown target={drawAt} now={now}/>
+              </> : noEligibleParticipants ? <>
+                <p>
+                  {nextOpenDraw
+                    ? "There were no eligible participants for this draw, so the draw has been dropped. Another draw is available — participate now for a lucky chance to win!"
+                    : "There were no eligible participants for this draw, so the draw has been dropped. Explore our other active campaigns for a lucky chance to win!"}
+                </p>
+                <div className="og-draw-status-row">
+                  <div className="og-wait-status">
+                    <AlertCircle size={16}/> Draw dropped · 0 eligible participants
+                  </div>
+                </div>
+                {nextOpenDraw && onSelectDraw ? (
+                  <button type="button" className="og-button og-gold" onClick={() => onSelectDraw(nextOpenDraw.row.drawId, "details")}>
+                    <Ticket size={15}/> {nextOpenDraw.stage === "ACTIVE" ? `Participate in Draw ${nextOpenDraw.row.sequenceNumber}` : `View Draw ${nextOpenDraw.row.sequenceNumber}`}
+                  </button>
+                ) : onExploreCampaigns ? (
+                  <button type="button" className="og-button og-gold" onClick={onExploreCampaigns}>
+                    <Trophy size={15}/> Explore Other Campaigns
+                  </button>
+                ) : null}
               </> : <>
                 <p>{resultComplete ? "No winner information has been published for this draw." : "The scheduled draw time has passed. Watching live for the official winner announcement."}</p>
                 <div className="og-draw-status-row">
@@ -2418,11 +2461,15 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
                 <div className="og-reel">{visiblePeople.map(p => <div className="og-reel-person" key={p.publicParticipantId}><Avatar name={p.maskedName}/><strong>{p.maskedName}</strong><small>#{p.publicParticipantId}</small></div>)}</div>
               ) : null}
 
-              <small>{resultsError ? "Results could not be refreshed. Please try again." : "Results refresh automatically."}</small>
+              {!noEligibleParticipants && (
+                <>
+                  <small>{resultsError ? "Results could not be refreshed. Please try again." : "Results refresh automatically."}</small>
 
-              <button type="button" className="og-button og-draw-refresh" onClick={onRefresh}>
-                <RefreshCw size={15} className={loading ? "animate-spin" : ""}/> Refresh Results
-              </button>
+                  <button type="button" className="og-button og-draw-refresh" onClick={onRefresh}>
+                    <RefreshCw size={15} className={loading ? "animate-spin" : ""}/> Refresh Results
+                  </button>
+                </>
+              )}
             </>}
           </div>
         </div>
