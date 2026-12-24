@@ -1831,6 +1831,31 @@ export const claimPrize = async (winnerId: number, payload: {
     }),
   );
 
+// Per-campaign winner-display consent (DPDP).
+export interface CampaignConsentStatus {
+  campaignId: number;
+  consented: boolean;
+  mobileConsent: boolean | null;
+  emailConsent: boolean | null;
+  noticeVersion: string | null;
+}
+
+export const fetchCampaignConsent = async (campaignId: number) =>
+  readApiResponse<CampaignConsentStatus>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/consent`, { cache: "no-store" }),
+  );
+
+export const saveCampaignConsent = async (
+  campaignId: number,
+  consent: { mobileConsent: boolean; emailConsent: boolean; noticeVersion?: string },
+) =>
+  readApiResponse<CampaignConsentStatus>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/consent`, {
+      method: "POST",
+      body: JSON.stringify(consent),
+    }),
+  );
+
 export interface MyEntry {
   campaignId: number;
   campaignName: string;

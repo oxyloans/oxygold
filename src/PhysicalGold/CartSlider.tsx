@@ -65,6 +65,8 @@ import {
     confirmOrder,
     getUserProfile,
     saveUserConsent,
+    fetchCampaignConsent,
+    saveCampaignConsent,
     fetchGoldSilverRateBreakdown,
     isEntityActive,
     GoldSilverRateBreakdown
@@ -900,13 +902,32 @@ const CartPage: React.FC = () => {
         }
         setTestuser(profile?.testUser || false);
 
-        const consentTaken = profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true";
-        if (!consentTaken && !skipConsentCheck) {
-          setConsentEmail(profile?.emailConsent === true);
-          setConsentError("");
-          setConsentModalOpen(true);
-          patch({ loadingCheckout: false });
-          return;
+        // Winner-display consent. For a campaign checkout we require consent for THIS
+        // campaign (per-campaign, DPDP); otherwise we fall back to the per-user flag.
+        if (!skipConsentCheck) {
+          let needConsent: boolean;
+          if (campaignCtx) {
+            let alreadyConsented = false;
+            try {
+              const cc = await fetchCampaignConsent(campaignCtx.campaignId);
+              alreadyConsented = cc?.consented === true;
+              setConsentEmail(cc?.emailConsent === true || profile?.emailConsent === true);
+            } catch {
+              // If the status check fails, ask anyway (pre-ticked from the profile).
+              setConsentEmail(profile?.emailConsent === true);
+            }
+            needConsent = !alreadyConsented;
+          } else {
+            const consentTaken = profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true";
+            setConsentEmail(profile?.emailConsent === true);
+            needConsent = !consentTaken;
+          }
+          if (needConsent) {
+            setConsentError("");
+            setConsentModalOpen(true);
+            patch({ loadingCheckout: false });
+            return;
+          }
         }
       } catch {
         patch({ profileReminderOpen: true, loadingCheckout: false });
@@ -1020,10 +1041,19 @@ const CartPage: React.FC = () => {
     setConsentLoading(true);
     setConsentError("");
     try {
-      await saveUserConsent({
-        mobileConsent: false,
-        emailConsent: consentEmail,
-      });
+      if (campaignCtx) {
+        // Record consent for THIS campaign (keeps the per-user profile in sync too).
+        await saveCampaignConsent(campaignCtx.campaignId, {
+          mobileConsent: false,
+          emailConsent: consentEmail,
+          noticeVersion: "v1",
+        });
+      } else {
+        await saveUserConsent({
+          mobileConsent: false,
+          emailConsent: consentEmail,
+        });
+      }
       setConsentModalOpen(false);
       await executeCheckout();
     } catch (err: any) {
