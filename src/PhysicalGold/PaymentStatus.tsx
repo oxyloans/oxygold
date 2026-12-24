@@ -227,8 +227,8 @@ const PaymentStatusPage: React.FC = () => {
                             {isLuckyDrawEligible && campaignEligibility && (() => {
                                 const name = campaignEligibility.campaignName.trim();
                                 const headline = /lucky\s*draw/i.test(name)
-                                    ? `You are eligible for ${name}`
-                                    : `You are eligible for ${name} lucky draw`;
+                                    ? `You're in the ${name}!`
+                                    : `You're in the ${name} lucky draw!`;
                                 return (
                                     <motion.div
                                         initial={reducedMotion ? false : { opacity: 0, y: 14, scale: 0.96 }}
@@ -306,7 +306,7 @@ const PaymentStatusPage: React.FC = () => {
                                 </p>
                             )}
                             {campaignEligibility?.status === "PENDING_PAYMENT" && (
-                                <p role="status">Campaign entry is awaiting payment verification.</p>
+                                <p role="status">Your draw entry is being confirmed — just finishing payment verification.</p>
                             )}
                             {campaignOrder && (
                                 <CampaignEntryMint
