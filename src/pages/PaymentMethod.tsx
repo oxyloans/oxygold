@@ -1,3 +1,8 @@
+/*
+ * Launch copy pass — 24 Dec 2026 (Rama + Claude), commit 58cd3b8.
+ * Payment-screen wording simplified (price-lock messages). ONLY visible
+ * strings changed — no logic, props, API fields or routes were touched.
+ */
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import TermsModal from "../components/TermsModal";

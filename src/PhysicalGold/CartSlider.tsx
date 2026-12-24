@@ -1,3 +1,10 @@
+/*
+ * Launch copy pass — 24 Dec 2026 (Rama + Claude), commit 58cd3b8.
+ * Cart & checkout wording simplified and made friendlier: coupon / wallet /
+ * session / checkout / consent error toasts and order-summary prompts.
+ * ONLY visible strings changed — no logic, props, API fields, or the approved
+ * consent / T&C legal text were touched.
+ */
 import { confirmedCampaign } from "./campaignEntryNotice";
 import { showCampaignEntry } from "./showCampaignEntry";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";

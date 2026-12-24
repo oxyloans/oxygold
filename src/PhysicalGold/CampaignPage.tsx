@@ -1,3 +1,11 @@
+/*
+ * Launch copy pass — 24 Dec 2026 (Rama + Claude), commit dbffc80.
+ * User-facing wording on the Lucky Draw / campaign screen was simplified and
+ * made warm + festive for the gold/silver brand: draw hero states, section
+ * subtitles, loading/empty states, and friendly error toasts (no raw codes).
+ * ONLY visible strings changed — no logic, props, API fields, routes, or the
+ * approved Terms & Conditions / winner-display consent wording were touched.
+ */
 ﻿import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
