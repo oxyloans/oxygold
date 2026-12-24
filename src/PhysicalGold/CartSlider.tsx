@@ -1786,6 +1786,35 @@ const CartPage: React.FC = () => {
           </div>
         )}
 
+        {/* Mixed-cart banner: the cart has both campaign-eligible and other items.
+            Non-blocking — everything is bought in one order, but only the eligible
+            items count toward the Lucky Draw entry. The blocking cases (no eligible
+            items / mixed metals) are handled by the campaign banner above. */}
+        {campaignCtx &&
+          campaignAnalysis?.hasIneligibleItems &&
+          campaignAnalysis.canCheckoutForCampaign && (
+            <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <span className="text-base leading-none" aria-hidden>🛒</span>
+                <div className="space-y-0.5">
+                  <div className="font-bold text-[13px]">
+                    Some items aren't part of this Lucky Draw
+                  </div>
+                  <p className="text-[12px] text-amber-900/90">
+                    {campaignAnalysis.ineligibleItems.length === 1
+                      ? "1 item in your cart isn't eligible for this campaign. "
+                      : `${campaignAnalysis.ineligibleItems.length} items in your cart aren't eligible for this campaign. `}
+                    You'll buy everything together in one order, but only the eligible
+                    {campaignAnalysis.eligibleMetals.length === 1
+                      ? ` ${campaignAnalysis.eligibleMetals[0].toLowerCase()} `
+                      : " "}
+                    item{campaignAnalysis.eligibleItems.length === 1 ? "" : "s"} count toward your draw entry.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
                     {/* LEFT — Cart Items or Checkout */}
                     <div className="space-y-3">
