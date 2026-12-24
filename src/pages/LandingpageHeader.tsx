@@ -11,8 +11,8 @@ type Props = {
 
 const NAV_LINKS: LinkItem[] = [
   { label: "About Us", targetId: "about-page" },
-  { label: "Buy Silver Coins", targetId: "buy-silver" },
-  { label: "Buy Gold Coins", targetId: "buy-gold" },
+  { label: "Buy Gold and Silver Coins", targetId: "buy-gold" },
+  { label: "Gold Insights", targetId: "gold-insights" },
 
   // { label: "Design Own Jewellery", targetId: "design-jewellery" },
   { label: "Lease Gold", targetId: "lease-gold-page" },
@@ -107,6 +107,15 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
     }
     if (targetId === "contact-page") {
       navigate("/contact");
+      return;
+    }
+    if (targetId === "gold-insights") {
+      navigate(
+        TokenManager.getInstance().isLoggedIn()
+          ? "/gold-insights"
+          : "/login",
+        { state: { redirectTo: "/gold-insights" } },
+      );
       return;
     }
     const onLanding = location.pathname === "/" || location.pathname === "/oxygold";

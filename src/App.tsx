@@ -103,6 +103,7 @@ const SellYourOldGoldPage = lazy(() => import('./components/SellYourOldGoldPage'
 const SilverRewardCampaign = lazy(() => import('./pages/SilverRewardCampaign'));
 const AboutUs = lazy(() => import('./pages/AboutUs'));
 const ContactUs = lazy(() => import('./pages/ContactUs'));
+const GoldInsights = lazy(() => import('./pages/GoldInsights'));
 
 // Global loading fallback
 function PageLoader() {
@@ -243,6 +244,8 @@ function AppContent() {
     "/about/",
     "/about-us",
     "/about-us/",
+    "/gold-insights",
+    "/gold-insights/",
     "/contact",
     "/contact/",
     "/contact-us",
@@ -325,6 +328,7 @@ function AppContent() {
             <Route path="/about-us" element={<Navigate to="/about" replace />} />
             <Route path="/contact" element={<ContactUs />} />
             <Route path="/contact-us" element={<Navigate to="/contact" replace />} />
+            <Route path="/gold-insights" element={<GoldInsights />} />
             <Route path="/sell-success" element={<SellSuccess />} />
             <Route path="/portfolio" element={<Portfolio />} />
             <Route path="/faq" element={<FAQ />} />
