@@ -32,6 +32,7 @@ import {
     Ban,
     Trophy,
     Gift,
+    HelpCircle,
 } from "lucide-react";
 import {
     addAddress,
@@ -434,6 +435,8 @@ const ProfilePage: React.FC = () => {
     const [showLocationPicker, setShowLocationPicker] = useState(false);
     const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
     const [utrHistory, setUtrHistory] = useState<any[]>([]);
+    const [walletTransactionAmount, setWalletTransactionAmount] = useState<number>(0);
+    const [walletHowItWorksOpen, setWalletHowItWorksOpen] = useState(false);
     const [utrHistoryLoading, setUtrHistoryLoading] = useState(false);
     const [utrHistoryError, setUtrHistoryError] = useState("");
     const [utrSubmitting, setUtrSubmitting] = useState(false);
@@ -690,13 +693,18 @@ const ProfilePage: React.FC = () => {
             ]);
 
             if (balResult.status === "fulfilled") {
-                patch({ walletBalance: balResult.value?.data?.balance || 0 });
+                const rawBalance = balResult.value?.data?.balance ?? balResult.value?.balance ?? 0;
+                const parsedBalance = Number(rawBalance);
+                patch({ walletBalance: Number.isFinite(parsedBalance) ? parsedBalance : 0 });
             } else {
                 console.error("Failed to fetch wallet balance:", balResult.reason);
             }
 
             if (utrResult.status === "fulfilled") {
                 const utrRes = utrResult.value;
+                const rawTxAmount = utrRes?.transactionAmount ?? utrRes?.data?.transactionAmount ?? 0;
+                const parsedTxAmount = Number(rawTxAmount);
+                setWalletTransactionAmount(Number.isFinite(parsedTxAmount) ? parsedTxAmount : 0);
                 const history =
                     utrRes?.walletApprovalResponseList ??
                     utrRes?.data?.walletApprovalResponseList ??
@@ -2307,15 +2315,102 @@ const ProfilePage: React.FC = () => {
                             ) : (
                                 <>
                                     {/* Balance Card */}
-                                    <div className="rounded-xl bg-[#1A1200] text-white px-4 py-4 sm:px-6 sm:py-5 mb-5 flex items-center justify-between gap-3 shadow-md">
-                                        <div>
-                                            <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Wallet Balance</p>
-                                            <p className="text-[26px] font-semibold tracking-tight">{DISPLAY_INR(s.walletBalance)}</p>
+                                    <div className="rounded-xl bg-[#1A1200] text-white px-4 py-4 sm:px-6 sm:py-5 mb-5 flex flex-wrap items-center justify-between gap-4 shadow-md">
+                                        <div className="flex flex-wrap items-center gap-6">
+                                            <div>
+                                                <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Wallet Balance</p>
+                                                <p className="text-[26px] font-semibold tracking-tight">{DISPLAY_INR(s.walletBalance)}</p>
+                                            </div>
+                                            <div className="border-l border-[#8B6914]/40 pl-5">
+                                                <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Transaction Amount</p>
+                                                <p className="text-[18px] font-semibold tracking-tight text-[#F5E6B0]">{DISPLAY_INR(walletTransactionAmount)}</p>
+                                            </div>
                                         </div>
-                                        <div className="h-12 w-12 rounded-full bg-[#8B6914]/20 flex items-center justify-center">
-                                            <Wallet className="h-5 w-5 text-[#C9A84C]" />
+                                        <div className="flex items-center gap-2.5 ml-auto">
+                                            <button
+                                                type="button"
+                                                onClick={() => setWalletHowItWorksOpen(true)}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#C9A84C]/40 bg-[#8B6914]/20 px-3 py-2 text-[12px] font-semibold text-[#F5E6B0] hover:bg-[#8B6914]/40 transition cursor-pointer"
+                                            >
+                                                <HelpCircle className="h-3.5 w-3.5 text-[#C9A84C]" />
+                                                How it works
+                                            </button>
+                                            <div className="h-11 w-11 rounded-full bg-[#8B6914]/20 flex items-center justify-center shrink-0">
+                                                <Wallet className="h-5 w-5 text-[#C9A84C]" />
+                                            </div>
                                         </div>
                                     </div>
+
+                                    {walletHowItWorksOpen && (
+                                        <div
+                                            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                                            role="dialog"
+                                            aria-modal="true"
+                                            aria-labelledby="wallet-how-it-works-title"
+                                            onClick={() => setWalletHowItWorksOpen(false)}
+                                        >
+                                            <div
+                                                className="w-full max-w-lg rounded-2xl border border-[#E8E0D5] bg-white p-5 sm:p-6 shadow-xl"
+                                                onClick={(e) => e.stopPropagation()}
+                                            >
+                                                <div className="flex items-center justify-between gap-3 border-b border-[#F0EBE1] pb-3">
+                                                    <div className="flex items-center gap-2">
+                                                        <HelpCircle className="h-5 w-5 text-[#8B6914]" />
+                                                        <h3 id="wallet-how-it-works-title" className="text-[16px] font-semibold text-[#1A1A1A]">
+                                                            How OxyGold Wallet Works
+                                                        </h3>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setWalletHowItWorksOpen(false)}
+                                                        aria-label="Close"
+                                                        className="rounded-lg p-1 text-[#8A8A8A] hover:bg-[#F5F2EE] hover:text-[#1A1A1A] transition cursor-pointer"
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </button>
+                                                </div>
+                                                <ol className="mt-4 space-y-3 text-[12px] text-[#4A453E]">
+                                                    <li className="flex gap-3">
+                                                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5EDD6] text-[11px] font-bold text-[#8B6914]">1</span>
+                                                        <div>
+                                                            <p className="font-semibold text-[#1A1A1A]">Transfer money to OxyGold bank account</p>
+                                                            <p className="mt-0.5 text-[#6B6258]">Send your desired amount via NEFT, RTGS, IMPS, or UPI to the ICICI Bank account listed under Bank Transfer Details.</p>
+                                                        </div>
+                                                    </li>
+                                                    <li className="flex gap-3">
+                                                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5EDD6] text-[11px] font-bold text-[#8B6914]">2</span>
+                                                        <div>
+                                                            <p className="font-semibold text-[#1A1A1A]">Submit UTR & payment proof</p>
+                                                            <p className="mt-0.5 text-[#6B6258]">Enter the exact transaction amount, transaction date, and UTR number, then upload your payment receipt or screenshot.</p>
+                                                        </div>
+                                                    </li>
+                                                    <li className="flex gap-3">
+                                                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5EDD6] text-[11px] font-bold text-[#8B6914]">3</span>
+                                                        <div>
+                                                            <p className="font-semibold text-[#1A1A1A]">Verification & approval</p>
+                                                            <p className="mt-0.5 text-[#6B6258]">Our verification team reviews your UTR submission. You can track its status (Pending, Approved, or Rejected) in the verification history below.</p>
+                                                        </div>
+                                                    </li>
+                                                    <li className="flex gap-3">
+                                                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5EDD6] text-[11px] font-bold text-[#8B6914]">4</span>
+                                                        <div>
+                                                            <p className="font-semibold text-[#1A1A1A]">Pay at checkout with 0% extra fee</p>
+                                                            <p className="mt-0.5 text-[#6B6258]">Once approved, the amount is credited to your Wallet Balance and can be used at checkout without the 2% online payment fee.</p>
+                                                        </div>
+                                                    </li>
+                                                </ol>
+                                                <div className="mt-5 flex justify-end">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setWalletHowItWorksOpen(false)}
+                                                        className="rounded-lg bg-[#8B6914] px-4 py-2 text-[12px] font-semibold text-white hover:bg-[#76570F] transition cursor-pointer"
+                                                    >
+                                                        Got it
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     <section className="mb-5 rounded-xl border border-[#E8E0D5] bg-white p-4 sm:p-5">
                                         <h4 className="text-[15px] font-semibold text-[#1A1A1A]">Bank transfer details</h4>

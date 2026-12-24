@@ -811,7 +811,7 @@ const CartPage: React.FC = () => {
   ) ?? 0;
   const progress = drawProgress && campaignCartProgress(drawProgress, cartGrams);
 
-  const isOnlinePayment = Boolean(campaignCtx) || s.paymentMode === "CASHFREE";
+  const isOnlinePayment = s.paymentMode === "CASHFREE";
   const onlinePaymentFee = isOnlinePayment
     ? Math.round(amountDue * 0.02 * 100) / 100
     : 0;
@@ -934,7 +934,7 @@ const CartPage: React.FC = () => {
         return;
       }
 
-      const effectivePaymentMode = campaignCtx ? "CASHFREE" : s.paymentMode;
+      const effectivePaymentMode = s.paymentMode;
       const redirectionUrl =
         effectivePaymentMode === "CASHFREE"
           ? `${window.location.origin}/physical-gold/payment-status`
@@ -1762,10 +1762,10 @@ const CartPage: React.FC = () => {
                   {campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
                     ? campaignAnalysis.blockingReason
                     : !progress
-                      ? "Draw progress isn't ready yet — only verified payments count. 🪙"
+                      ? "Draw progress isn't ready yet — only verified payments count."
                       : progress.cumulative
-                        ? `${progress.verified}g verified in this draw + ${Number(cartGrams.toFixed(6))}g in your cart. You can buy in smaller orders before this draw closes.`
-                        : "Only this order counts toward the minimum, once your payment is verified."}
+                        ? `There is an eligible item for this Lucky Draw. ${progress.verified}g verified in this draw + ${Number(cartGrams.toFixed(6))}g in your cart. You can buy in smaller orders before this draw closes.`
+                        : "There is an eligible item for this Lucky Draw. Only this order counts toward the minimum once your payment is verified."}
                 </p>
                 {progress && campaignAnalysis?.canCheckoutForCampaign && (() => {
                   const pct = Math.min(100, (progress.total / progress.minimum) * 100);
@@ -1805,45 +1805,9 @@ const CartPage: React.FC = () => {
                   );
                 })()}
               </div>
-              <button
-                type="button"
-                onClick={exitCampaignCheckout}
-                className="px-3 py-1.5 rounded-lg border border-[#D4AF37]/50 bg-white text-[#1A1A1A] text-[11px] font-semibold hover:bg-[#FAF6EA] transition-colors shrink-0"
-              >
-                Continue as Standard Order
-              </button>
             </div>
           </div>
         )}
-
-        {/* Mixed-cart banner: the cart has both campaign-eligible and other items.
-            Non-blocking — everything is bought in one order, but only the eligible
-            items count toward the Lucky Draw entry. The blocking cases (no eligible
-            items / mixed metals) are handled by the campaign banner above. */}
-        {campaignCtx &&
-          campaignAnalysis?.hasIneligibleItems &&
-          campaignAnalysis.canCheckoutForCampaign && (
-            <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
-              <div className="flex items-start gap-2.5">
-                <span className="text-base leading-none" aria-hidden>🛒</span>
-                <div className="space-y-0.5">
-                  <div className="font-bold text-[13px]">
-                    Some items aren't part of this Lucky Draw
-                  </div>
-                  <p className="text-[12px] text-amber-900/90">
-                    {campaignAnalysis.ineligibleItems.length === 1
-                      ? "1 item in your cart isn't eligible for this campaign. "
-                      : `${campaignAnalysis.ineligibleItems.length} items in your cart aren't eligible for this campaign. `}
-                    You'll buy everything together in one order, but only the eligible
-                    {campaignAnalysis.eligibleMetals.length === 1
-                      ? ` ${campaignAnalysis.eligibleMetals[0].toLowerCase()} `
-                      : " "}
-                    item{campaignAnalysis.eligibleItems.length === 1 ? "" : "s"} count toward your draw entry.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
                     {/* LEFT — Cart Items or Checkout */}
@@ -2287,25 +2251,49 @@ const CartPage: React.FC = () => {
                     {(["WALLET", "CASHFREE"] as const).map((mode) => {
                       const isWallet = mode === "WALLET";
                       const isWalletZero = isWallet && (s.walletBalance === null || s.walletBalance <= 0);
-                      const isDisabled = isWallet && (Boolean(campaignCtx) || isWalletZero);
+                      const isInsufficientBalance =
+                        isWallet &&
+                        s.walletBalance !== null &&
+                        s.walletBalance > 0 &&
+                        s.walletBalance < amountDue;
+                      const needsWalletTopUp = isWallet && (isWalletZero || isInsufficientBalance);
+                      const shortfall =
+                        s.walletBalance !== null && s.walletBalance < amountDue
+                          ? Math.max(0, amountDue - s.walletBalance)
+                          : 0;
+                      const isDisabled = isWallet && isWalletZero;
                       const isSelected = s.paymentMode === mode;
+                      const goToWallet = (e: React.MouseEvent) => {
+                        e.stopPropagation();
+                        navigate(
+                          `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                        );
+                      };
                       return (
-                        <button
+                        <div
                           key={mode}
-                          type="button"
-                          disabled={isDisabled}
+                          role="button"
+                          tabIndex={isDisabled ? -1 : 0}
+                          aria-disabled={isDisabled}
                           onClick={() => {
                             if (isDisabled) return;
                             patch({ paymentMode: mode, cartError: "" });
                           }}
-                          className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed opacity-60" : ""}`}
+                          onKeyDown={(e) => {
+                            if (isDisabled) return;
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              patch({ paymentMode: mode, cartError: "" });
+                            }
+                          }}
+                          className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}
                         >
                           <div
                             className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-[#8B6914] text-white" : "bg-[#F5F2EE] text-[#D1C7BB]"}`}
                           >
                             {isWallet ? <Wallet size={16} /> : <CreditCard size={16} />}
                           </div>
-                          <div className="min-w-0">
+                          <div className="min-w-0 flex-1">
                             <p
                               className={`text-[13px] font-semibold leading-tight ${isSelected ? "text-[#8B6914]" : "text-[#1A1A1A]"}`}
                             >
@@ -2313,11 +2301,13 @@ const CartPage: React.FC = () => {
                             </p>
                             <p className="text-[11px] text-[#8A8A8A] mt-0.5">
                               {isWallet
-                                ? campaignCtx
-                                  ? "Not available for campaign orders"
-                                  : s.walletBalance !== null
-                                    ? `Balance: ${formatINR(s.walletBalance)}`
-                                    : "Wallet balance unavailable"
+                                ? s.walletBalance === null
+                                  ? "Wallet balance unavailable"
+                                  : s.walletBalance <= 0
+                                    ? "Balance: ₹0 — Load amount to pay with 0% fee"
+                                    : isInsufficientBalance
+                                      ? `Balance: ${formatINR(s.walletBalance)} · Load ${formatINR(shortfall)} more for this order`
+                                      : `Balance: ${formatINR(s.walletBalance)} · No extra fee`
                                 : "UPI, Cards, Net Banking"}
                               {!isWallet && (
                                 <span className="ml-1 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-[#8B6914]">
@@ -2326,14 +2316,47 @@ const CartPage: React.FC = () => {
                               )}
                             </p>
                           </div>
-                          {isSelected && (
+                          {needsWalletTopUp && (
+                            <button
+                              type="button"
+                              onClick={goToWallet}
+                              className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#8B6914] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#7A5C10] transition cursor-pointer"
+                            >
+                              <Plus size={12} />
+                              Load Amount
+                            </button>
+                          )}
+                          {isSelected && !needsWalletTopUp && (
                             <div className="ml-auto shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
                               <div className="h-1.5 w-1.5 rounded-full bg-white" />
                             </div>
                           )}
-                        </button>
+                          {isSelected && needsWalletTopUp && (
+                            <div className="shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
+                              <div className="h-1.5 w-1.5 rounded-full bg-white" />
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-[#FAF6EA] px-3.5 py-2.5 text-[11px] text-[#5A4712]">
+                    <span>
+                      Online payments carry a <strong>2% fee</strong>. Load and pay with your <strong>OxyGold Wallet</strong> to save the 2% fee.
+                    </span>
+                    {(s.walletBalance === null || s.walletBalance < amountDue) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                          )
+                        }
+                        className="font-semibold text-[#8B6914] underline underline-offset-2 hover:no-underline shrink-0 cursor-pointer"
+                      >
+                        Load Amount
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -2369,6 +2392,26 @@ const CartPage: React.FC = () => {
                       )}
                     </span>
                   </div>
+                  {isOnlinePayment && (
+                    <div className="mt-2.5 pt-2.5 border-t border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A4712]">
+                      <span>
+                        Online payments carry a <strong>2% fee</strong>. Load and pay with your <strong>OxyGold Wallet</strong> to save the 2% fee.
+                      </span>
+                      {(s.walletBalance === null || s.walletBalance < amountDue) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                            )
+                          }
+                          className="font-semibold text-[#8B6914] underline underline-offset-2 hover:no-underline shrink-0 cursor-pointer"
+                        >
+                          Load Amount
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 
