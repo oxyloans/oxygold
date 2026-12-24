@@ -326,9 +326,9 @@ export function PrizeClaimModal({
 
   async function handleClaim() {
     setError("");
-    if (!prize.claimAvailable || !detail || claiming) { setError("Prize claim is not available."); return; }
+    if (!prize.claimAvailable || !detail || claiming) { setError("Prize claims aren't open right now."); return; }
     if (!winnerName.trim() || !winnerCity.trim() || !winnerMobile.trim()) {
-      setError("Please enter your name, city, and mobile number to claim the prize.");
+      setError("Add your name, city, and mobile number to claim your prize. 🎁");
       return;
     }
     if (!winnerConsent) {
@@ -337,7 +337,7 @@ export function PrizeClaimModal({
     }
     if (method === "HOME_DELIVERY" || method === "NOMINEE_COLLECTION") {
       if (!selectedAddressId) {
-        setError("Please select a delivery address.");
+        setError("Please choose a delivery address.");
         return;
       }
       if (quote && !quote.serviceable) {
@@ -348,11 +348,11 @@ export function PrizeClaimModal({
       }
     }
     if (method === "NOMINEE_COLLECTION" && (!nomineeName.trim() || !nomineePhone.trim())) {
-      setError("Nominee name and phone number are required.");
+      setError("Please add the nominee's name and phone number.");
       return;
     }
     if (method === "SELF_PICKUP" && !selectedPickupId) {
-      setError("Please select a self-pickup centre.");
+      setError("Please choose a self-pickup centre.");
       return;
     }
 
@@ -390,7 +390,7 @@ export function PrizeClaimModal({
       onClaimed();
       onClose();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Unable to submit prize claim.";
+      const msg = err instanceof Error ? err.message : "We couldn't submit your prize claim — please try again.";
       setError(
         msg.includes("LOCATION_NOT_SERVICEABLE")
           ? "Home delivery is not available for this address. Please choose another address or switch to Self-Pickup."
@@ -596,7 +596,7 @@ export function PrizeClaimModal({
                                 quote.currency || "INR",
                               )}`
                             : "Serviceable - No delivery fee quoted"
-                          : "Delivery is not available for this address."}
+                          : "We can't deliver to this address yet — try Self-Pickup instead."}
                       </div>
                       {!quote.serviceable && opts?.selfPickupEnabled && (
                         <button
@@ -979,7 +979,7 @@ export default function CampaignPage() {
       setCampaignsTotal(res?.totalElements ?? items.length);
       setCampaignsLast(res?.last ?? true);
     } catch (err) {
-      if (request === listRequest.current) setListError(err instanceof Error ? err.message : "Unable to load campaigns.");
+      if (request === listRequest.current) setListError(err instanceof Error ? err.message : "We couldn't load the draws right now — please try again.");
     } finally {
       if (request === listRequest.current) { setListLoading(false); setLoadingMoreCampaigns(false); }
     }
@@ -1003,7 +1003,7 @@ export default function CampaignPage() {
       setEntriesTotal(eRes?.totalElements ?? items.length);
       setEntriesLast(eRes?.last ?? true);
     } catch (err) {
-      setEntriesError(err instanceof Error ? err.message : "Unable to load entries.");
+      setEntriesError(err instanceof Error ? err.message : "We couldn't load your entries — please try again.");
     } finally {
       setEntriesLoading(false);
       setLoadingMoreEntries(false);
@@ -1022,7 +1022,7 @@ export default function CampaignPage() {
       setPrizesTotal(pRes?.totalElements ?? items.length);
       setPrizesLast(pRes?.last ?? true);
     } catch (err) {
-      setPrizesError(err instanceof Error ? err.message : "Unable to load prizes.");
+      setPrizesError(err instanceof Error ? err.message : "We couldn't load your prizes — please try again.");
     } finally {
       setPrizesLoading(false);
       setLoadingMorePrizes(false);
@@ -1085,7 +1085,7 @@ export default function CampaignPage() {
         }
         return d;
       } catch (err) {
-        if (active) setDetailError(err instanceof Error ? err.message : "Unable to refresh campaign.");
+        if (active) setDetailError(err instanceof Error ? err.message : "We couldn't refresh this draw — please try again.");
         throw err;
       } finally {
         if (active) setDetailLoading(false);
@@ -1141,7 +1141,7 @@ export default function CampaignPage() {
         setMyPurchasesError("");
       })
       .catch(() => {
-        if (active) setMyPurchasesError("Unable to load your purchases.");
+        if (active) setMyPurchasesError("We couldn't load your purchases — please try again.");
       })
       .finally(() => {
         if (active) setMyPurchasesLoading(false);
@@ -1323,21 +1323,21 @@ export default function CampaignPage() {
     if (!detail) return;
     if (!availabilityConfirmed || !product.purchasable || product.campaignEligible === false || detail.participationAvailability !== "OPEN" || selectedDrawId !== detail.currentDrawId) {
       setToast({
-        message: "This product is not currently purchasable for this campaign.",
+        message: "This item isn't part of this draw right now.",
         type: "error",
       });
       return;
     }
     const userId = GET_USER_ID();
     if (!userId) {
-      setToast({ message: "Please sign in to participate.", type: "error" });
+      setToast({ message: "Please sign in to join the draw. ✨", type: "error" });
       return;
     }
 
     setBuyingVariantId(product.variantId);
     try {
       const fresh = await confirmCampaignAvailability(detail.campaignId, fetchCampaignDetail);
-      if (fresh.currentDrawId !== selectedDrawId) throw new Error("The current draw has changed. Please refresh the campaign.");
+      if (fresh.currentDrawId !== selectedDrawId) throw new Error("Today's draw just updated — please refresh to see the latest. ✨");
       await AddItemToCart({
         userId,
         productId: product.productId,
@@ -1363,7 +1363,7 @@ export default function CampaignPage() {
       navigate("/physical-gold/cart");
     } catch (err) {
       setToast({
-        message: err instanceof Error ? err.message : "Unable to add item to cart.",
+        message: err instanceof Error ? err.message : "Couldn't add this to your cart — please try again.",
         type: "error",
       });
     } finally {
@@ -1479,7 +1479,7 @@ export default function CampaignPage() {
       {publicParticipants.length > 3 && <button className="og-button og-outline og-small-btn" type="button" onClick={() => setShowAllParticipants(v => !v)}>{showAllParticipants ? "Show Less" : "View All"} <ChevronRight size={15} /></button>}
     </div>
     {drawLoading ? <LoadingState text="Loading participants…" /> : participantsError && publicParticipants.length === 0 ?
-      <EmptyState text="Unable to load verified participants." onRetry={() => setDrawRefresh(v => v + 1)} /> : publicParticipants.length === 0 ?
+      <EmptyState text="We couldn't load the verified players — please try again." onRetry={() => setDrawRefresh(v => v + 1)} /> : publicParticipants.length === 0 ?
       <div className="og-empty-inline">No public participants are available for this draw yet.</div> :
       showAllParticipants || publicParticipants.length < 2 ?
       <><div className="og-participants">{publicParticipants.slice(0, showAllParticipants ? undefined : 3).map(p =>
@@ -1521,7 +1521,7 @@ export default function CampaignPage() {
             <div className="og-heading-block">
               <button type="button" className="og-back" onClick={parsedCampaignId ? backToRewards : () => navigate("/physical-gold")} aria-label={parsedCampaignId ? "Back to campaigns" : "Back to shop"}><ArrowLeft size={20} /></button>
               <div><h1>{parsedCampaignId ? (detail?.name || (isDrawView ? "Lucky Draw" : "Campaign Details")) : activeTab === "entries" ? "My Participations" : activeTab === "prizes" ? "My Prizes" : "OxyGold Rewards"}</h1>
-              <p>{parsedCampaignId ? (isDrawView ? "Lucky Draw" : "Campaign Details") : activeTab === "entries" ? "Track your verified entries and results." : activeTab === "prizes" ? "Claim your prizes and track delivery." : "Shop, participate and discover your rewards."}</p></div>
+              <p>{parsedCampaignId ? (isDrawView ? "Lucky Draw" : "Campaign Details") : activeTab === "entries" ? "See every draw you've entered and how it went. 🎟️" : activeTab === "prizes" ? "Claim your winnings and follow your prize all the way home. 🎁" : "Shop, join the draw, and discover what you've won! 🪙"}</p></div>
             </div>
             {!parsedCampaignId && <nav className="og-account-nav" aria-label="Rewards navigation">
               {([{ id:"campaigns", label:"Campaigns", icon:Trophy }, { id:"entries", label:"My Participations", icon:Ticket }, { id:"prizes", label:"My Prizes", icon:Gift }] as const).map(tab => <button type="button" key={tab.id} aria-pressed={activeTab === tab.id} className={activeTab === tab.id ? "selected" : ""} onClick={() => selectTab(tab.id)}><tab.icon size={17}/>{tab.label}</button>)}
@@ -1529,7 +1529,7 @@ export default function CampaignPage() {
           </div>
         )}
 
-        {parsedCampaignId ? detailLoading && !detail ? <LoadingState text="Loading campaign details..." /> : !detail ? <EmptyState text={detailError || "Campaign not found or unavailable."} onRetry={() => setDetailRetry(v => v + 1)} /> : (
+        {parsedCampaignId ? detailLoading && !detail ? <LoadingState text="Loading your lucky draw..." /> : !detail ? <EmptyState text={detailError || "This lucky draw isn't available right now — try another one! ✨"} onRetry={() => setDetailRetry(v => v + 1)} /> : (
           <div className="og-detail-flow">
             {detailError && <div className="og-notice"><AlertCircle size={17}/>{detailError} <button type="button" className="og-text-action" onClick={() => setDetailRetry(v => v + 1)}>Retry</button></div>}
             {drawSelector}
@@ -1575,7 +1575,7 @@ export default function CampaignPage() {
                   </div>
                 </section>
                 {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} onIdentifyWinner={(info) => setIdentifiedWinner(info)} onSelectDraw={selectDraw} onExploreCampaigns={backToRewards} /> :
-                  <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={28}/></div><h2>{stage === "COMPLETED" ? "Campaign Completed" : "Lucky Draw Schedule"}</h2><p>{detail.availabilityMessage || "No draw has been scheduled for this campaign."}</p></section>}
+                  <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={28}/></div><h2>{stage === "COMPLETED" ? "Campaign Completed" : "Lucky Draw Schedule"}</h2><p>{detail.availabilityMessage || "No draw scheduled just yet — check back soon! 🎁"}</p></section>}
                 {participantsPanel}
                 {rewards.length > 0 && (
                   <RewardPanel
@@ -1717,7 +1717,7 @@ export default function CampaignPage() {
             </>}
           </>
         ) : activeTab === "entries" ? (
-          entriesLoading ? <LoadingState text="Loading your entries..."/> : entriesError && entries.length === 0 ? <EmptyState text={entriesError} onRetry={() => void loadMyEntries(0, false)}/> : entries.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Ticket size={27}/></div><h2>No campaign entries yet</h2><p>Qualifying purchases and their verified entry codes will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
+          entriesLoading ? <LoadingState text="Loading your draw entries..."/> : entriesError && entries.length === 0 ? <EmptyState text={entriesError} onRetry={() => void loadMyEntries(0, false)}/> : entries.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Ticket size={27}/></div><h2>No campaign entries yet</h2><p>Qualifying purchases and their verified entry codes will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
             <div className="og-list-caption">Showing {entries.length} of {entriesTotal} entries</div><div className="og-history-grid">{entries.map(e => (
               <article className="og-panel og-history-card" key={`${e.campaignId}-${e.drawId}-${e.entryCode}`}>
                 <div className="og-history-head"><div className="og-history-image"><SafeImage src={e.banner?.url} alt={e.campaignName} fallback={<Ticket size={24}/>}/></div><div><h2>{e.campaignName}</h2><p>Draw: {fmtDate(e.drawDate)}</p></div><StatusBadge status={e.participationResult || e.drawStatus}/></div>
@@ -1729,7 +1729,7 @@ export default function CampaignPage() {
             ))}</div>{entriesError && <div className="og-notice"><AlertCircle size={16}/>{entriesError}</div>}{!entriesLast && loadMore(() => void loadMyEntries(entriesPage + 1, true), loadingMoreEntries, "Load More Entries")}
           </>
         ) : (
-          prizesLoading ? <LoadingState text="Loading your prizes..."/> : prizesError && prizes.length === 0 ? <EmptyState text={prizesError} onRetry={() => void loadMyPrizes(0, false)}/> : prizes.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Gift size={28}/></div><h2>No prizes won yet</h2><p>Published prizes and collection options will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
+          prizesLoading ? <LoadingState text="Loading your winnings..."/> : prizesError && prizes.length === 0 ? <EmptyState text={prizesError} onRetry={() => void loadMyPrizes(0, false)}/> : prizes.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Gift size={28}/></div><h2>No prizes won yet</h2><p>Published prizes and collection options will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
             <div className="og-list-caption">Showing {prizes.length} of {prizesTotal} prizes</div><div className="og-history-grid">{prizes.map(p => <article className="og-panel og-history-card" key={p.winnerId}>
               <div className="og-history-head"><div className="og-history-image"><SafeImage src={p.banner?.url} alt={p.campaignName} fallback={<Gift size={26}/>}/></div><div><h2>{p.campaignName}</h2><p>Rank #{p.winningRank} - Draw {fmtDate(p.drawDate)}</p></div><StatusBadge status={p.customerStatus}/></div>
               <div className="og-prize-copy">
@@ -1854,7 +1854,7 @@ function EligibleProductsSection({
       </div>
       {eligibleProducts.length === 0 ? (
         productsError
-          ? <EmptyState text="Unable to load eligible products." onRetry={onRetry} />
+          ? <EmptyState text="We couldn't load the eligible items — please try again." onRetry={onRetry} />
           : <div className="og-empty-inline">No eligible products available for this campaign.</div>
       ) : (
         <>
@@ -2023,7 +2023,7 @@ function ProgressPanel({participation:p,minimum,drawLoading,purchaseWindowClosed
   const qualificationMessage = p?.eligibilityMessage?.trim() || p?.statusMessage?.trim() || "";
   const showQualificationMessage = Boolean(qualificationMessage) && (!purchaseWindowClosed || isQualificationComplete(p?.eligibilityStatus, p?.entryCode));
   return <section className="og-panel og-progress"><div className="og-section-head"><h2><Trophy size={20}/> Your Lucky Draw Progress</h2>{p && <StatusBadge status={p.eligibilityStatus}/>}</div>
-    {!p ? <div className="og-empty-inline">{drawLoading ? "Loading your eligibility..." : "Participation details are not available for this draw."}{total != null && <p>Minimum qualifying purchase: <strong>{total}g</strong></p>}</div> : <>
+    {!p ? <div className="og-empty-inline">{drawLoading ? "Checking if you're in today's draw..." : "We couldn't load your entry details for this draw — please refresh."}{total != null && <p>Minimum qualifying purchase: <strong>{total}g</strong></p>}</div> : <>
       <div className="og-progress-label"><span>Purchase Progress</span><strong>{verified}g / {total}g</strong></div><div className="og-progress-track" role="progressbar" aria-label="Qualifying purchase progress" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100}><div style={{width:`${percent}%`}}/></div>
       <div className="og-progress-stats"><div><span><CheckCircle2 size={15}/> Verified Weight</span><strong>{p.verifiedQualifyingWeight}g</strong></div><div><span>Remaining Weight</span><strong>{p.remainingWeight}g</strong></div><div><span>Qualifying Orders</span><strong>{p.qualifyingPurchaseCount}</strong></div><div><span>Entry Code</span><strong>{p.entryCode || "Not issued"}</strong></div></div>
       {p.entryCreatedAt && <p className="og-muted">Entry created: {fmtDateTime(p.entryCreatedAt)}</p>}
@@ -2315,7 +2315,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
   const drawing = rolling || (!revealComplete && past && !resultComplete && (row?.drawStatus === "DRAWING" || results?.luckyDrawStatus === "DRAWING"));
   const drawTitle = rolling
     ? revealPhase === "lock"
-      ? "Official Winner Verified!"
+      ? "We Have a Winner! 🎉"
       : revealPhase === "slow"
         ? "Closing in on the result…"
         : "Revealing the winner…"
@@ -2325,7 +2325,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
         ? "Results not published"
         : !past
           ? isFinalMinute
-            ? "Draw Opening Soon!"
+            ? "Your Lucky Draw Opens Soon! 🎁"
             : "Awaiting Lucky Draw"
           : drawing
             ? "Draw in progress"
@@ -2401,7 +2401,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
               <span className="og-draw-lock"><Lock size={14}/> Official backend-confirmed result</span>
             </> : <>
               {!past ? <>
-                <p>{isFinalMinute ? "Draw window is about to open — stay right here!" : "The draw is scheduled to start in"}</p>
+                <p>{isFinalMinute ? "The draw is about to begin — stay right here! ✨" : "The draw is scheduled to start in"}</p>
                 <Countdown target={drawAt} now={now}/>
               </> : noEligibleParticipants ? <>
                 <p>
@@ -2424,7 +2424,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
                   </button>
                 ) : null}
               </> : <>
-                <p>{resultComplete ? "No winner information has been published for this draw." : "The scheduled draw time has passed. Watching live for the official winner announcement."}</p>
+                <p>{resultComplete ? "Winners appear here the moment the draw is done. ✨" : "The draw is happening now — hang tight while we pick the winner! 🪙"}</p>
                 <div className="og-draw-status-row">
                   <div className={`og-wait-status ${drawing ? "is-live" : ""}`}>
                     <Clock size={16}/>{drawing ? "Waiting for winner publication" : resultComplete ? "Check published results" : "Results pending"}
@@ -2463,7 +2463,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
 
               {!noEligibleParticipants && (
                 <>
-                  <small>{resultsError ? "Results could not be refreshed. Please try again." : "Results refresh automatically."}</small>
+                  <small>{resultsError ? "Couldn't refresh just now — please try again." : "Results update on their own — no need to refresh. ✨"}</small>
 
                   <button type="button" className="og-button og-draw-refresh" onClick={onRefresh}>
                     <RefreshCw size={15} className={loading ? "animate-spin" : ""}/> Refresh Results
