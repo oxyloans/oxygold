@@ -435,7 +435,6 @@ const ProfilePage: React.FC = () => {
     const [showLocationPicker, setShowLocationPicker] = useState(false);
     const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
     const [utrHistory, setUtrHistory] = useState<any[]>([]);
-    const [walletTransactionAmount, setWalletTransactionAmount] = useState<number>(0);
     const [walletHowItWorksOpen, setWalletHowItWorksOpen] = useState(false);
     const [utrHistoryLoading, setUtrHistoryLoading] = useState(false);
     const [utrHistoryError, setUtrHistoryError] = useState("");
@@ -692,19 +691,26 @@ const ProfilePage: React.FC = () => {
                 fetchWalletUtrDetails(uid),
             ]);
 
+            let fallbackBalance = 0;
             if (balResult.status === "fulfilled") {
                 const rawBalance = balResult.value?.data?.balance ?? balResult.value?.balance ?? 0;
                 const parsedBalance = Number(rawBalance);
-                patch({ walletBalance: Number.isFinite(parsedBalance) ? parsedBalance : 0 });
+                fallbackBalance = Number.isFinite(parsedBalance) ? Math.round(parsedBalance * 100) / 100 : 0;
             } else {
                 console.error("Failed to fetch wallet balance:", balResult.reason);
             }
 
             if (utrResult.status === "fulfilled") {
                 const utrRes = utrResult.value;
-                const rawTxAmount = utrRes?.transactionAmount ?? utrRes?.data?.transactionAmount ?? 0;
+                const rawTxAmount = utrRes?.transactionAmount ?? utrRes?.data?.transactionAmount;
                 const parsedTxAmount = Number(rawTxAmount);
-                setWalletTransactionAmount(Number.isFinite(parsedTxAmount) ? parsedTxAmount : 0);
+                const mainBalance =
+                    rawTxAmount !== undefined &&
+                    rawTxAmount !== null &&
+                    Number.isFinite(parsedTxAmount)
+                        ? Math.round(parsedTxAmount * 100) / 100
+                        : fallbackBalance;
+                patch({ walletBalance: mainBalance });
                 const history =
                     utrRes?.walletApprovalResponseList ??
                     utrRes?.data?.walletApprovalResponseList ??
@@ -713,6 +719,7 @@ const ProfilePage: React.FC = () => {
                     (Array.isArray(utrRes?.data) ? utrRes.data : Array.isArray(utrRes) ? utrRes : []);
                 setUtrHistory(Array.isArray(history) ? history : []);
             } else {
+                patch({ walletBalance: fallbackBalance });
                 console.error("Failed to fetch wallet UTR history:", utrResult.reason);
                 const message = getApiErrorMessage(utrResult.reason, "Unable to load verification history.");
                 setUtrHistoryError(message);
@@ -2316,15 +2323,9 @@ const ProfilePage: React.FC = () => {
                                 <>
                                     {/* Balance Card */}
                                     <div className="rounded-xl bg-[#1A1200] text-white px-4 py-4 sm:px-6 sm:py-5 mb-5 flex flex-wrap items-center justify-between gap-4 shadow-md">
-                                        <div className="flex flex-wrap items-center gap-6">
-                                            <div>
-                                                <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Wallet Balance</p>
-                                                <p className="text-[26px] font-semibold tracking-tight">{DISPLAY_INR(s.walletBalance)}</p>
-                                            </div>
-                                            <div className="border-l border-[#8B6914]/40 pl-5">
-                                                <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Transaction Amount</p>
-                                                <p className="text-[18px] font-semibold tracking-tight text-[#F5E6B0]">{DISPLAY_INR(walletTransactionAmount)}</p>
-                                            </div>
+                                        <div>
+                                            <p className="text-[10px] font-medium text-[#8A7A50] uppercase tracking-widest mb-1">Wallet Balance</p>
+                                            <p className="text-[26px] font-semibold tracking-tight">{DISPLAY_INR(s.walletBalance)}</p>
                                         </div>
                                         <div className="flex items-center gap-2.5 ml-auto">
                                             <button

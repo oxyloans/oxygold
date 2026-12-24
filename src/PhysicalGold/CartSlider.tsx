@@ -61,7 +61,7 @@ import {
     type MyParticipation,
     createOrder,
     viewOrder,
-    fetchWalletBalance,
+    fetchWalletUtrDetails,
     confirmOrder,
     getUserProfile,
     saveUserConsent,
@@ -656,15 +656,15 @@ const CartPage: React.FC = () => {
     (async () => {
       patch({ loadingAddresses: true });
       try {
-        const [addrResult, balResult] = await Promise.allSettled([
+        const [addrResult, walletResult] = await Promise.allSettled([
           fetchAddresses(uid),
-          fetchWalletBalance(uid),
+          fetchWalletUtrDetails(uid),
         ]);
 
         const addrRes =
           addrResult.status === "fulfilled" ? addrResult.value : null;
-        const balRes =
-          balResult.status === "fulfilled" ? balResult.value : null;
+        const walletRes =
+          walletResult.status === "fulfilled" ? walletResult.value : null;
 
         const mapped: Address[] = (
           addrRes?.data.reverse() ||
@@ -691,7 +691,15 @@ const CartPage: React.FC = () => {
         const preferredDefault =
           mapped.find(hasValidLocationCoordinates) ?? mapped[0];
 
-        const loadedWalletBalance: number | null = balRes?.success ? (balRes.data?.balance ?? 0) : null;
+        const rawWalletAmount =
+          walletRes?.transactionAmount ?? walletRes?.data?.transactionAmount;
+        const parsedWalletAmount = Number(rawWalletAmount);
+        const loadedWalletBalance: number | null =
+          rawWalletAmount !== undefined &&
+          rawWalletAmount !== null &&
+          Number.isFinite(parsedWalletAmount)
+            ? Math.round(parsedWalletAmount * 100) / 100
+            : null;
         patch({
           addresses: mapped,
           selectedAddressId: preferredDefault?.id ?? "",
@@ -857,7 +865,7 @@ const CartPage: React.FC = () => {
       }
       if (s.walletBalance < amountDue) {
         patch({
-          cartError: `Insufficient wallet balance. Add ${formatINR(amountDue - s.walletBalance)} to your wallet to continue.`,
+          cartError: `Insufficient wallet balance. Load ${formatINRPrecise(amountDue - s.walletBalance)} to your wallet to continue.`,
         });
         return;
       }
@@ -876,7 +884,7 @@ const CartPage: React.FC = () => {
       }
       if (s.walletBalance < amountDue) {
         patch({
-          cartError: `Insufficient wallet balance. Add ${formatINR(amountDue - s.walletBalance)} to your wallet to continue.`,
+          cartError: `Insufficient wallet balance. Load ${formatINRPrecise(amountDue - s.walletBalance)} to your wallet to continue.`,
         });
         return;
       }
@@ -1194,7 +1202,7 @@ const CartPage: React.FC = () => {
               <span
                 className={`text-[13px] font-semibold ${s.walletBalance !== null && s.walletBalance >= amountDue ? "text-emerald-600" : "text-rose-500"}`}
               >
-                {s.walletBalance !== null ? formatINR(s.walletBalance) : "—"}
+                {s.walletBalance !== null ? formatINRPrecise(s.walletBalance) : "—"}
               </span>
             </div>
           </div>
@@ -2286,7 +2294,7 @@ const CartPage: React.FC = () => {
                               patch({ paymentMode: mode, cartError: "" });
                             }
                           }}
-                          className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed opacity-80" : "cursor-pointer"}`}
+                          className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed bg-[#FAF8F5]" : "cursor-pointer"}`}
                         >
                           <div
                             className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-[#8B6914] text-white" : "bg-[#F5F2EE] text-[#D1C7BB]"}`}
@@ -2306,8 +2314,8 @@ const CartPage: React.FC = () => {
                                   : s.walletBalance <= 0
                                     ? "Balance: ₹0 — Load amount to pay with 0% fee"
                                     : isInsufficientBalance
-                                      ? `Balance: ${formatINR(s.walletBalance)} · Load ${formatINR(shortfall)} more for this order`
-                                      : `Balance: ${formatINR(s.walletBalance)} · No extra fee`
+                                      ? `Balance: ${formatINRPrecise(s.walletBalance)} · Load ${formatINRPrecise(shortfall)} more for this order`
+                                      : `Balance: ${formatINRPrecise(s.walletBalance)} · No extra fee`
                                 : "UPI, Cards, Net Banking"}
                               {!isWallet && (
                                 <span className="ml-1 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-[#8B6914]">
@@ -2320,7 +2328,7 @@ const CartPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={goToWallet}
-                              className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#8B6914] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#7A5C10] transition cursor-pointer"
+                              className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#8B6914] px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xs hover:bg-[#7A5C10] transition cursor-pointer"
                             >
                               <Plus size={12} />
                               Load Amount
@@ -2677,19 +2685,35 @@ const CartPage: React.FC = () => {
                                             </div>
                                         )}
                                         {locationMessage && (
-                                            <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
-                                                <AlertTriangle size={13} className="text-amber-600 shrink-0 mt-0.5" />
-                                                <p className="text-[11px] text-amber-700 leading-snug">
-                                                    {locationMessage.includes("edit the address") ? (
-                                                        <>
-                                                            {locationMessage.split("Please ")[0]}
-                                                            <button onClick={() => navigate(`/physical-gold/profile?tab=address&returnTo=${encodeURIComponent(location.pathname + location.search)}`)} className="underline font-semibold">edit the address</button>
-                                                            {locationMessage.includes("to proceed") ? " to proceed." : ""}
-                                                        </>
-                                                    ) : (
-                                                        locationMessage
-                                                    )}
-                                                </p>
+                                            <div className="mb-3 flex items-start justify-between gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 shadow-2xs" role="alert">
+                                                <div className="flex items-start gap-2 min-w-0">
+                                                    <AlertTriangle size={14} className="text-amber-700 shrink-0 mt-0.5" />
+                                                    <p className="text-[11.5px] font-medium text-amber-950 leading-snug">
+                                                        {locationMessage.includes("edit the address") ? (
+                                                            <>
+                                                                {locationMessage.split("Please ")[0]}
+                                                                <button onClick={() => navigate(`/physical-gold/profile?tab=address&returnTo=${encodeURIComponent(location.pathname + location.search)}`)} className="underline font-semibold">edit the address</button>
+                                                                {locationMessage.includes("to proceed") ? " to proceed." : ""}
+                                                            </>
+                                                        ) : (
+                                                            locationMessage
+                                                        )}
+                                                    </p>
+                                                </div>
+                                                {locationMessage.toLowerCase().includes("wallet") && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            navigate(
+                                                                `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                                                            )
+                                                        }
+                                                        className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#8B6914] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#7A5C10] transition cursor-pointer"
+                                                    >
+                                                        <Plus size={11} />
+                                                        Load Amount
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
                                         <button
