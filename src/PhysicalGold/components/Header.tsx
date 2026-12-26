@@ -10,6 +10,7 @@ import TokenManager from "../../utils/tokenManager";
 import { logout } from "../physicalGoldService";
 import "../styles.css";
 import { RiCustomerServiceFill } from "react-icons/ri";
+import { useCampaignVisibility } from "../useCampaignVisibility";
 
 const ALL_CATEGORY_ID = "__all__";
 
@@ -36,6 +37,7 @@ const Header: React.FC<HeaderProps> = ({
   const [isScrolled, setIsScrolled] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const isLoggedIn = TokenManager.getInstance().isLoggedIn();
+  const { campaignsVisible } = useCampaignVisibility();
 
   const handleLogout = async () => {
     setShowLogoutConfirm(false);
@@ -282,30 +284,24 @@ const Header: React.FC<HeaderProps> = ({
                   </button>
                
                 ))}
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigate("/physical-gold/campaigns");
-                    // if (location.pathname === "/physical-gold") {
-                    //   document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                    // } else {
-                    //   navigate("/physical-gold#live-campaigns");
-                    //   window.setTimeout(() => {
-                    //     document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                    //   }, 150);
-                    // }
-                  }}
-                  className={`relative cursor-pointer pb-1 font-sans text-[13px] uppercase tracking-wide transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns")
-                      ? "font-semibold text-primary"
-                      : "text-[#27272A] hover:text-primary"
-                    }`}
-                >
-                  Campaigns
-                  <span
-                    className={`absolute bottom-0 left-0 h-[3px] rounded-t bg-primary transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns") ? "w-full" : "w-0"
+                {campaignsVisible && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigate("/physical-gold/campaigns");
+                    }}
+                    className={`relative cursor-pointer pb-1 font-sans text-[13px] uppercase tracking-wide transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns")
+                        ? "font-semibold text-primary"
+                        : "text-[#27272A] hover:text-primary"
                       }`}
-                  />
-                </button>
+                  >
+                    Campaigns
+                    <span
+                      className={`absolute bottom-0 left-0 h-[3px] rounded-t bg-primary transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns") ? "w-full" : "w-0"
+                        }`}
+                    />
+                  </button>
+                )}
               </div>
             </div>
           </nav>
@@ -325,27 +321,21 @@ const Header: React.FC<HeaderProps> = ({
               Digital Gold
             </button> */}
 
-              <button
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
-                  navigate("/physical-gold/campaigns");
-                  // if (location.pathname === "/physical-gold") {
-                  //   document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  // } else {
-                  //   navigate("/physical-gold#live-campaigns");
-                  //   window.setTimeout(() => {
-                  //     document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                  //   }, 150);
-                  // }
-                }}
-                className={`py-3 px-4 text-sm font-sans rounded-md transition-colors uppercase tracking-wide text-left ${
-                  location.pathname.startsWith("/physical-gold/campaigns")
-                    ? "bg-secondary font-semibold text-primary"
-                    : "text-foreground hover:text-primary hover:bg-secondary"
-                }`}
-              >
-                Campaigns
-              </button>
+              {campaignsVisible && (
+                <button
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    navigate("/physical-gold/campaigns");
+                  }}
+                  className={`py-3 px-4 text-sm font-sans rounded-md transition-colors uppercase tracking-wide text-left ${
+                    location.pathname.startsWith("/physical-gold/campaigns")
+                      ? "bg-secondary font-semibold text-primary"
+                      : "text-foreground hover:text-primary hover:bg-secondary"
+                  }`}
+                >
+                  Campaigns
+                </button>
+              )}
 
               {categories.length > 0 && (
                 <div className="flex flex-col">

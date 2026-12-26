@@ -5,6 +5,7 @@ import { GoldPriceProvider } from './context/GoldPriceContext';
 import { PurchaseProvider } from './context/PurchaseContext';
 import { CartProvider } from './PhysicalGold/CartContext';
 import { WishlistProvider } from './PhysicalGold/WishlistContext';
+import { useCampaignVisibility } from './PhysicalGold/useCampaignVisibility';
 import oxygoldLogo from './assets/oxygoldlogo-wk.webp';
 import ErrorBoundary from './components/ErrorBoundary';
 
@@ -106,6 +107,13 @@ const SilverRewardCampaign = lazy(() => import('./pages/SilverRewardCampaign'));
 const AboutUs = lazy(() => import('./pages/AboutUs'));
 const ContactUs = lazy(() => import('./pages/ContactUs'));
 const GoldInsights = lazy(() => import('./pages/GoldInsights'));
+
+const CampaignRouteGuard = ({ children }: { children: JSX.Element }) => {
+  const { campaignsVisible, loading } = useCampaignVisibility();
+  if (loading) return null;
+  if (!campaignsVisible) return <Navigate to="/physical-gold" replace />;
+  return children;
+};
 
 // Global loading fallback
 function PageLoader() {
@@ -370,8 +378,8 @@ function AppContent() {
               <Route path="/physical-gold/profile" element={<ProfilePage />} />
               <Route path="/physical-gold/wishlist" element={<WishlistPage />} />
               <Route path="/physical-gold/payment-status" element={<PaymentStatusPage />} />
-              <Route path="/physical-gold/campaigns" element={<CampaignPage />} />
-              <Route path="/physical-gold/campaigns/:campaignId" element={<CampaignPage />} />
+              <Route path="/physical-gold/campaigns" element={<CampaignRouteGuard><CampaignPage /></CampaignRouteGuard>} />
+              <Route path="/physical-gold/campaigns/:campaignId" element={<CampaignRouteGuard><CampaignPage /></CampaignRouteGuard>} />
             </Route>
 
             {/* Admin */}

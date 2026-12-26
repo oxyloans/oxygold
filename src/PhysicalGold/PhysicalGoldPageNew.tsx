@@ -13,6 +13,7 @@ import {
   X, 
 } from "lucide-react";
 import { CampaignDashboardHero } from "./CampaignDashboardHero";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 import "./campaignCustomer.css";
 import { FaBagShopping } from "react-icons/fa6";
 import { useCart, isPhysicalGoldUserLoggedIn, ProfileIncompleteError } from "./CartContext";
@@ -745,6 +746,7 @@ const CompactProductCard: React.FC<{
 
 const PhysicalGoldPageNew: React.FC = () => {
   const navigate = useNavigate();
+  const { campaignsVisible } = useCampaignVisibility();
   const { categoryId: routeCategoryId, subCategoryId: routeSubCategoryId } = useParams();
   const { categories, setSelectedCategoryId: setLayoutSelectedCategoryId } = useOutletContext<{ categories: Category[], selectedCategoryId?: string, setSelectedCategoryId: (id: string | undefined) => void }>();
   const [loadError, setLoadError] = useState("");
@@ -1121,7 +1123,7 @@ const PhysicalGoldPageNew: React.FC = () => {
               </div>
             )} */}
             {/* Unified Campaign Hub Hero (Active, Upcoming, Live Draw, Ranks 1-N & Spinny Modal) */}
-            <CampaignDashboardHero />
+            {campaignsVisible && <CampaignDashboardHero />}
 
             <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-[#8A8A8A]">
               <button onClick={handleLogoClick} className="min-h-8 font-medium hover:text-[#C29B27] transition-colors">Home</button>

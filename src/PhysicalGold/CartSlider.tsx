@@ -9,7 +9,8 @@ import { confirmedCampaign } from "./campaignEntryNotice";
 import { showCampaignEntry } from "./showCampaignEntry";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { getCashfreeMode } from "../Config";
+import { getCashfreeMode, canViewCampaigns } from "../Config";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 import {
   AlertTriangle,
   ChevronRight,
@@ -805,9 +806,17 @@ const CartPage: React.FC = () => {
     patch({ removeConfirmVariantId: null });
   };
 
+  const { campaignsVisible } = useCampaignVisibility();
   const [campaignCtx, setCampaignCtx] = useState<CampaignCheckoutContext | null>(() =>
     getCampaignCheckoutContext(),
   );
+
+  useEffect(() => {
+    if (!campaignsVisible && campaignCtx) {
+      clearCampaignCheckoutContext();
+      setCampaignCtx(null);
+    }
+  }, [campaignsVisible, campaignCtx]);
 
   const campaignAnalysis = useMemo(() => {
     if (!campaignCtx) return null;
@@ -942,10 +951,11 @@ const CartPage: React.FC = () => {
           return;
         }
         setTestuser(profile?.testUser || false);
+        const allowCampaignsForUser = canViewCampaigns(Boolean(profile?.testUser));
 
         // Winner-display consent. For a campaign checkout we require consent for THIS
         // campaign (per-campaign, DPDP); otherwise we fall back to the per-user flag.
-        if (!skipConsentCheck) {
+        if (allowCampaignsForUser && !skipConsentCheck) {
           let needConsent: boolean;
           if (campaignCtx) {
             let alreadyConsented = false;
@@ -1043,7 +1053,7 @@ const CartPage: React.FC = () => {
 
         if (effectivePaymentMode === "WALLET") {
           // The order response precedes the wallet post-commit eligibility update.
-          if (orderId && res.data.campaignEligibility) {
+          if (campaignsVisible && orderId && res.data.campaignEligibility) {
             const entry = await confirmedCampaign(orderId, viewOrder);
             showCampaignEntry(orderId, entry);
           }

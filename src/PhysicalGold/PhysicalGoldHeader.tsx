@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { FaHandsHelping } from "react-icons/fa";
 import { useNavigate } from "react-router-dom";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 
 interface PhysicalGoldHeaderProps {
   cartItemCount: number;
@@ -25,6 +26,7 @@ const PhysicalGoldHeader: React.FC<PhysicalGoldHeaderProps> = ({
   onSearchChange,
 }) => {
   const navigate = useNavigate();
+  const { campaignsVisible } = useCampaignVisibility();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [searchExpanded, setSearchExpanded] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -108,14 +110,16 @@ const PhysicalGoldHeader: React.FC<PhysicalGoldHeaderProps> = ({
           </button>
 
           {/* Campaigns */}
-          <button
-            type="button"
-            onClick={() => navigate("/physical-gold/campaigns")}
-            className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-amber-300/30 px-3.5 py-1.5 text-[11px] font-bold text-amber-200 shadow-lg transition hover:scale-[1.03] hover:bg-white/15 hover:border-amber-300/60 hover:text-amber-100 focus:outline-none"
-          >
-            <Trophy className="h-3.5 w-3.5" />
-            <span>Campaigns</span>
-          </button>
+          {campaignsVisible && (
+            <button
+              type="button"
+              onClick={() => navigate("/physical-gold/campaigns")}
+              className="cursor-pointer hidden lg:inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-amber-300/30 px-3.5 py-1.5 text-[11px] font-bold text-amber-200 shadow-lg transition hover:scale-[1.03] hover:bg-white/15 hover:border-amber-300/60 hover:text-amber-100 focus:outline-none"
+            >
+              <Trophy className="h-3.5 w-3.5" />
+              <span>Campaigns</span>
+            </button>
+          )}
 
           {/* Search button – mobile */}
           <button
@@ -189,16 +193,18 @@ const PhysicalGoldHeader: React.FC<PhysicalGoldHeaderProps> = ({
                     <Package className="h-4 w-4 text-emerald-400" />
                     <span className="font-semibold">My Orders</span>
                   </button>
-                  <button
-                    onClick={() => {
-                      setIsProfileOpen(false);
-                      navigate("/physical-gold/campaigns");
-                    }}
-                    className="cursor-pointer flex w-full items-center gap-3 px-4 py-3 text-sm text-white/85 hover:bg-white/8 transition-colors border-t border-white/10"
-                  >
-                    <Trophy className="h-4 w-4 text-amber-400" />
-                    <span className="font-semibold">Campaigns</span>
-                  </button>
+                  {campaignsVisible && (
+                    <button
+                      onClick={() => {
+                        setIsProfileOpen(false);
+                        navigate("/physical-gold/campaigns");
+                      }}
+                      className="cursor-pointer flex w-full items-center gap-3 px-4 py-3 text-sm text-white/85 hover:bg-white/8 transition-colors border-t border-white/10"
+                    >
+                      <Trophy className="h-4 w-4 text-amber-400" />
+                      <span className="font-semibold">Campaigns</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       setIsProfileOpen(false);

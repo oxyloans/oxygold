@@ -21,6 +21,7 @@ import {
 import { CampaignEntryMint, type CampaignEntryMintProps } from "./CampaignEntryMint";
 import { NaturalFireworks } from "./NaturalFireworks";
 import PhysicalGoldHeader from "./components/Header";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 
 const PaymentStatusPage: React.FC = () => {
     const navigate = useNavigate();
@@ -31,6 +32,7 @@ const PaymentStatusPage: React.FC = () => {
     const [campaignOrder, setCampaignOrder] = useState<CampaignEntryMintProps["order"] | null>(null);
     const [campaignEligibility, setCampaignEligibility] = useState<CampaignEligibility | null>(null);
     const { clearCart } = useCart();
+    const { campaignsVisible } = useCampaignVisibility();
 
     const isLuckyDrawEligible = campaignEligibility?.status === "ELIGIBLE";
 
@@ -66,6 +68,7 @@ const PaymentStatusPage: React.FC = () => {
                     clearCampaignCheckoutContext();
                     setStatus("SUCCESS");
 
+                    if (!campaignsVisible) return;
                     const entry = await confirmedCampaign(generationId, viewOrder, undefined, () => cancelled);
                     if (cancelled || !entry || entry.status === "ALREADY_ELIGIBLE") return;
                     if (entry.status === "ELIGIBLE") {
@@ -226,7 +229,7 @@ const PaymentStatusPage: React.FC = () => {
                                 </div>
                             </div>
 
-                            {isLuckyDrawEligible && campaignEligibility && (() => {
+                            {campaignsVisible && isLuckyDrawEligible && campaignEligibility && (() => {
                                 const name = campaignEligibility.campaignName.trim();
                                 const headline = /lucky\s*draw/i.test(name)
                                     ? `You're in the ${name}!`
@@ -301,16 +304,16 @@ const PaymentStatusPage: React.FC = () => {
                                 );
                             })()}
 
-                            {campaignEligibility?.status === "IN_PROGRESS" && (
+                            {campaignsVisible && campaignEligibility?.status === "IN_PROGRESS" && (
                                 <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                                     Your eligible items count toward {campaignEligibility.campaignName}.
                                     Reach the minimum weight before this draw closes to qualify.
                                 </p>
                             )}
-                            {campaignEligibility?.status === "PENDING_PAYMENT" && (
+                            {campaignsVisible && campaignEligibility?.status === "PENDING_PAYMENT" && (
                                 <p role="status">Your draw entry is being confirmed â€” just finishing payment verification.</p>
                             )}
-                            {campaignOrder && (
+                            {campaignsVisible && campaignOrder && (
                                 <CampaignEntryMint
                                     order={campaignOrder}
                                     onViewDraw={(cid, drawId) => {

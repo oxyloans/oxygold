@@ -69,6 +69,7 @@ import {
     type MyPrize,
 } from "./physicalGoldService";
 import { PrizeClaimModal } from "./CampaignPage";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 import { load } from "@cashfreepayments/cashfree-js";
 import { type Order, type OrderItem, resolveS3ImageUrl } from "./physicalGoldData";
 
@@ -435,6 +436,7 @@ const ProfilePage: React.FC = () => {
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const [showLocationPicker, setShowLocationPicker] = useState(false);
     const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
+    const { campaignsVisible } = useCampaignVisibility();
     const [utrHistory, setUtrHistory] = useState<any[]>([]);
     const [walletHowItWorksOpen, setWalletHowItWorksOpen] = useState(false);
     const [walletQrOpen, setWalletQrOpen] = useState(false);
@@ -877,7 +879,7 @@ const ProfilePage: React.FC = () => {
         if (s.activeTab === "address") loadAddresses();
         if (s.activeTab === "wallet") fetchWalletInfo();
         if (s.activeTab === "orders") loadOrders();
-        if (s.activeTab === "rewards") void loadMyPrizes();
+        if (s.activeTab === "rewards" && campaignsVisible) void loadMyPrizes();
         if (s.activeTab === "support") {
             loadQueries();
             if (!profileFormRef.current.email || !profileFormRef.current.mobileNumber) {
@@ -1716,7 +1718,7 @@ const ProfilePage: React.FC = () => {
         { id: "info", label: "Profile", icon: User },
         { id: "orders", label: "My Orders", icon: Package },
         { id: "address", label: "Address", icon: MapPin },
-        { id: "rewards", label: "My Prizes", icon: Trophy },
+        ...(campaignsVisible ? [{ id: "rewards" as Tab, label: "My Prizes", icon: Trophy }] : []),
         { id: "wallet", label: "Wallet", icon: Wallet },
         { id: "support", label: "Write to Us", icon: MessageSquare },
     ];
@@ -3135,7 +3137,7 @@ const ProfilePage: React.FC = () => {
                         </div>
                     )}
                     {/* ── MY PRIZES TAB ── */}
-                    {s.activeTab === "rewards" && (
+                    {campaignsVisible && s.activeTab === "rewards" && (
                         <div className="p-6 space-y-4">
                             <div className="flex items-center justify-between gap-3">
                                 <div>
