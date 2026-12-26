@@ -1,0 +1,1126 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Crown,
+  Gift,
+  Search,
+  Ticket,
+  Trophy,
+  Users,
+  X,
+} from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import {
+  fetchCampaignDetail,
+  fetchCampaigns,
+  fetchLuckyDrawResults,
+  fetchMyPrizes,
+  fetchPublicParticipants,
+  type CampaignDetail,
+  type CampaignSummary,
+  type MyPrize,
+  type PublicLuckyDrawResults,
+  type PublicParticipant,
+  type PublishedWinner,
+  type RankReward,
+} from "./physicalGoldService";
+import { isPhysicalGoldUserLoggedIn } from "./CartContext";
+import { watchCampaignAvailability } from "./campaignAvailability";
+import {
+  campaignCustomerStage,
+  publishedWinners,
+  selectedDrawStage,
+  winnerDisplayName,
+} from "./campaignCustomerUi";
+import { CampaignHeroCard, SafeImage, useServerClock } from "./CampaignHeroCard";
+import {
+  buildIdentifiedWinner,
+  LiveDrawRevealModal,
+  WinnerIdentifiedModal,
+  type IdentifiedWinnerInfo,
+} from "./WinnerIdentifiedModal";
+import "./campaignCustomer.css";
+
+type HubTab = "live" | "active" | "upcoming" | "winners";
+
+const TAB_LABELS: Record<HubTab, string> = {
+  live: "Live Draw",
+  active: "Active",
+  upcoming: "Upcoming",
+  winners: "Winners",
+};
+
+function classifyCampaign(c: CampaignSummary): HubTab {
+  const stage = campaignCustomerStage(c);
+  const drawStatus = ((c as { currentDrawStatus?: string | null }).currentDrawStatus || "").toUpperCase();
+  if (drawStatus === "DRAWING" || drawStatus === "DRAW_PENDING" || stage === "AWAITING_RESULTS") {
+    return "live";
+  }
+  if (stage === "ACTIVE" || c.participationAvailability === "OPEN") {
+    return "active";
+  }
+  if (stage === "UPCOMING") {
+    return "upcoming";
+  }
+  return "winners";
+}
+
+function getRewardThumb(r: RankReward): string | null {
+  const anyR = r as unknown as Record<string, unknown>;
+  const candidates = [
+    anyR.primaryImageUrl,
+    anyR.imageUrl,
+    anyR.productImageUrl,
+    anyR.thumbnailUrl,
+    Array.isArray(anyR.imageUrls) ? anyR.imageUrls[0] : null,
+    Array.isArray(anyR.images) ? anyR.images[0] : null,
+  ];
+  const hit = candidates.find((v) => typeof v === "string" && v.trim());
+  return typeof hit === "string" ? hit : null;
+}
+
+function rankTierClass(rank: number): string {
+  if (rank === 1) return "is-gold";
+  if (rank === 2) return "is-silver";
+  if (rank === 3) return "is-bronze";
+  return "";
+}
+
+export const CampaignDashboardHero: React.FC<{
+  onHasLiveCampaign?: (hasLive: boolean) => void;
+}> = ({ onHasLiveCampaign }) => {
+  const navigate = useNavigate();
+  const reduced = useReducedMotion();
+  const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
+  const [activeTab, setActiveTab] = useState<HubTab | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [detail, setDetail] = useState<CampaignDetail | null>(null);
+  const [results, setResults] = useState<PublicLuckyDrawResults | null>(null);
+  const [participants, setParticipants] = useState<PublicParticipant[]>([]);
+  const [participantsTotal, setParticipantsTotal] = useState(0);
+  const [myPrizes, setMyPrizes] = useState<MyPrize[]>([]);
+  const [rankSearch, setRankSearch] = useState("");
+  const [openDrawer, setOpenDrawer] = useState<"none" | "prizes" | "winners">("none");
+  const [heroInView, setHeroInView] = useState(true);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [miniTickerDismissed, setMiniTickerDismissed] = useState(false);
+  const [winnersPaused, setWinnersPaused] = useState(false);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
+  const [inlineWinnerIdx, setInlineWinnerIdx] = useState(0);
+  const [modalWinnerInfo, setModalWinnerInfo] = useState<IdentifiedWinnerInfo | null>(null);
+  const [liveModalState, setLiveModalState] = useState<{
+    open: boolean;
+    winner?: PublishedWinner;
+    countdownSec: number;
+  }>({ open: false, countdownSec: 12 });
+
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const winnersScrollRef = useRef<HTMLDivElement | null>(null);
+  const seenWinnerSigsRef = useRef<Set<string>>(new Set());
+  const hydratedDrawRef = useRef<string | null>(null);
+  const autoOpenedDrawWindowRef = useRef<string | null>(null);
+
+  // Load logged-in user's own prizes once so we detect personal wins with 100% accuracy (no masked-name guessing!)
+  useEffect(() => {
+    if (!isPhysicalGoldUserLoggedIn()) return;
+    let active = true;
+    fetchMyPrizes(0, 20)
+      .then((res) => {
+        if (active && Array.isArray(res?.content)) setMyPrizes(res.content);
+      })
+      .catch(() => {
+        // silent fallback if session expired or guest
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load campaigns list once on storefront mount
+  useEffect(() => {
+    let active = true;
+    fetchCampaigns(0, 20)
+      .then((res) => {
+        if (!active) return;
+        const list = res?.content || [];
+        setCampaigns(list);
+        const hasLive = list.some((c) => {
+          const t = classifyCampaign(c);
+          return t === "live" || t === "active";
+        });
+        onHasLiveCampaign?.(hasLive);
+      })
+      .catch(() => {
+        onHasLiveCampaign?.(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [onHasLiveCampaign]);
+
+  const grouped = useMemo(() => {
+    const map: Record<HubTab, CampaignSummary[]> = {
+      live: [],
+      active: [],
+      upcoming: [],
+      winners: [],
+    };
+    for (const c of campaigns) {
+      map[classifyCampaign(c)].push(c);
+    }
+    return map;
+  }, [campaigns]);
+
+  const availableTabs = useMemo(
+    () => (["active", "live", "winners", "upcoming"] as HubTab[]).filter((t) => grouped[t].length > 0),
+    [grouped],
+  );
+
+  // Keep the customer dashboard focused on purchase-ready campaigns first.
+  useEffect(() => {
+    if (availableTabs.length === 0) return;
+    if (!activeTab || !availableTabs.includes(activeTab)) {
+      setActiveTab(availableTabs[0]);
+      setSelectedIndex(0);
+    }
+  }, [availableTabs, activeTab]);
+
+  const currentList = activeTab ? grouped[activeTab] : [];
+  const safeIndex = currentList.length > 0 ? selectedIndex % currentList.length : 0;
+  const activeSummary = currentList[safeIndex] ?? null;
+  const activeCampaignId = activeSummary?.campaignId ?? null;
+
+  // Observe whether hero is scrolled out of view to show the floating corner mini-ticker
+  useEffect(() => {
+    const el = heroSectionRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]) setHeroInView(entries[0].isIntersecting);
+      },
+      { threshold: 0.2 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [activeCampaignId]);
+
+  // Watch selected campaign detail & server clock
+  useEffect(() => {
+    setDetail(null);
+    setResults(null);
+    setParticipants([]);
+    setParticipantsTotal(0);
+    setRankSearch("");
+    setSpotlightIndex(0);
+    setOpenDrawer("none");
+    hydratedDrawRef.current = null;
+    if (!activeCampaignId) return;
+
+    let active = true;
+    const watcher = watchCampaignAvailability(activeCampaignId, fetchCampaignDetail, (d) => {
+      if (active && d) setDetail(d);
+    });
+    const refresh = () => {
+      void watcher.refresh();
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      active = false;
+      watcher.stop();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [activeCampaignId]);
+
+  const currentDraw = useMemo(() => {
+    if (!detail) return undefined;
+    return (
+      detail.luckyDrawSchedule?.find((d) => d.drawId === detail.currentDrawId) ??
+      detail.luckyDrawSchedule?.[0]
+    );
+  }, [detail]);
+  const currentDrawId =
+    currentDraw?.drawId ??
+    detail?.currentDrawId ??
+    (activeSummary as { currentDrawId?: number | null } | null)?.currentDrawId ??
+    null;
+
+  // Poll draw results & participants; auto-open 12s->2s->Wheel modal ONLY when a brand-new live winner arrives
+  useEffect(() => {
+    if (!activeCampaignId || !currentDrawId) return;
+    let active = true;
+    let timer: number | undefined;
+    let controller: AbortController | null = null;
+    const drawKey = `${activeCampaignId}:${currentDrawId}`;
+
+    const poll = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const signal = controller.signal;
+      const [res, pub] = await Promise.all([
+        fetchLuckyDrawResults(activeCampaignId, currentDrawId, signal).catch(() => null),
+        fetchPublicParticipants(activeCampaignId, currentDrawId, 0, 20).catch(() => null),
+      ]);
+      if (!active || signal.aborted) return;
+
+      if (res && res.campaignId === activeCampaignId && res.luckyDrawId === currentDrawId) {
+        setResults(res);
+        const list = publishedWinners(res, activeCampaignId, currentDrawId);
+        const sig = list.map((w) => `${w.rank}:${w.publicWinnerId}`).join("|");
+        const isFirstLoad = hydratedDrawRef.current !== drawKey;
+
+        if (isFirstLoad) {
+          hydratedDrawRef.current = drawKey;
+          // Seed existing historical winners so opening the storefront never replays old draws
+          for (const w of list) {
+            seenWinnerSigsRef.current.add(`${drawKey}:${w.rank}:${w.publicWinnerId}`);
+          }
+        } else if (sig && list.length > 0) {
+          // Find newly published rank winner (works for staggered 1..N rank announcements!)
+          const newlyPublished = list.find(
+            (w) => !seenWinnerSigsRef.current.has(`${drawKey}:${w.rank}:${w.publicWinnerId}`),
+          );
+          if (newlyPublished) {
+            for (const w of list) {
+              seenWinnerSigsRef.current.add(`${drawKey}:${w.rank}:${w.publicWinnerId}`);
+            }
+            if (isPhysicalGoldUserLoggedIn()) {
+              fetchMyPrizes(0, 20)
+                .then((pRes) => {
+                  if (active && Array.isArray(pRes?.content)) setMyPrizes(pRes.content);
+                })
+                .catch(() => {});
+            }
+            if (activeTab === "live") {
+              setLiveModalState({
+                open: true,
+                winner: newlyPublished,
+                countdownSec: 12,
+              });
+            }
+          }
+        }
+      }
+
+      if (pub) {
+        setParticipants(pub.content ?? []);
+        setParticipantsTotal(pub.totalElements ?? (pub.content?.length ?? 0));
+      }
+
+      const statusUpper = (res?.luckyDrawStatus ?? "").toUpperCase();
+      const terminal =
+        Boolean(res) &&
+        (statusUpper === "BLOCKED" ||
+          statusUpper === "CANCELLED" ||
+          (statusUpper === "COMPLETED" && res!.winnersRemaining === 0));
+      if (!terminal) {
+        const statusNow = (res?.luckyDrawStatus || currentDraw?.drawStatus || "").toUpperCase();
+        const scheduledAt = currentDraw?.scheduledDrawAt || detail?.currentScheduledDrawAt;
+        const drawAtMs = scheduledAt ? Date.parse(scheduledAt) : NaN;
+        const isDrawDue = Number.isFinite(drawAtMs) && Date.now() >= drawAtMs;
+        const fast =
+          activeTab === "live" ||
+          isDrawDue ||
+          ["DRAWING", "DRAW_PENDING", "FINALIZING", "FROZEN", "AWAITING_RESULTS"].includes(statusNow);
+        const delayMs = fast
+          ? 1500
+          : Number.isFinite(drawAtMs) && drawAtMs > Date.now()
+            ? Math.min(Math.max(250, drawAtMs - Date.now()), 15000)
+            : 15000;
+        timer = window.setTimeout(() => void poll(), delayMs);
+      }
+    };
+
+    void poll();
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [activeCampaignId, currentDrawId, activeTab, currentDraw?.drawStatus, currentDraw?.scheduledDrawAt, detail?.currentScheduledDrawAt]);
+
+  const activeSubject = detail ?? activeSummary;
+  const now = useServerClock(activeSubject?.serverTime);
+
+  const winners = activeCampaignId
+    ? publishedWinners(results, activeCampaignId, currentDrawId).sort((a, b) => a.rank - b.rank)
+    : [];
+  const currentStage = detail
+    ? selectedDrawStage(detail, currentDraw, now)
+    : activeSummary
+      ? campaignCustomerStage(activeSummary)
+      : "UPCOMING";
+  const scheduledDrawAt =
+    currentDraw?.scheduledDrawAt ||
+    detail?.currentScheduledDrawAt ||
+    (activeSummary as { currentScheduledDrawAt?: string | null } | null)?.currentScheduledDrawAt ||
+    null;
+  const scheduledDrawMs = scheduledDrawAt ? Date.parse(scheduledDrawAt) : NaN;
+  const isDrawPreWindow =
+    Number.isFinite(scheduledDrawMs) &&
+    scheduledDrawMs - now > 0 &&
+    scheduledDrawMs - now <= 10_000 &&
+    currentStage !== "COMPLETED" &&
+    winners.length === 0;
+  const isDrawPostWindow =
+    Number.isFinite(scheduledDrawMs) &&
+    now - scheduledDrawMs >= 0 &&
+    now - scheduledDrawMs <= 10_000 &&
+    currentStage !== "COMPLETED" &&
+    winners.length === 0;
+  const isDrawCriticalWindow = isDrawPreWindow || isDrawPostWindow;
+
+  // Auto-open the Draw in Progress modal once when entering the 10s pre/post draw window
+  useEffect(() => {
+    if (!activeCampaignId || !currentDrawId || !isDrawCriticalWindow) return;
+    const drawKey = `${activeCampaignId}:${currentDrawId}`;
+    if (autoOpenedDrawWindowRef.current === drawKey) return;
+    autoOpenedDrawWindowRef.current = drawKey;
+    setLiveModalState({
+      open: true,
+      winner: winners[0],
+      countdownSec: 12,
+    });
+  }, [activeCampaignId, currentDrawId, isDrawCriticalWindow, winners]);
+  const filteredWinners = rankSearch.trim()
+    ? winners.filter((w) => {
+        const q = rankSearch.trim().toLowerCase();
+        return (
+          String(w.rank).includes(q) ||
+          winnerDisplayName(w).toLowerCase().includes(q) ||
+          String(w.publicWinnerId).toLowerCase().includes(q) ||
+          (w.rewardProductName || "").toLowerCase().includes(q)
+        );
+      })
+    : winners;
+
+  // Reset spotlight when search or campaign changes
+  useEffect(() => {
+    setSpotlightIndex(0);
+    setInlineWinnerIdx(0);
+    if (winnersScrollRef.current) {
+      winnersScrollRef.current.scrollTo({ left: 0, behavior: "auto" });
+    }
+  }, [rankSearch, activeCampaignId, currentDrawId]);
+
+  // Continuous infinite-loop auto-scroll for Live Draw (and any multi-campaign tab),
+  // paused during the 10s before & 10s after an active draw so only that one campaign stays visible.
+  useEffect(() => {
+    if (
+      currentList.length < 2 ||
+      heroPaused ||
+      isDrawCriticalWindow ||
+      openDrawer !== "none" ||
+      liveModalState.open ||
+      Boolean(modalWinnerInfo)
+    ) {
+      return;
+    }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => {
+      setSelectedIndex((prev) => (prev + 1) % currentList.length);
+    }, 4500);
+    return () => window.clearInterval(id);
+  }, [currentList.length, heroPaused, isDrawCriticalWindow, openDrawer, liveModalState.open, modalWinnerInfo]);
+
+  // Cycle the slim single-line winner badge inside the footer bar (zero vertical push!)
+  useEffect(() => {
+    if (winners.length < 2 || heroPaused) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => {
+      setInlineWinnerIdx((prev) => (prev + 1) % winners.length);
+    }, 2800);
+    return () => window.clearInterval(id);
+  }, [winners.length, heroPaused]);
+
+  // Escape closes the Prizes / Winners overlay modal cleanly
+  useEffect(() => {
+    if (openDrawer === "none") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenDrawer("none");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [openDrawer]);
+
+  // Auto-scroll and spotlight winners one by one whenever the Winners drawer/tab is active
+  useEffect(() => {
+    if (
+      openDrawer !== "winners" ||
+      filteredWinners.length < 2 ||
+      winnersPaused ||
+      rankSearch.trim().length > 0
+    ) {
+      return;
+    }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+    const id = window.setInterval(() => {
+      setSpotlightIndex((prev) => (prev + 1) % filteredWinners.length);
+    }, 2400);
+    return () => window.clearInterval(id);
+  }, [openDrawer, filteredWinners.length, winnersPaused, rankSearch]);
+
+  // Smoothly pan only the horizontal winners strip to keep the spotlighted winner visible
+  useEffect(() => {
+    if (openDrawer !== "winners" || filteredWinners.length === 0) return;
+    const container = winnersScrollRef.current;
+    if (!container) return;
+    const card = container.children.item(spotlightIndex) as HTMLElement | null;
+    if (!card) return;
+    const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+    if (maxScroll <= 4) return;
+    const desiredLeft = card.offsetLeft - (container.clientWidth - card.offsetWidth) / 2;
+    const clampedLeft = Math.max(0, Math.min(maxScroll, desiredLeft));
+    container.scrollTo({ left: clampedLeft, behavior: "smooth" });
+  }, [openDrawer, spotlightIndex, filteredWinners.length]);
+
+  if (!campaigns.length || !activeSummary || !activeSubject) return null;
+
+  const stage = detail
+    ? selectedDrawStage(detail, currentDraw, now)
+    : campaignCustomerStage(activeSummary);
+  const opensAt = currentDraw?.purchaseOpensAt || activeSubject.purchaseStartsAt;
+  const closesAt = currentDraw?.purchaseClosesAt || activeSubject.purchaseEndsAt;
+  const banners = detail?.banners?.length
+    ? [...detail.banners].sort((a, b) => a.displayOrder - b.displayOrder)
+    : activeSubject.primaryBanner
+      ? [activeSubject.primaryBanner]
+      : [];
+
+  const rewards = detail?.rankRewards?.length
+    ? [...detail.rankRewards].sort((a, b) => a.rank - b.rank)
+    : [];
+  const winnerByRank = new Map<number, PublishedWinner>(winners.map((w) => [w.rank, w]));
+
+  const winnerCount =
+    currentDraw?.configuredWinnerCount ?? detail?.configuredWinnerCount ?? rewards.length;
+  const chips: string[] = [];
+  if (detail?.minimumWeightGrams) chips.push(`Min ${detail.minimumWeightGrams}g`);
+  if (winnerCount) chips.push(`${winnerCount} ${winnerCount === 1 ? "Winner" : "Winners"}`);
+  if (detail?.prizeCollectionMethods?.selfPickup) chips.push("Bonus Pickup Gift");
+  if (participantsTotal > 0) chips.push(`${participantsTotal} ${participantsTotal === 1 ? "Participant" : "Participants"}`);
+
+  const detailsUrl = `/physical-gold/campaigns/${activeSummary.campaignId}?view=${
+    stage === "ACTIVE" || stage === "UPCOMING" ? "details" : "draw"
+  }`;
+
+  const isFinishedWinnersView =
+    stage === "COMPLETED" || activeTab === "winners";
+
+  const ctaLabel =
+    stage === "ACTIVE"
+      ? "Shop Eligible Products"
+      : stage === "UPCOMING"
+        ? "Preview Details"
+        : isFinishedWinnersView
+          ? "View Winners"
+          : "View Draw Status";
+
+  const handlePrimaryCta = () => {
+    if (stage === "ACTIVE" || stage === "UPCOMING") {
+      navigate(detailsUrl);
+      return;
+    }
+    if (isFinishedWinnersView) {
+      if (myWin) {
+        navigate("/physical-gold/campaigns?tab=prizes");
+      } else if (winners.length > 1) {
+        setOpenDrawer("winners");
+      } else if (winners.length === 1) {
+        setModalWinnerInfo(buildIdentifiedWinner(winners[0], undefined, rewards));
+      } else {
+        navigate(detailsUrl);
+      }
+      return;
+    }
+    // Keep user on dashboard: open honest Live Waiting modal (or winning spin) in place!
+    setLiveModalState({
+      open: true,
+      winner: winners[0],
+      countdownSec: 12,
+    });
+  };
+
+  const hasUnclaimedPrize = myPrizes.some((p) => p.claimAvailable);
+  const unclaimedPrize = myPrizes.find((p) => p.claimAvailable) ?? null;
+  const myWin = activeCampaignId
+    ? myPrizes.find(
+        (p) => p.campaignId === activeCampaignId && (!currentDrawId || p.drawId === currentDrawId),
+      ) ?? null
+    : null;
+
+  const activeFlipWinner = winners.length > 0 ? winners[inlineWinnerIdx % winners.length] : null;
+  const heroWinnerFlip = myWin ? (
+    <div className="og-hero-flip-wrap">
+      <button
+        type="button"
+        className="og-hero-winner-flip is-you-won"
+        onClick={() => navigate("/physical-gold/campaigns?tab=prizes")}
+        aria-label={`You won Rank ${myWin.winningRank}: ${myWin.rewardProductName}`}
+      >
+        <div className="og-hero-flip-inner">
+          <span className="og-hero-flip-badge">
+            <Crown size={12} /> YOU WON
+          </span>
+          <span className="og-hero-flip-copy">
+            <strong>Rank #{myWin.winningRank} · {myWin.rewardProductName}</strong>
+            <small>{myWin.claimAvailable ? "Tap to claim your prize now" : "Tap to view prize delivery"}</small>
+          </span>
+          <ArrowRight size={15} className="og-hero-flip-arrow" />
+        </div>
+      </button>
+      <button
+        type="button"
+        className="og-hero-details-link"
+        onClick={() => navigate(`/physical-gold/campaigns/${activeSummary.campaignId}?view=draw`)}
+      >
+        View full draw details →
+      </button>
+    </div>
+  ) : activeFlipWinner ? (
+    <div className="og-hero-flip-wrap">
+      <button
+        type="button"
+        className={`og-hero-winner-flip ${rankTierClass(activeFlipWinner.rank)}`}
+        onClick={() => {
+          if (winners.length > 1) setOpenDrawer("winners");
+          else setModalWinnerInfo(buildIdentifiedWinner(activeFlipWinner, undefined, rewards));
+        }}
+        aria-label={`Winner rank ${activeFlipWinner.rank}: ${winnerDisplayName(activeFlipWinner)}`}
+      >
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${activeFlipWinner.rank}:${activeFlipWinner.publicWinnerId}`}
+            className="og-hero-flip-inner"
+            initial={reduced ? false : { rotateX: -85, opacity: 0, y: 6 }}
+            animate={{ rotateX: 0, opacity: 1, y: 0 }}
+            exit={reduced ? undefined : { rotateX: 85, opacity: 0, y: -6 }}
+            transition={{ duration: reduced ? 0 : 0.42, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <span className="og-hero-flip-badge">
+              <Crown size={12} /> #{activeFlipWinner.rank}
+            </span>
+            <span className="og-hero-flip-copy">
+              <strong>{winnerDisplayName(activeFlipWinner)}</strong>
+              <small>Won {activeFlipWinner.rewardProductName}</small>
+            </span>
+            <ArrowRight size={15} className="og-hero-flip-arrow" />
+          </motion.div>
+        </AnimatePresence>
+      </button>
+      <button
+        type="button"
+        className="og-hero-details-link"
+        onClick={() => navigate(`/physical-gold/campaigns/${activeSummary.campaignId}?view=draw`)}
+      >
+        View full draw details →
+      </button>
+    </div>
+  ) : undefined;
+
+  const openRankAction = (rank: number) => {
+    const win = winnerByRank.get(rank);
+    if (win) {
+      setModalWinnerInfo(buildIdentifiedWinner(win, undefined, rewards));
+      return;
+    }
+    navigate(`/physical-gold/campaigns/${activeSummary.campaignId}?view=draw`);
+  };
+
+  const stepWinnerSpotlight = (dir: -1 | 1) => {
+    if (filteredWinners.length === 0) return;
+    setSpotlightIndex((prev) => (prev + dir + filteredWinners.length) % filteredWinners.length);
+  };
+
+  const canCycle = currentList.length > 1 && !isDrawCriticalWindow;
+  const showHubChrome = campaigns.length > 1 || availableTabs.length > 1;
+  const showMiniTicker =
+    !heroInView &&
+    !miniTickerDismissed &&
+    !liveModalState.open &&
+    !modalWinnerInfo &&
+    (winners.length > 0 || stage === "AWAITING_RESULTS");
+
+  return (
+    <section
+      ref={heroSectionRef}
+      id="live-campaigns"
+      className="og-hub-wrap mb-5"
+      aria-label="Live Campaigns & Lucky Draws"
+      onMouseEnter={() => setHeroPaused(true)}
+      onMouseLeave={() => setHeroPaused(false)}
+      onFocusCapture={() => setHeroPaused(true)}
+      onBlurCapture={() => setHeroPaused(false)}
+      onTouchStart={() => setHeroPaused(true)}
+    >
+      {/* Compact Hub Filter Pills + My Entries / My Prizes shortcuts */}
+      <div className="og-hub-topbar">
+        <div className="og-hub-tabs" role="tablist" aria-label="Campaign status">
+          {showHubChrome ? (
+            availableTabs.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab}
+                className={`og-hub-tab ${activeTab === tab ? "is-active" : ""} ${tab === "live" ? "is-live" : ""}`}
+                onClick={() => {
+                  setActiveTab(tab);
+                  setSelectedIndex(0);
+                }}
+              >
+                {tab === "live" && <i className="og-hub-live-dot" aria-hidden="true" />}
+                {TAB_LABELS[tab]}
+                <span>{grouped[tab].length}</span>
+              </button>
+            ))
+          ) : (
+            <span className="og-hub-single-label">
+              <Crown size={14} /> Featured Lucky Draw
+            </span>
+          )}
+        </div>
+
+        <div className="og-hub-shortcuts">
+          <button
+            type="button"
+            className="og-hub-link"
+            onClick={() => navigate("/physical-gold/campaigns?tab=entries")}
+          >
+            <Ticket size={14} /> My Participations
+          </button>
+          <button
+            type="button"
+            className="og-hub-link relative"
+            onClick={() => navigate("/physical-gold/campaigns?tab=prizes")}
+          >
+            <Gift size={14} /> My Prizes
+            {hasUnclaimedPrize && <i className="og-hub-prize-dot" aria-label="Unclaimed prize" />}
+          </button>
+        </div>
+      </div>
+
+      {unclaimedPrize && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 shadow-sm">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#8B6914] text-white">
+              <Gift size={17} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[13px] font-extrabold text-[#6B4C00]">
+                You have an unclaimed prize!
+              </p>
+              <p className="truncate text-[11px] text-[#7A6500]">
+                {unclaimedPrize.rewardProductName} · Rank #{unclaimedPrize.winningRank}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#8B6914] px-3.5 py-2 text-[12px] font-bold text-white shadow-sm transition hover:bg-[#76570F]"
+            onClick={() => navigate("/physical-gold/campaigns?tab=prizes")}
+          >
+            Claim Prize <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Main Split Campaign Hero — compact height so storefront products show right below */}
+      <div className="og-hub-hero-shell">
+        <CampaignHeroCard
+          campaign={activeSubject}
+          banners={banners}
+          stage={stage}
+          opensAt={opensAt}
+          closesAt={closesAt}
+          now={now}
+          chips={chips}
+          ctaLabel={ctaLabel}
+          customCta={heroWinnerFlip}
+          onCtaClick={handlePrimaryCta}
+          onBannerClick={handlePrimaryCta}
+          className="og-hub-hero-compact"
+        />
+
+        {/* Single slim interaction bar (default collapsed so dashboard stays neat!) */}
+        <div className="og-hub-footer-bar">
+          <div className="og-hub-footer-left">
+            {canCycle && (
+              <div className="og-hub-pager" aria-label="Switch campaign">
+                <button
+                  type="button"
+                  className="og-hub-pager-btn"
+                  aria-label="Previous campaign"
+                  onClick={() => setSelectedIndex((i) => (i - 1 + currentList.length) % currentList.length)}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <div className="og-hub-dots" role="tablist" aria-label="Choose campaign">
+                  {currentList.map((c, idx) => (
+                    <button
+                      key={c.campaignId}
+                      type="button"
+                      aria-label={`View ${c.name}`}
+                      aria-selected={idx === safeIndex}
+                      className={idx === safeIndex ? "is-active" : ""}
+                      onClick={() => setSelectedIndex(idx)}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="og-hub-pager-btn"
+                  aria-label="Next campaign"
+                  onClick={() => setSelectedIndex((i) => (i + 1) % currentList.length)}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+
+            {winners.length > 0 ? (
+              <button
+                type="button"
+                className="og-hub-inline-winner"
+                onClick={() => setOpenDrawer("winners")}
+                aria-label="Open all winners"
+              >
+                <Crown size={12} />
+                <strong>#{winners[inlineWinnerIdx % winners.length].rank} {winnerDisplayName(winners[inlineWinnerIdx % winners.length])}</strong>
+                <span>won {winners[inlineWinnerIdx % winners.length].rewardProductName}</span>
+              </button>
+            ) : stage === "AWAITING_RESULTS" ? (
+              <span className="og-hub-awaiting-pill">
+                <i className="og-hub-await-dot" aria-hidden="true" />
+                Waiting for admin to run draw — wheel opens automatically
+              </span>
+            ) : null}
+          </div>
+
+          <div className="og-hub-footer-right">
+            {rewards.length > 0 && (
+              <button
+                type="button"
+                className={`og-hub-toggle-chip ${openDrawer === "prizes" ? "is-open" : ""}`}
+                aria-expanded={openDrawer === "prizes"}
+                onClick={() => setOpenDrawer((d) => (d === "prizes" ? "none" : "prizes"))}
+              >
+                <Trophy size={12} /> Prizes ({rewards.length})
+              </button>
+            )}
+            {winners.length > 0 && (
+              <button
+                type="button"
+                className={`og-hub-toggle-chip is-gold ${openDrawer === "winners" ? "is-open" : ""}`}
+                aria-expanded={openDrawer === "winners"}
+                onClick={() => setOpenDrawer((d) => (d === "winners" ? "none" : "winners"))}
+              >
+                <Crown size={12} /> Winners ({winners.length})
+              </button>
+            )}
+            <span className="og-hub-meta-count">
+              <Users size={13} /> {participantsTotal}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Overlay Modal for Prizes (1-N Ranks) — zero vertical push on products! */}
+      {openDrawer === "prizes" && rewards.length > 0 && (
+        <div
+          className="og-hub-overlay-mask"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Campaign prize ranks"
+          onClick={() => setOpenDrawer("none")}
+        >
+          <div className="og-hub-overlay-card" onClick={(e) => e.stopPropagation()}>
+            <div className="og-hub-overlay-head">
+              <div>
+                <span className="og-hub-overlay-eyebrow"><Trophy size={12} /> {activeSummary.name}</span>
+                <h3>Prize Ranks ({rewards.length})</h3>
+              </div>
+              <button
+                type="button"
+                className="og-hub-overlay-close"
+                aria-label="Close prizes modal"
+                onClick={() => setOpenDrawer("none")}
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="og-rank-rail" aria-label="Campaign prize ranks">
+              {rewards.map((r) => {
+                const win = winnerByRank.get(r.rank);
+                const isMyRank = Boolean(myWin && myWin.winningRank === r.rank);
+                return (
+                  <button
+                    key={r.rewardId ?? r.rank}
+                    type="button"
+                    className={`og-rank-chip ${rankTierClass(r.rank)} ${win ? "has-winner" : ""} ${isMyRank ? "is-you" : ""}`}
+                    onClick={() => {
+                      setOpenDrawer("none");
+                      if (isMyRank) navigate("/physical-gold/campaigns?tab=prizes");
+                      else openRankAction(r.rank);
+                    }}
+                  >
+                    <span className="og-rank-chip-badge">#{r.rank}</span>
+                    <div className="og-rank-chip-thumb">
+                      <SafeImage
+                        src={getRewardThumb(r)}
+                        alt={r.productName}
+                        fallback={<Gift size={14} />}
+                      />
+                    </div>
+                    <div className="og-rank-chip-copy">
+                      <strong>
+                        {r.productName} {isMyRank && <em className="og-you-badge">YOU</em>}
+                      </strong>
+                      <small>
+                        {win ? (
+                          <>
+                            <Crown size={10} /> {winnerDisplayName(win)}
+                          </>
+                        ) : (
+                          `${r.weightGrams}g × ${r.quantity}`
+                        )}
+                      </small>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Overlay Modal for Published Winners (1-N Horizontal Spotlight Deck) — zero vertical push! */}
+      {openDrawer === "winners" && winners.length > 0 && (
+        <div
+          className="og-hub-overlay-mask"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Published winners"
+          onClick={() => setOpenDrawer("none")}
+        >
+          <div className={`og-hub-overlay-card og-hub-winners-strip ${filteredWinners.length === 1 ? "is-single" : ""}`} onClick={(e) => e.stopPropagation()}>
+            <div className="og-hub-winners-head">
+              <span>
+                <Crown size={14} /> Published Winners ({winners.length})
+                {filteredWinners.length > 1 && (
+                  <em className="og-hub-spotlight-count" aria-live="off">
+                    {Math.min(spotlightIndex + 1, filteredWinners.length)} / {filteredWinners.length}
+                  </em>
+                )}
+              </span>
+              <div className="og-hub-winners-controls">
+                {winners.length > 4 && (
+                  <label className="og-hub-search">
+                    <Search size={13} />
+                    <input
+                      type="text"
+                      value={rankSearch}
+                      onChange={(e) => setRankSearch(e.target.value)}
+                      placeholder="Search rank or entry…"
+                      aria-label="Search winners by rank or entry"
+                    />
+                  </label>
+                )}
+                {filteredWinners.length > 1 && (
+                  <div className="og-hub-scroll-arrows" aria-label="Scroll winners">
+                    <button
+                      type="button"
+                      aria-label="Previous winner"
+                      onClick={() => stepWinnerSpotlight(-1)}
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next winner"
+                      onClick={() => stepWinnerSpotlight(1)}
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="og-hub-overlay-close"
+                  aria-label="Close winners modal"
+                  onClick={() => setOpenDrawer("none")}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            </div>
+            <div
+              ref={winnersScrollRef}
+              className="og-hub-winners-hscroll"
+              role="list"
+              aria-label="Published winners"
+              onMouseEnter={() => setWinnersPaused(true)}
+              onMouseLeave={() => setWinnersPaused(false)}
+              onFocusCapture={() => setWinnersPaused(true)}
+              onBlurCapture={() => setWinnersPaused(false)}
+              onTouchStart={() => setWinnersPaused(true)}
+            >
+              {filteredWinners.map((w, idx) => {
+                const isMyRank = Boolean(myWin && myWin.winningRank === w.rank);
+                return (
+                <article
+                  key={`${w.rank}:${w.publicWinnerId}`}
+                  role="listitem"
+                  className={`og-hub-winner-card ${rankTierClass(w.rank)} ${filteredWinners.length > 1 && idx === spotlightIndex ? "is-spotlight" : ""} ${isMyRank ? "is-you" : ""}`}
+                >
+                  <div className="og-hub-winner-card-top">
+                    <span className="og-winner-avatar-wrap" aria-hidden="true">
+                      {w.rank === 1 && (
+                        <span className="og-winner-crown-badge"><Crown size={10} strokeWidth={2.4} /></span>
+                      )}
+                      <span className="og-hub-winner-initials">
+                        {winnerDisplayName(w).split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase() || "W"}
+                      </span>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <strong className="flex items-center gap-1">
+                        <span className="truncate">{winnerDisplayName(w)}</span>
+                        {isMyRank && <em className="og-you-badge">YOU</em>}
+                      </strong>
+                      <small>Entry #{w.publicWinnerId}</small>
+                    </div>
+                    <span className="og-hub-winner-rank">#{w.rank}</span>
+                  </div>
+                  <p className="og-hub-winner-prize" title={w.rewardProductName}>
+                    <Gift size={11} /> {w.rewardProductName}
+                  </p>
+                  <div className="og-hub-winner-card-actions">
+                    <button
+                      type="button"
+                      className="og-hub-mini-btn is-gold"
+                      onClick={() => {
+                        setOpenDrawer("none");
+                        if (isMyRank) navigate("/physical-gold/campaigns?tab=prizes");
+                        else setModalWinnerInfo(buildIdentifiedWinner(w, undefined, rewards));
+                      }}
+                    >
+                      {isMyRank ? (myWin?.claimAvailable ? "Claim" : "Track") : "View Winner"}
+                    </button>
+                  </div>
+                </article>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Honest waiting room -> 12s Countdown -> 2s Preparing -> Wheel Spin + Fireworks -> Winner -> Auto-close (never auto-close for logged-in winner!) */}
+      {liveModalState.open && (
+        <LiveDrawRevealModal
+          campaignName={activeSummary.name}
+          winner={liveModalState.winner}
+          participants={participants}
+          participantsTotal={participantsTotal}
+          rewards={rewards}
+          scheduledDrawAt={scheduledDrawAt}
+          serverNow={now}
+          countdownSec={liveModalState.countdownSec}
+          prepSec={2}
+          spinDurationSec={8.2}
+          autoCloseSec={4}
+          isCurrentUserWinner={Boolean(
+            myWin && (!liveModalState.winner || liveModalState.winner.rank === myWin.winningRank),
+          )}
+          claimAvailable={Boolean(myWin?.claimAvailable)}
+          onClaimPrize={() => {
+            setLiveModalState((s) => ({ ...s, open: false }));
+            navigate("/physical-gold/campaigns?tab=prizes");
+          }}
+          onViewDetails={() => {
+            setLiveModalState((s) => ({ ...s, open: false }));
+            navigate(`/physical-gold/campaigns/${activeSummary.campaignId}?view=draw`);
+          }}
+          onClose={() => setLiveModalState((s) => ({ ...s, open: false }))}
+        />
+      )}
+
+      {/* Clickable Rank Winner Details Modal */}
+      {modalWinnerInfo && (
+        <WinnerIdentifiedModal
+          winner={modalWinnerInfo}
+          isCurrentUserWinner={Boolean(myWin && myWin.winningRank === modalWinnerInfo.rank)}
+          claimAvailable={Boolean(myWin?.claimAvailable)}
+          onClaimPrize={() => {
+            setModalWinnerInfo(null);
+            navigate("/physical-gold/campaigns?tab=prizes");
+          }}
+          onClose={() => setModalWinnerInfo(null)}
+        />
+      )}
+
+      {/* Floating Corner Live Mini-Ticker when user scrolls below hero */}
+      {showMiniTicker && (
+        <div className="og-floating-ticker" role="status" aria-live="polite">
+          <button
+            type="button"
+            className="og-floating-ticker-main"
+            onClick={() => {
+              if (myWin) {
+                navigate("/physical-gold/campaigns?tab=prizes");
+              } else if (winners.length > 1) {
+                setOpenDrawer("winners");
+              } else if (winners.length === 1) {
+                setModalWinnerInfo(buildIdentifiedWinner(winners[0], undefined, rewards));
+              } else {
+                setLiveModalState({ open: true, winner: undefined, countdownSec: 12 });
+              }
+            }}
+          >
+            {myWin ? (
+              <>
+                <span className="og-floating-icon is-gold"><Crown size={13} /></span>
+                <span className="og-floating-copy">
+                  <strong>You won {myWin.rewardProductName}!</strong>
+                  <small>{myWin.claimAvailable ? "Tap to claim your prize" : "View delivery status"}</small>
+                </span>
+              </>
+            ) : winners.length > 0 ? (
+              <>
+                <span className="og-floating-icon is-gold"><Trophy size={13} /></span>
+                <span className="og-floating-copy">
+                  <strong>#{winners[0].rank} {winnerDisplayName(winners[0])}</strong>
+                  <small>Won {winners[0].rewardProductName} · {winners.length > 1 ? "View All Winners" : "View Winner"}</small>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="og-floating-icon is-live"><i aria-hidden="true" /></span>
+                <span className="og-floating-copy">
+                  <strong>{activeSummary.name}</strong>
+                  <small>Awaiting admin draw · View status</small>
+                </span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            className="og-floating-close"
+            aria-label="Dismiss draw ticker"
+            onClick={() => setMiniTickerDismissed(true)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+    </section>
+  );
+};

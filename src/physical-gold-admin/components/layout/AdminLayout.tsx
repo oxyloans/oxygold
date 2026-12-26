@@ -1,5 +1,6 @@
 import React, { lazy, Suspense, useState } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { Toaster } from 'sonner';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import { isAdminLoggedIn } from '../../services/adminService';
@@ -22,6 +23,7 @@ const MetalFees = lazy(() => import('../../pages/MetalFees'));
 const HandlingFee = lazy(() => import('../../pages/HandlingFee'));
 const Coupons = lazy(() => import('../../pages/Coupons'));
 const UsersAppliedCoupons = lazy(() => import('../../pages/UsersAppliedCoupons'));
+const WalletUtrVerification = lazy(() => import('../../pages/WalletUtrVerification'));
 
 const AdminLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -32,6 +34,7 @@ const AdminLayout: React.FC = () => {
 
   return (
     <div className="admin-portal min-h-screen bg-[#FCFBF8] font-sans text-slate-900">
+      <Toaster position="top-right" richColors closeButton />
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -60,6 +63,7 @@ const AdminLayout: React.FC = () => {
                 <Route path="metal-fees" element={<MetalFees />} />
                 <Route path="handling-fee" element={<HandlingFee />} />
                 <Route path="reviews" element={<Reviews />} />
+                <Route path="wallet-utr" element={<WalletUtrVerification />} />
                 <Route path="coupons" element={<Coupons />} />
                 <Route path="coupons/:couponId/users" element={<UsersAppliedCoupons />} />
                 <Route path="/" element={<Navigate to="dashboard" replace />} />

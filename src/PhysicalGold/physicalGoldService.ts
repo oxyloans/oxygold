@@ -11,16 +11,15 @@ import {
 } from "./physicalGoldData";
 import { API_BASE_URL } from "../Config";
 const BASE_URL = `${API_BASE_URL}/oxygold-api`;
-const PUBLIC_API_KEY = "bwjpL6+95jM2BFkBQfHteyT7eSVNQpLKBPuHQihGzNo=";
 
-export const hiddenLogin = async (mobileNumber: string) => {
+export const hiddenLogin = async (mobileNumber: string, password: string) => {
   const response = await fetch(`${BASE_URL}/auth/admin/hiddenlogin`, {
     method: "POST",
     headers: {
       Accept: "*/*",
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ mobileNumber }),
+    body: JSON.stringify({ mobileNumber, password }),
   });
 
   const result = await response.json().catch(() => null);
@@ -37,36 +36,48 @@ export const hiddenLogin = async (mobileNumber: string) => {
  * Get current access token from localStorage
  */
 const getAuthToken = (): string => {
-  const stored = localStorage.getItem("user");
-  if (stored) {
+  try {
+    const stored = localStorage.getItem("user");
+    if (!stored) return "";
     const userData = JSON.parse(stored);
-    return userData.data?.accessToken || "";
+    return userData?.data?.accessToken || userData?.accessToken || "";
+  } catch {
+    return "";
   }
-  return "";
 };
 
 /**
  * Get current refresh token from localStorage
  */
 const getRefreshToken = (): string => {
-  const stored = localStorage.getItem("user");
-  if (stored) {
+  try {
+    const stored = localStorage.getItem("user");
+    if (!stored) return "";
     const userData = JSON.parse(stored);
-    return userData.data?.refreshToken || "";
+    return userData?.data?.refreshToken || userData?.refreshToken || "";
+  } catch {
+    return "";
   }
-  return "";
 };
 
 /**
- * Update tokens in localStorage
+ * Update tokens in localStorage (preserves existing refreshToken if omitted)
  */
-const updateStoredTokens = (accessToken: string, refreshToken: string) => {
-  const stored = localStorage.getItem("user");
-  if (stored) {
+const updateStoredTokens = (accessToken: string, refreshToken?: string) => {
+  try {
+    const stored = localStorage.getItem("user");
+    if (!stored) return;
     const userData = JSON.parse(stored);
+    if (!userData.data || typeof userData.data !== "object") {
+      userData.data = {};
+    }
     userData.data.accessToken = accessToken;
-    userData.data.refreshToken = refreshToken;
+    if (refreshToken) {
+      userData.data.refreshToken = refreshToken;
+    }
     localStorage.setItem("user", JSON.stringify(userData));
+  } catch {
+    // ignore storage errors
   }
 };
 
@@ -77,44 +88,71 @@ const clearStoredUser = () => {
 let refreshPromise: Promise<string> | null = null;
 
 /**
- * API to refresh access token using refresh token
+ * Clear stale auth session from localStorage so invalid tokens don't loop
  */
-export const refreshAccessToken = async (): Promise<string> => {
-  if (refreshPromise) {
-    return refreshPromise;
+const clearStoredAuth = () => {
+  try {
+    localStorage.removeItem("user");
+    sessionStorage.removeItem("paymentSuccessData");
+    window.dispatchEvent(new Event("storage"));
+  } catch {
+    // ignore storage errors
+  }
+};
+
+let refreshInFlight: Promise<string> | null = null;
+
+/**
+ * API to refresh access token using refresh token (single-flight locked)
+ */
+export const refreshAccessToken = async (failedToken?: string): Promise<string> => {
+  // If another concurrent request already refreshed the token, reuse it immediately
+  const currentToken = getAuthToken();
+  if (failedToken && currentToken && currentToken !== failedToken) {
+    return currentToken;
   }
 
-  refreshPromise = (async () => {
+  if (refreshInFlight) {
+    return refreshInFlight;
+  }
+
+  refreshInFlight = (async () => {
     const rt = getRefreshToken();
     if (!rt) {
-      clearStoredUser();
+      clearStoredAuth();
       throw new Error("No refresh token available");
     }
 
-    const response = await fetch(`${BASE_URL}/auth/refresh`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ refreshToken: rt }),
-    });
+    try {
+      const response = await fetch(`${BASE_URL}/auth/refresh`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ refreshToken: rt }),
+      });
 
-    const data = await response.json().catch(() => null);
-    const accessToken = data?.data?.accessToken || data?.accessToken;
-    const refreshToken = data?.data?.refreshToken || data?.refreshToken || rt;
+      const data = await response.json().catch(() => null);
+      const payload = data?.data ?? data;
+      const newAccessToken = payload?.accessToken;
+      const newRefreshToken = payload?.refreshToken;
 
-    if (response.ok && data?.success !== false && accessToken) {
-      updateStoredTokens(accessToken, refreshToken);
-      return accessToken;
+      if (response.ok && data?.success !== false && newAccessToken) {
+        updateStoredTokens(newAccessToken, newRefreshToken);
+        return newAccessToken as string;
+      }
+
+      clearStoredAuth();
+      throw new Error(data?.message || "Failed to refresh token");
+    } catch (err) {
+      clearStoredAuth();
+      throw err;
+    } finally {
+      refreshInFlight = null;
     }
+  })();
 
-    clearStoredUser();
-    throw new Error(data?.message || "Failed to refresh token");
-  })().finally(() => {
-    refreshPromise = null;
-  });
-
-  return refreshPromise;
+  return refreshInFlight;
 };
 
 /**
@@ -127,14 +165,12 @@ const authenticatedFetch = async (
   // 1. Initialize using the browser's Headers class
   const headers = new Headers(options.headers);
 
-  // 2. Use the user's bearer token when logged in, otherwise use the public API key.
+  // Only signed-in requests carry credentials.
   const authToken = getAuthToken();
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
-    headers.delete("X-API-KEY");
   } else {
     headers.delete("Authorization");
-    headers.set("X-API-KEY", PUBLIC_API_KEY);
   }
 
   // 3. Only set JSON if we aren't sending a File/FormData
@@ -147,10 +183,10 @@ const authenticatedFetch = async (
 
   if (response.status === 401 && authToken) {
     try {
-      const newToken = await refreshAccessToken();
+      const newToken = await refreshAccessToken(authToken);
       headers.set("Authorization", `Bearer ${newToken}`);
       headers.delete("X-API-KEY");
-      // Retry with refreshed token
+      // Retry with fresh access token
       response = await fetch(url, { ...options, headers });
     } catch (error) {
       console.error("Token refresh failed:", error);
@@ -360,7 +396,11 @@ export const fetchProductRatings = async (
           sortBy: params.sortBy ?? "createdAt",
           direction: params.direction ?? "DESC",
         }).toString(),
-      { headers: { accept: "*/*", "X-API-KEY": PUBLIC_API_KEY } },
+      {
+        headers: {
+          accept: "*/*",
+        },
+      },
     ),
   );
 
@@ -527,14 +567,18 @@ export const fetchProductVariants = async (
   productId: string,
   options?: { includeImages?: boolean },
 ): Promise<{ variants: ProductVariant[]; product: PhysicalGoldProduct }> => {
+  if (!productId || productId === "undefined" || productId === "null") {
+    return { variants: [], product: null as any };
+  }
+
   const response = await authenticatedFetch(
-    `${BASE_URL}/productvariants/getVariantByProduct?productId=${productId}`,
+    `${BASE_URL}/productvariants/getVariantByProduct?productId=${encodeURIComponent(productId)}`,
     {
       method: "GET",
     },
   );
 
-  if (response.status === 404) {
+  if (response.status === 404 || response.status === 400) {
     return { variants: [], product: null as any };
   }
 
@@ -678,6 +722,8 @@ export const uploadUserImage = async (file: File): Promise<string> => {
   return data.url || data.data?.url || data;
 };
 
+import { registrationSource, clearRegistrationSource } from "../utils/registrationSource";
+
 export const loginOrRegister = async (params: {
   phoneNumber: string;
   registrationType: string;
@@ -690,12 +736,16 @@ export const loginOrRegister = async (params: {
   const response = await fetch(`${BASE_URL}/auth/userLoginOrRegister`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
+    body: JSON.stringify({
+      ...params,
+      utmSource: params.userType === "Register" && params.mobileOtpValue ? registrationSource() : undefined,
+    }),
   });
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.message || data?.error || "Authentication failed");
   }
+  if (params.mobileOtpValue && data?.success !== false) clearRegistrationSource();
   return data;
 };
 
@@ -724,17 +774,6 @@ export const logout = async (refreshToken: string) => {
   return true;
 };
 
-export const fetchWalletTransactions = async (userId: number) => {
-  const response = await authenticatedFetch(
-    `${BASE_URL}/wallet/${userId}/transactions`,
-  );
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data?.message || "Failed to fetch transactions");
-  }
-  return data;
-};
-
 export const fetchWalletBalance = async (userId: number) => {
   const response = await authenticatedFetch(
     `${BASE_URL}/wallet/getWallet/${userId}`,
@@ -742,6 +781,53 @@ export const fetchWalletBalance = async (userId: number) => {
   const data = await response.json();
   if (!response.ok) {
     throw new Error(data?.message || "Failed to fetch wallet balance");
+  }
+  return data;
+};
+
+export const uploadWalletDocument = async (userId: number, file: File) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await authenticatedFetch(
+    `${BASE_URL}/wallet/uploadDocument?userId=${encodeURIComponent(userId)}`,
+    { method: "POST", body: formData },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || "Failed to upload document");
+  }
+  return data;
+};
+
+export interface SaveWalletUtrDetailsPayload {
+  userId: number;
+  transactionAmount: number;
+  transactionDate: string;
+  documentId: number;
+  utrNumber: string;
+  comments?: string;
+  approvedBy?: string;
+}
+
+export const saveWalletUtrDetails = async (payload: SaveWalletUtrDetailsPayload) => {
+  const response = await authenticatedFetch(`${BASE_URL}/wallet/saveUtrDetails`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || "Failed to save UTR details");
+  }
+  return data;
+};
+
+export const fetchWalletUtrDetails = async (userId: number) => {
+  const response = await authenticatedFetch(
+    `${BASE_URL}/wallet/getUerUtrDetail?userId=${encodeURIComponent(userId)}`,
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(data?.message || data?.error || "Failed to fetch UTR details");
   }
   return data;
 };
@@ -879,6 +965,21 @@ export const getUserProfile = async (userId: number) => {
   return data;
 };
 
+export const saveUserConsent = async (consent: {
+  mobileConsent: boolean;
+  emailConsent: boolean;
+}) => {
+  const response = await authenticatedFetch(`${BASE_URL}/auth/saveUserConsent`, {
+    method: "POST",
+    body: JSON.stringify(consent),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success === false) {
+    throw new Error(data?.message || "Unable to save consent. Please try again.");
+  }
+  return data;
+};
+
 export interface VerifyPanPayload {
   pan: string;
   firstName: string;
@@ -899,10 +1000,15 @@ export const verifyPan = async (payload: VerifyPanPayload) => {
 
 export const createOrder = async (orderData: {
   userId: number;
-  addressId: number;
+  // Required for home delivery; omitted for self-pickup.
+  addressId?: number | null;
+  // DELIVERY (default on the server if omitted) or SELF_PICKUP.
+  collectionType?: "DELIVERY" | "SELF_PICKUP";
   notes: string;
   paymentMode: "WALLET" | "CASHFREE" | "COD";
   returnUrl?: string;
+  campaignId?: number | null;
+  couponCode?: string | null;
 }) => {
   const response = await authenticatedFetch(`${BASE_URL}/order/createOrder`, {
     method: "POST",
@@ -922,6 +1028,22 @@ export const fetchUserOrders = async (userId: number): Promise<Order[]> => {
     throw new Error(data?.message || "Failed to fetch user orders");
   }
   return data.data;
+};
+
+export interface CampaignEligibility {
+  campaignId?: number;
+  drawId?: number;
+  campaignName: string;
+  status: string;
+}
+
+export const viewOrder = async (orderId: string | number) => {
+  const response = await authenticatedFetch(`${BASE_URL}/order/viewOrder/${orderId}`, { cache: "no-store" });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message || "Failed to fetch order details");
+  }
+  return data;
 };
 
 export interface DeliveryTrackingEvent {
@@ -1246,14 +1368,7 @@ export const fetchGoldSilverRateBreakdown = async (
   const url = quantity && quantity > 0
     ? `${API_BASE_URL}/oxygold-api/admin/categories/variants/${encodeURIComponent(variantId)}/price-breakup?quantity=${quantity}`
     : `${API_BASE_URL}/oxygold-api/admin/categories/variants/${encodeURIComponent(variantId)}/price-breakup`;
-  const response = await fetch(
-    url,
-    {
-      headers: {
-        "X-API-KEY": PUBLIC_API_KEY,
-      },
-    }
-  );
+  const response = await fetch(url);
   const payload = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(payload?.message || "Failed to fetch price breakdown");
@@ -1506,3 +1621,408 @@ export const applyCouponApi = async (couponCode: string): Promise<ApplyCouponRes
   }
   return data?.data || data;
 };
+
+// ── Campaign APIs (final customer contract) ──
+
+export interface CampaignBanner {
+  bannerId: number;
+  url: string;
+  urlExpiresAt: string;
+  altText: string;
+  displayOrder: number;
+}
+
+export type CampaignFilter = "active" | "upcoming" | "awaiting_results" | "completed";
+
+export interface CampaignSummary {
+  campaignId: number;
+  code: string;
+  name: string;
+  description: string;
+  sponsorName: string;
+  displayStatus: "UPCOMING" | "ACTIVE" | "COMPLETED" | string;
+  campaignType: "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM" | string;
+  purchaseStartsAt: string;
+  purchaseEndsAt: string;
+  primaryBanner: CampaignBanner | null;
+  customerStage?: "ACTIVE" | "UPCOMING" | "AWAITING_RESULTS" | "COMPLETED" | string;
+  customerStageLabel?: string;
+  participationAvailability: "OPEN" | "CLOSED" | string;
+  availabilityMessage: string;
+  serverTime: string;
+}
+
+export interface RankReward {
+  rewardId?: number;
+  rank: number;
+  productId?: number;
+  productName: string;
+  productImages?: { imageViewId?: number; url: string; expiresInSeconds?: number }[];
+  imageUrls?: string[] | null;
+  variantId?: number;
+  sku: string;
+  variantLabel?: string;
+  metal?: string;
+  purity?: string;
+  weightGrams?: number;
+  // Optional legacy/fallback aliases
+  metalCode?: string;
+  purityCode?: string;
+  unitWeightGrams?: number;
+  totalWeightGrams?: number;
+  quantity: number;
+  expectedDeliveryDate: string;
+  availableStock?: number;
+  productNameSnapshot?: string;
+  skuSnapshot?: string;
+}
+
+export interface DrawScheduleItem {
+  drawId: number;
+  sequenceNumber: number;
+  businessDate: string;
+  purchaseOpensAt: string;
+  purchaseClosesAt: string;
+  paymentDeadlineAt: string;
+  scheduledDrawAt: string;
+  drawStatus: string;
+  configuredWinnerCount: number;
+  participationAvailable: boolean;
+  drawPhase: string;
+  serverTime: string;
+}
+
+export interface CampaignDetail extends CampaignSummary {
+  sponsorDetails: string;
+  banners: CampaignBanner[];
+  currentDrawId: number | null;
+  currentDrawBusinessDate: string | null;
+  currentScheduledDrawAt: string | null;
+  currentDrawStatus: string | null;
+  luckyDrawSchedule: DrawScheduleItem[];
+  minimumWeightGrams: number;
+  eligibilityMode: "SINGLE_ORDER" | "CUMULATIVE" | string;
+  configuredWinnerCount: number;
+  rewardDrawId?: number | null;
+  rankRewards: RankReward[];
+  prizeCollectionMethods: { homeDelivery: boolean; nomineeCollection: boolean; selfPickup: boolean };
+  termsAndConditions: string;
+}
+
+export interface MyParticipation {
+  campaignId: number;
+  drawId: number;
+  drawBusinessDate: string;
+  minimumWeightGrams: number;
+  verifiedQualifyingWeight: number;
+  remainingWeight: number;
+  eligibilityMode: string;
+  qualifyingPurchaseCount: number;
+  eligibilityStatus: "NOT_STARTED" | "IN_PROGRESS" | "QUALIFIED" | "INELIGIBLE" | "PENDING_PAYMENT" | string;
+  participationStatus: string;
+  entryCode: string;
+  entryCreatedAt: string;
+  paymentVerificationPending: boolean;
+  drawPhase: string;
+  eligibilityMessage?: string | null;
+  statusMessage?: string | null;
+  serverTime: string;
+}
+
+export interface MyPurchase {
+  campaignPurchaseId?: number;
+  purchaseId?: number;
+  orderId?: number;
+  purchaseTimestamp?: string | null;
+  eligibilityMode: "SINGLE_ORDER" | "CUMULATIVE" | string;
+  eligibilityContribution: string;
+  statusMessage?: string | null;
+}
+
+export interface EligibleProduct {
+  productId: number;
+  productName: string;
+  imageUrls: string[];
+  variantId: number;
+  sku: string;
+  weightGrams: number;
+  metalCode: string;
+  purityCode: string;
+  price: number;
+  stockQuantity: number;
+  purchasable: boolean;
+  campaignEligible: boolean;
+}
+
+export type CampaignPageResult<T> = { content: T[]; totalElements: number; totalPages: number; number: number; last: boolean };
+
+export const fetchCampaigns = async (
+  page = 0,
+  size = 20,
+  filter?: CampaignFilter,
+  sort?: string[],
+) => {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  if (filter) params.set("filter", filter);
+  // Spring pageable sort parameters: sort=field,direction (repeat for multiple fields).
+  sort?.forEach(value => params.append("sort", value));
+  return readApiResponse<CampaignPageResult<CampaignSummary>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns?${params.toString()}`),
+  );
+};
+
+export const fetchCampaignDetail = async (campaignId: number) =>
+  readApiResponse<CampaignDetail>(await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}`, { cache: "no-store" }));
+
+export const fetchMyParticipation = async (campaignId: number, luckyDrawId?: number) =>
+  readApiResponse<MyParticipation>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-participation${luckyDrawId ? `?luckyDrawId=${luckyDrawId}` : ""}`, { cache: "no-store" }),
+  );
+
+export const fetchMyPurchases = async (campaignId: number): Promise<MyPurchase[]> => {
+  const response = await readApiResponse<MyPurchase[] | CampaignPageResult<MyPurchase>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-purchases`),
+  );
+  return Array.isArray(response) ? response : response?.content ?? [];
+};
+
+export const fetchMyEntries = async (page = 0, size = 20) =>
+  readApiResponse<CampaignPageResult<MyEntry>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/my-entries?page=${page}&size=${size}`),
+  );
+
+export const fetchMyPrizes = async (page = 0, size = 20) =>
+  readApiResponse<CampaignPageResult<MyPrize>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/my-prizes?page=${page}&size=${size}`),
+  );
+
+export const fetchCampaignEligibleProducts = async (campaignId: number, page = 0, size = 20) =>
+  readApiResponse<CampaignPageResult<EligibleProduct>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/eligible-products?page=${page}&size=${size}`),
+  );
+
+export const fetchLuckyDrawResults = async (
+  campaignId: number,
+  luckyDrawId: number,
+  signal?: AbortSignal,
+) =>
+  readApiResponse<PublicLuckyDrawResults>(
+    await authenticatedFetch(
+      `${BASE_URL}/campaigns/${campaignId}/lucky-draws/${luckyDrawId}/results`,
+      { cache: "no-store", signal },
+    ),
+  );
+
+export const fetchPublicParticipants = async (campaignId: number, luckyDrawId: number, page = 0, size = 20) =>
+  readApiResponse<CampaignPageResult<PublicParticipant>>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/lucky-draws/${luckyDrawId}/participants?page=${page}&size=${size}`),
+  );
+
+export const fetchPrizeDetail = async (winnerId: number, addressId?: number) =>
+  readApiResponse<CustomerPrizeDetail>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/my-prizes/${winnerId}${addressId ? `?addressId=${addressId}` : ""}`),
+  );
+
+
+export const claimPrize = async (winnerId: number, payload: {
+  prizeCollectionType: "HOME_DELIVERY" | "NOMINEE_COLLECTION" | "SELF_PICKUP";
+  idempotencyKey: string;
+  addressId?: number | null;
+  pickupLocationId?: number | null;
+  nomineeName?: string;
+  nomineePhone?: string;
+  recipientName?: string;
+  recipientPhone?: string;
+}) =>
+  readApiResponse<PrizeDeliveryView>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/my-prizes/${winnerId}/claim`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  );
+
+// Per-campaign winner-display consent (DPDP).
+export interface CampaignConsentStatus {
+  campaignId: number;
+  consented: boolean;
+  mobileConsent: boolean | null;
+  emailConsent: boolean | null;
+  noticeVersion: string | null;
+}
+
+export const fetchCampaignConsent = async (campaignId: number) =>
+  readApiResponse<CampaignConsentStatus>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/consent`, { cache: "no-store" }),
+  );
+
+export const saveCampaignConsent = async (
+  campaignId: number,
+  consent: { mobileConsent: boolean; emailConsent: boolean; noticeVersion?: string },
+) =>
+  readApiResponse<CampaignConsentStatus>(
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/consent`, {
+      method: "POST",
+      body: JSON.stringify(consent),
+    }),
+  );
+
+export interface MyEntry {
+  campaignId: number;
+  campaignName: string;
+  banner: CampaignBanner | null;
+  drawId: number;
+  drawDate: string;
+  entryCode: string;
+  entryCreatedAt: string;
+  drawStatus: string;
+  participationResult: string;
+  winningRank: number | null;
+  publishedReward?: RankReward | null;
+}
+
+export interface MyPrize {
+  winnerId: number;
+  campaignId: number;
+  campaignName: string;
+  banner: CampaignBanner | null;
+  drawId: number;
+  drawDate: string;
+  winningRank: number;
+  rewardProductName: string;
+  rewardWeightGrams: number;
+  rewardQuantity: number;
+  publishedAt: string;
+  expectedDeliveryDate: string;
+  claimAvailable: boolean;
+  claimDeadline: string;
+  customerStatus: string;
+  prizeCollectionType: string;
+  deliveryPaymentStatus: string;
+  trackingNumber: string;
+  trackingUrl: string;
+  nextAction: string;
+}
+
+export interface PublicParticipant {
+  publicParticipantId: number;
+  maskedName: string;
+  participationStatus: string;
+}
+
+export interface PublishedWinner {
+  rank: number;
+  publicWinnerId: string;
+  winnerName?: string | null;
+  maskedWinnerName: string;
+  address?: string | null;
+  rewardProductName: string;
+  rewardMetal: string;
+  rewardPurity: string;
+  rewardUnitWeightGrams: number;
+  rewardQuantity: number;
+  totalRewardWeightGrams: number;
+  expectedDeliveryDate: string;
+  publishedAt: string;
+}
+
+export interface PublicLuckyDrawResults {
+  campaignId: number;
+  luckyDrawId: number;
+  campaignName: string;
+  totalParticipants: number;
+  totalEligibleEntries: number;
+  totalWinners: number;
+  winnersAnnounced: number;
+  winnersRemaining: number;
+  luckyDrawStatus: string;
+  winners: PublishedWinner[];
+  serverTime: string;
+}
+
+export interface DeliveryQuote {
+  serviceable: boolean;
+  deliveryCharge: number | null;
+  currency: string | null;
+  deliveryType: string | null;
+  matchedLocationId?: number | null;
+  blockingReasons: string[];
+}
+
+export interface PickupGiftView {
+  pickupGiftId?: number;
+  giftId: number;
+  pickupLocationId: number | null;
+  giftName?: string;
+  giftCode?: string;
+  description?: string | null;
+  images?: {
+    front?: string | null;
+    left?: string | null;
+    right?: string | null;
+    back?: string | null;
+    top?: string | null;
+    bottom?: string | null;
+    expiresIn?: number;
+  } | null;
+  productId?: number;
+  productName?: string;
+  productImages?: { imageViewId?: number; url: string; expiresInSeconds?: number }[];
+  variantId?: number;
+  sku?: string;
+  variantLabel?: string;
+  metal?: string;
+  purity?: string;
+  weightGrams?: number;
+  quantityPerWinner: number;
+  giftPolicy: string;
+  available: boolean;
+  availabilityMessage: string;
+}
+
+export interface PrizeDeliveryView {
+  prizeDeliveryId: number;
+  prizeDeliveryCode: string;
+  campaignId?: number;
+  luckyDrawId?: number;
+  winnerId?: number;
+  prizeCollectionType: string;
+  prizeDeliveryStatus: string;
+  deliveryCharge: number | null;
+  currency: string | null;
+  deliveryPaymentStatus: string;
+  claimedAt: string | null;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  expectedDeliveryDate: string | null;
+}
+
+export interface PickupLocationOption {
+  id: number;
+  locationName: string;
+  addressLine?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  contactNumber?: string;
+  operatingHours: string;
+  pickupInstructions?: string;
+  active?: boolean;
+  displayOrder?: number;
+}
+
+export interface CustomerPrizeDetail {
+  prizeDelivery: PrizeDeliveryView | null;
+  collectionOptions: {
+    winnerId?: number;
+    prizeDeliveryId?: number;
+    prizeDeliveryCode?: string;
+    prizeDeliveryStatus?: string;
+    homeDeliveryEnabled: boolean;
+    nomineeCollectionEnabled: boolean;
+    selfPickupEnabled: boolean;
+    pickupLocations: PickupLocationOption[];
+  } | null;
+  deliveryQuote: DeliveryQuote | null;
+  pickupGifts: PickupGiftView[];
+}
+

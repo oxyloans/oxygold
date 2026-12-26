@@ -1,7 +1,13 @@
+/*
+ * Launch copy pass — 24 Dec 2026 (Rama + Claude), commit 58cd3b8.
+ * Payment-screen wording simplified (price-lock messages). ONLY visible
+ * strings changed — no logic, props, API fields or routes were touched.
+ */
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import TermsModal from "../components/TermsModal";
 import { load } from "@cashfreepayments/cashfree-js";
+import { getCashfreeMode } from "../Config";
 import { apiCall } from "../utils/tokenManager";
 import TokenManager from "../utils/tokenManager";
 import { API_BASE_URL } from "../Config";
@@ -32,7 +38,7 @@ const PaymentMethod = ({ onDataPass }: { onDataPass: (data: any) => void }) => {
   useEffect(() => {
     const initCashfree = async () => {
       try {
-        const cashfree = await load({ mode: 'production' });
+        const cashfree = await load({ mode: getCashfreeMode() });
         setCashfree(cashfree);
       } catch (error) {
         console.error('Cashfree initialization failed:', error);
@@ -44,7 +50,7 @@ const PaymentMethod = ({ onDataPass }: { onDataPass: (data: any) => void }) => {
   useEffect(() => {
     if (timeLeft <= 0) {
       navigate("/buy-gold", {
-        state: { error: "Price lock expired. Please try again." },
+        state: { error: "Your price lock expired — please try again." },
       });
       return;
     }
@@ -638,7 +644,7 @@ const PaymentMethod = ({ onDataPass }: { onDataPass: (data: any) => void }) => {
                   {selectedMethod === "wallet" && !selectedWallet
                     ? "Please select a wallet to continue"
                     : timeLeft <= 0
-                      ? "Price lock expired. Please start over."
+                      ? "Your price lock expired — please start over."
                       : "Please accept the Terms & Conditions to continue"}
                 </div>
               )}

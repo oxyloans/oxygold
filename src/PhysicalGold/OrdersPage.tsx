@@ -4,6 +4,7 @@ import { Package, ChevronLeft, Calendar, Tag, CreditCard, ChevronDown, ChevronUp
 import { fetchUserOrders, getInvoicePdfUrl, getInvoicePreviewUrl, retryOrderPayment } from "./physicalGoldService";
 import { Order } from "./physicalGoldData";
 import { load } from "@cashfreepayments/cashfree-js";
+import { getCashfreeMode } from "../Config";
 import LoadingSpinner from "../components/ui/LoadingSpinner";
 import PhysicalGoldHeader from "./PhysicalGoldHeader";
 import { useCart } from "./CartContext";
@@ -21,7 +22,7 @@ const OrdersPage: React.FC = () => {
         try {
             const res = await retryOrderPayment(order.orderId);
             if (res?.success && res?.data?.paymentSessionId) {
-                const cashfree = await load({ mode: "production" });
+                const cashfree = await load({ mode: getCashfreeMode() });
                 cashfree.checkout({
                     paymentSessionId: res.data.paymentSessionId,
                     redirectTarget: "_self",

@@ -58,7 +58,8 @@ const TermsConditions: React.FC = () => {
               <p className="mb-3">When you place an order:</p>
               <ul className="mb-3 list-disc space-y-2 pl-6">
                 <li>You must provide accurate and complete information</li>
-                <li>Payment must be made in full before order processing</li>
+                <li>Payment must be made in full before order processing (UPI, Cards, Net Banking, or OxyGold Wallet). Cash on Delivery (COD) is not available.</li>
+                <li>Once an order is confirmed and payment is processed, all sales are final — order cancellations and refunds are not permitted.</li>
                 <li>We reserve the right to refuse or cancel any order</li>
                 <li>Prices are subject to change without notice</li>
                 <li>All payments are processed securely through authorized payment gateways</li>

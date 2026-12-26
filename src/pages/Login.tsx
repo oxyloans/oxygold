@@ -5,6 +5,7 @@ import { API_BASE_URL } from '../Config';
 import { useCart } from '../PhysicalGold/CartContext';
 import { useWishlist } from '../PhysicalGold/WishlistContext';
 
+import { clearRegistrationSource } from '../utils/registrationSource';
 const API = `${API_BASE_URL}/oxygold-api/auth/userLoginOrRegister`;
 
 const Login = () => {
@@ -139,6 +140,7 @@ const Login = () => {
       // Use TokenManager to store tokens
       const tokenManager = TokenManager.getInstance();
       const userId = data?.data?.userId ?? data?.data?.id ?? data?.userId ?? data?.id ?? null;
+      if (userId && data?.success !== false) clearRegistrationSource();
       if (data.data && data.data.accessToken && data.data.refreshToken) {
         if (!userId) throw new Error('No user ID found in response');
         tokenManager.setTokens({

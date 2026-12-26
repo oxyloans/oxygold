@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { NavLink } from "react-router-dom";
 import Modal from "../ui/Modal";
-import Button from "../ui/Button";
+import LegacyButton from "../ui/Button";
+import { Button } from "../../campaign-admin/ui/button";
+import oxygoldLogoBk from "../../../assets/oxygoldlogo-bk.webp";
 import {
   LogOut,
   ChevronRight,
@@ -19,6 +21,7 @@ import {
   Zap,
   Coins,
   HandCoins,
+  Wallet,
 } from "lucide-react";
 import { logout } from "../../services/adminService";
 
@@ -41,6 +44,11 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
       title: "Dashboard Overview",
       icon: <LayoutDashboard size={18} />,
       path: "/admin/dashboard",
+    },
+    {
+      title: "Wallet UTR Verification",
+      icon: <Wallet size={18} />,
+      path: "/admin/wallet-utr",
     },
     {
       title: "Catalog Upload",
@@ -135,34 +143,22 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
         }`}
       >
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 p-4">
-          <div className="flex items-center gap-3">
-            {/* Logo */}
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#8B5E00] via-[#D4AF37] to-[#F8E38A] shadow-md shadow-[#D4AF37]/25">
-              <span className="text-sm font-black tracking-wider text-white">
-                OG
-              </span>
-            </div>
+        <div className="relative flex h-16 shrink-0 items-center justify-center border-b border-slate-200/80 px-4">
+          <img
+            src={oxygoldLogoBk}
+            alt="OxyGold AI"
+            className="h-12 w-auto max-w-[200px] object-contain"
+          />
 
-            {/* Title */}
-            <div className="flex flex-col">
-              <span className="bg-gradient-to-r from-[#8B5E00] via-[#D4AF37] to-[#F8E38A] bg-clip-text text-[17px] font-extrabold tracking-wide text-transparent">
-                OXYGOLD
-              </span>
-              <span className="mt-0.5 text-[10px] font-bold uppercase tracking-[0.25em] text-[#8B6B1F]">
-                Admin Panel
-              </span>
-            </div>
-          </div>
-
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 lg:hidden cursor-pointer"
+            className="absolute right-3 h-8 w-8 text-slate-400 hover:bg-slate-100 hover:text-slate-700 lg:hidden"
             aria-label="Close sidebar"
           >
             <X size={18} />
-          </button>
+          </Button>
         </div>
 
         {/* Navigation Menu */}
@@ -212,16 +208,16 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
         </nav>
 
         {/* Footer / Logout */}
-        <div className="border-t border-slate-100 p-4">
-          <button
-            type="button"
-            className="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-semibold text-rose-600 transition-all hover:bg-rose-50"
+        <div className="border-t border-slate-200/80 p-3">
+          <Button
+            variant="ghost"
+            className="w-full justify-start gap-3 h-10 px-3 text-[13px] font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
             onClick={() => setIsLogout(true)}
           >
             <LogOut size={18} />
             <span>Logout</span>
-          </button>
-          <div className="mt-3 text-center text-[10px] font-medium text-slate-400">
+          </Button>
+          <div className="mt-2.5 text-center text-[10px] font-medium text-slate-400">
             OxyGold Admin • v1.0.0
           </div>
         </div>
@@ -235,12 +231,12 @@ const Sidebar: React.FC<SidebarProps> = ({ isOpen = false, onClose }) => {
         size="sm"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setIsLogout(false)}>
+            <LegacyButton variant="outline" onClick={() => setIsLogout(false)}>
               Cancel
-            </Button>
-            <Button variant="danger" onClick={handleLogoutVerify}>
+            </LegacyButton>
+            <LegacyButton variant="danger" onClick={handleLogoutVerify}>
               Logout
-            </Button>
+            </LegacyButton>
           </div>
         }
       >

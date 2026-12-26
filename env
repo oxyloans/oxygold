@@ -1,0 +1,4 @@
+VITE_OXYGOLD_API_KEY="bwjpL6+95jM2BFkBQfHteyT7eSVNQpLKBPuHQihGzNo="
+VITE_S3_IMAGE_BASE_URL=https://oxyloansv1.s3.ap-south-1.amazonaws.com
+
+VITE_API_BASE_URL=https://meta.oxyglobal.tech/api

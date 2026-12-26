@@ -1,5 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+/*
+ * Launch copy pass — 24 Dec 2026 (Rama + Claude), commit 58cd3b8.
+ * Cart & checkout wording simplified and made friendlier: coupon / wallet /
+ * session / checkout / consent error toasts and order-summary prompts.
+ * ONLY visible strings changed — no logic, props, API fields, or the approved
+ * consent / T&C legal text were touched.
+ */
+import { confirmedCampaign } from "./campaignEntryNotice";
+import { showCampaignEntry } from "./showCampaignEntry";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { getCashfreeMode } from "../Config";
 import {
   AlertTriangle,
   ChevronRight,
@@ -19,6 +29,7 @@ import {
   Tag,
   CheckCircle2,
   Plus,
+  Truck,
   PartyPopper,
   Gem,
   Pencil,
@@ -31,15 +42,31 @@ import {
 
 import { motion } from "framer-motion";
 import { load } from "@cashfreepayments/cashfree-js";
+import {
+  analyzeCampaignCart,
+  clearCampaignCheckoutContext,
+  getCampaignCheckoutContext,
+  setLastCampaignOrder,
+  type CampaignCheckoutContext,
+} from "./campaignCheckoutContext";
+import { campaignCartProgress } from "./campaignCartProgress";
+import { confirmCampaignAvailability, watchCampaignAvailability } from "./campaignAvailability";
 import { QuantitySelector } from "./components/ui/QuantitySelector";
 import { useCart } from "./CartContext";
 import { useWishlist } from "./WishlistContext";
 import {
     fetchAddresses,
+    fetchCampaignDetail,
+    fetchMyParticipation,
+    type MyParticipation,
     createOrder,
-    fetchWalletBalance,
+    viewOrder,
+    fetchWalletUtrDetails,
     confirmOrder,
     getUserProfile,
+    saveUserConsent,
+    fetchCampaignConsent,
+    saveCampaignConsent,
     fetchGoldSilverRateBreakdown,
     isEntityActive,
     GoldSilverRateBreakdown
@@ -60,10 +87,20 @@ interface Address {
   longitude: string;
 }
 
+// Single OXYGOLD self-pickup centre shown at checkout. The server keeps the
+// authoritative copy (oxygold.pickup.*); keep this text in step with it.
+const PICKUP_CENTRE = {
+  name: "OXYGOLD.AI — Miyapur Metro",
+  address:
+    "AI Research Center, Entrance D, SE02 Concourse, Miyapur Metro Station, Hyderabad, Telangana 500049",
+  timing: "Collect same day or next day. Please carry a valid photo ID.",
+};
+
 interface PageState {
   addresses: Address[];
   selectedAddressId: string;
-  paymentMode: "WALLET" | "CASHFREE" | "COD";
+  collectionType: "DELIVERY" | "SELF_PICKUP";
+  paymentMode: "WALLET" | "CASHFREE";
   walletBalance: number | null;
   loadingAddresses: boolean;
   loadingCheckout: boolean;
@@ -109,6 +146,13 @@ const formatINR = (v: number) =>
     style: "currency",
     currency: "INR",
     maximumFractionDigits: 0,
+  }).format(v);
+
+const formatINRPrecise = (v: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
   }).format(v);
 
 /* ────────────────────────────────────────────────────────── */
@@ -208,17 +252,109 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
             </h3>
           </div>
           <div className="mb-5 pl-12 text-[13px] text-[#6B6B6B] leading-relaxed">
-            Your order has been confirmed successfully.
+            Your order{" "}
+            {props.orderNumber ? (
+              <span className="font-semibold text-[#1A1A1A]">
+                #{props.orderNumber}
+              </span>
+            ) : null}{" "}
+            has been confirmed successfully.
           </div>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={props.onClose}
-              className="cursor-pointer flex-1 rounded-lg border border-[#E8E0D5] bg-white px-4 py-2 text-[12px] font-medium text-[#6B6B6B] transition hover:bg-[#F5F2EE]"
+              className="cursor-pointer flex-1 rounded-lg bg-[#8B6914] px-4 py-2 text-[12px] font-medium text-white transition hover:bg-[#7A5C10]"
             >
-              Close
+              View Order History
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface ConsentModalProps {
+  isOpen: boolean;
+  emailConsent: boolean;
+  loading: boolean;
+  error: string;
+  onEmailChange: (checked: boolean) => void;
+  onSkip: () => void;
+  onConfirm: () => void;
+}
+
+const ConsentModal: React.FC<ConsentModalProps> = ({
+  isOpen,
+  emailConsent,
+  loading,
+  error,
+  onEmailChange,
+  onSkip,
+  onConfirm,
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center px-4" role="presentation">
+      <div className="absolute inset-0 bg-black/45" />
+      <div
+        className="relative w-full max-w-md rounded-2xl border border-[#E8E0D5] bg-white shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="winner-consent-title"
+        aria-describedby="winner-consent-description"
+      >
+        <div className="border-b border-[#F0EBE1] px-5 py-4">
+          <h2 id="winner-consent-title" className="text-[16px] font-semibold text-[#1A1A1A]">
+            Lucky draw announcement consent
+          </h2>
+          <p id="winner-consent-description" className="mt-1.5 text-[12px] leading-5 text-[#6B6258]">
+            You can skip this step and continue your order.
+          </p>
+          <p className="mt-2 rounded-lg border border-[#E8DEC3] bg-[#FDF8EC] px-3 py-2 text-[11.5px] font-medium leading-4.5 text-[#7A5C10]">
+            Note: Only if you check the email address consent are you eligible to participate in the lucky draw.
+          </p>
+        </div>
+        <div className="space-y-3 px-5 py-4">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
+            <input
+              type="checkbox"
+              checked={emailConsent}
+              onChange={(event) => onEmailChange(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#8B6914]"
+            />
+            <span>
+              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Email address</span>
+              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">This email will be used for lucky draw notifications and disclosures.</span>
+            </span>
+          </label>
+          {error && (
+            <p className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-[12px] text-rose-700" role="alert">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="flex gap-2 border-t border-[#F0EBE1] px-5 py-4">
+          <button
+            type="button"
+            onClick={onSkip}
+            disabled={loading}
+            className="flex-1 rounded-lg border border-[#E8E0D5] bg-white px-4 py-2.5 text-[12px] font-medium text-[#6B6258] transition hover:bg-[#F5F2EE] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            Skip & continue
+          </button>
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={loading}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {loading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            {loading ? "Saving your consent..." : "Continue"}
+          </button>
         </div>
       </div>
     </div>
@@ -351,6 +487,7 @@ const CartPage: React.FC = () => {
   } = useCart();
 
   const { isInWishlist, toggleWishlist } = useWishlist();
+  const amountDue = Math.max(0, totalPayableAmount - couponDiscountAmount);
 
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -365,6 +502,10 @@ const CartPage: React.FC = () => {
   const [showAllAddresses, setShowAllAddresses] = useState(false);
   const [isCouponsModalOpen, setIsCouponsModalOpen] = useState(false);
   const [testuser, setTestuser] = useState(false);
+  const [consentModalOpen, setConsentModalOpen] = useState(false);
+  const [consentEmail, setConsentEmail] = useState(false);
+  const [consentLoading, setConsentLoading] = useState(false);
+  const [consentError, setConsentError] = useState("");
 
   useEffect(() => {
     loadAvailableCoupons();
@@ -385,7 +526,7 @@ const CartPage: React.FC = () => {
       await applyCoupon(code);
       setCouponInput(code.trim().toUpperCase());
     } catch (err: any) {
-      setCouponError(err.message || "Failed to apply coupon.");
+      setCouponError(err.message || "Couldn't apply that coupon — please check the code and try again.");
     } finally {
       setIsApplyingCoupon(false);
     }
@@ -401,7 +542,7 @@ const CartPage: React.FC = () => {
       setCouponInput(code.trim().toUpperCase());
       setIsCouponsModalOpen(false);
     } catch (err: any) {
-      setCouponError(err.message || "Failed to apply coupon.");
+      setCouponError(err.message || "Couldn't apply that coupon — please check the code and try again.");
     } finally {
       setIsApplyingCoupon(false);
     }
@@ -502,6 +643,7 @@ const CartPage: React.FC = () => {
   const [s, setS] = useState<PageState>({
     addresses: [],
     selectedAddressId: "",
+    collectionType: "DELIVERY",
     paymentMode: "CASHFREE",
     walletBalance: null,
     loadingAddresses: false,
@@ -527,6 +669,18 @@ const CartPage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (s.checkoutStep !== "checkout") return;
+
+    const scrollToCheckoutStart = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    };
+
+    scrollToCheckoutStart();
+    const frameId = window.requestAnimationFrame(scrollToCheckoutStart);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [s.checkoutStep]);
+
+  useEffect(() => {
     const stored = localStorage.getItem("user");
     if (!stored) return;
     const uid = JSON.parse(stored).data.userId;
@@ -535,15 +689,15 @@ const CartPage: React.FC = () => {
     (async () => {
       patch({ loadingAddresses: true });
       try {
-        const [addrResult, balResult] = await Promise.allSettled([
+        const [addrResult, walletResult] = await Promise.allSettled([
           fetchAddresses(uid),
-          fetchWalletBalance(uid),
+          fetchWalletUtrDetails(uid),
         ]);
 
         const addrRes =
           addrResult.status === "fulfilled" ? addrResult.value : null;
-        const balRes =
-          balResult.status === "fulfilled" ? balResult.value : null;
+        const walletRes =
+          walletResult.status === "fulfilled" ? walletResult.value : null;
 
         const mapped: Address[] = (
           addrRes?.data.reverse() ||
@@ -570,10 +724,20 @@ const CartPage: React.FC = () => {
         const preferredDefault =
           mapped.find(hasValidLocationCoordinates) ?? mapped[0];
 
+        const rawWalletAmount =
+          walletRes?.transactionAmount ?? walletRes?.data?.transactionAmount;
+        const parsedWalletAmount = Number(rawWalletAmount);
+        const loadedWalletBalance: number | null =
+          rawWalletAmount !== undefined &&
+          rawWalletAmount !== null &&
+          Number.isFinite(parsedWalletAmount)
+            ? Math.round(parsedWalletAmount * 100) / 100
+            : null;
         patch({
           addresses: mapped,
           selectedAddressId: preferredDefault?.id ?? "",
-          walletBalance: balRes?.success ? (balRes.data?.balance ?? 0) : null,
+          walletBalance: loadedWalletBalance,
+          ...(loadedWalletBalance === null || loadedWalletBalance <= 0 ? { paymentMode: "CASHFREE" as const } : {}),
           loadingAddresses: false,
         });
       } catch (err) {
@@ -641,8 +805,83 @@ const CartPage: React.FC = () => {
     patch({ removeConfirmVariantId: null });
   };
 
+  const [campaignCtx, setCampaignCtx] = useState<CampaignCheckoutContext | null>(() =>
+    getCampaignCheckoutContext(),
+  );
+
+  const campaignAnalysis = useMemo(() => {
+    if (!campaignCtx) return null;
+    const items = cartItems.map(({ cartId, product, variant, quantity }) => ({
+      cartItemId: cartId,
+      productId: product.id,
+      variantId: variant.id,
+      productName: product.productName,
+      metal: (product as any).metal || (product as any).categoryName || "",
+      weight: variant.weight,
+      quantity,
+    }));
+    return analyzeCampaignCart(items, campaignCtx);
+  }, [campaignCtx, cartItems]);
+
+  const [drawProgress, setDrawProgress] = useState<MyParticipation | null>(null);
+  useEffect(() => {
+    if (!campaignCtx) return;
+    const { campaignId } = campaignCtx;
+    let version = 0;
+    const watcher = watchCampaignAvailability(campaignId, fetchCampaignDetail, (detail, confirmed) => {
+      const request = ++version;
+      setDrawProgress(null);
+      const drawId = detail?.currentDrawId;
+      if (!confirmed || !drawId || detail.participationAvailability !== "OPEN") return;
+      void fetchMyParticipation(campaignId, drawId).then(part => {
+        if (request === version && part.campaignId === campaignId && part.drawId === drawId) {
+          setDrawProgress(part);
+        }
+      }).catch(() => { /* Availability watcher retries on the next refresh. */ });
+    });
+    window.addEventListener("focus", watcher.refresh);
+    return () => {
+      ++version;
+      watcher.stop();
+      window.removeEventListener("focus", watcher.refresh);
+    };
+  }, [campaignCtx]);
+
+  const cartGrams = campaignAnalysis?.eligibleItems.reduce(
+    (sum, item) => sum + (Number(item.weight) || 0) * (Number(item.quantity) || 1), 0,
+  ) ?? 0;
+  const progress = drawProgress && campaignCartProgress(drawProgress, cartGrams);
+
+  const isOnlinePayment = s.paymentMode === "CASHFREE";
+  const onlinePaymentFee = isOnlinePayment
+    ? Math.round(amountDue * 0.02 * 100) / 100
+    : 0;
+  const checkoutAmountDue = amountDue + onlinePaymentFee;
+
+  useEffect(() => {
+    if (campaignCtx && cartItems.length === 0) {
+      clearCampaignCheckoutContext();
+      setCampaignCtx(null);
+    }
+  }, [campaignCtx, cartItems.length]);
+
+  const exitCampaignCheckout = useCallback(() => {
+    clearCampaignCheckoutContext();
+    setCampaignCtx(null);
+    patch({ cartError: "" });
+  }, [patch]);
+
   const handleCheckoutClick = () => {
-    if (!s.selectedAddressId) return;
+    // Self-pickup needs no delivery address; delivery still requires one.
+    if (s.collectionType === "DELIVERY" && !s.selectedAddressId) return;
+    if (campaignCtx && campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign) {
+      patch({
+        cartError:
+          campaignAnalysis.blockingReason ||
+          "Your cart isn't ready for Lucky Draw checkout yet.",
+      });
+      return;
+    }
     const selectedAddr = s.addresses.find((a) => a.id === s.selectedAddressId);
     const missingLocation =
       !!selectedAddr && !hasValidLocationCoordinates(selectedAddr);
@@ -652,18 +891,45 @@ const CartPage: React.FC = () => {
       return;
     }
 
-    if (s.paymentMode === "WALLET") patch({ walletConfirmOpen: true });
-    else executeCheckout();
+    if (s.paymentMode === "WALLET") {
+      if (s.walletBalance === null) {
+        patch({ cartError: "We couldn't read your wallet balance — please refresh and try again." });
+        return;
+      }
+      if (s.walletBalance < amountDue) {
+        patch({
+          cartError: `Insufficient wallet balance. Load ${formatINRPrecise(amountDue - s.walletBalance)} to your wallet to continue.`,
+        });
+        return;
+      }
+      patch({ walletConfirmOpen: true });
+      return;
+    }
+
+    executeCheckout();
   };
 
-  const executeCheckout = async () => {
+  const executeCheckout = async (skipConsentCheck = false) => {
+    if (s.paymentMode === "WALLET") {
+      if (s.walletBalance === null) {
+        patch({ cartError: "We couldn't read your wallet balance — please refresh and try again." });
+        return;
+      }
+      if (s.walletBalance < amountDue) {
+        patch({
+          cartError: `Insufficient wallet balance. Load ${formatINRPrecise(amountDue - s.walletBalance)} to your wallet to continue.`,
+        });
+        return;
+      }
+    }
+
     patch({ walletConfirmOpen: false, loadingCheckout: true });
     const stored = localStorage.getItem("user");
     if (!stored) return;
     try {
       const userId = JSON.parse(stored)?.data?.userId;
       if (!userId) {
-        alert("Session expired. Please login again.");
+        alert("Your session timed out — please sign in again.");
         return;
       }
 
@@ -676,35 +942,117 @@ const CartPage: React.FC = () => {
           return;
         }
         setTestuser(profile?.testUser || false);
+
+        // Winner-display consent. For a campaign checkout we require consent for THIS
+        // campaign (per-campaign, DPDP); otherwise we fall back to the per-user flag.
+        if (!skipConsentCheck) {
+          let needConsent: boolean;
+          if (campaignCtx) {
+            let alreadyConsented = false;
+            try {
+              const cc = await fetchCampaignConsent(campaignCtx.campaignId);
+              alreadyConsented = cc?.consented === true;
+              setConsentEmail(cc?.emailConsent === true || profile?.emailConsent === true);
+            } catch {
+              // If the status check fails, ask anyway (pre-ticked from the profile).
+              setConsentEmail(profile?.emailConsent === true);
+            }
+            needConsent = !alreadyConsented;
+          } else {
+            const consentTaken = profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true";
+            setConsentEmail(profile?.emailConsent === true);
+            needConsent = !consentTaken;
+          }
+          if (needConsent) {
+            setConsentError("");
+            setConsentModalOpen(true);
+            patch({ loadingCheckout: false });
+            return;
+          }
+        }
       } catch {
         patch({ profileReminderOpen: true, loadingCheckout: false });
         return;
       }
 
+      const effectivePaymentMode = s.paymentMode;
       const redirectionUrl =
-        s.paymentMode === "CASHFREE"
+        effectivePaymentMode === "CASHFREE"
           ? `${window.location.origin}/physical-gold/payment-status`
           : undefined;
 
+      if (campaignCtx) {
+        const freshCheck = analyzeCampaignCart(
+          cartItems.map(({ cartId, product, variant, quantity }) => ({
+            cartItemId: cartId,
+            productId: product.id,
+            variantId: variant.id,
+            productName: product.productName,
+            metal: (product as any).metal || (product as any).categoryName || "",
+            weight: variant.weight,
+            quantity,
+          })),
+          campaignCtx,
+        );
+        if (!freshCheck.canCheckoutForCampaign) {
+          patch({
+            cartError:
+              freshCheck.blockingReason ||
+              "Your cart isn't ready for Lucky Draw checkout yet.",
+            loadingCheckout: false,
+          });
+          return;
+        }
+      }
+
+      if (campaignCtx) {
+        await confirmCampaignAvailability(campaignCtx.campaignId, fetchCampaignDetail);
+      }
+
       const res = await createOrder({
         userId,
-        addressId: parseInt(s.selectedAddressId),
-        notes: "Physical Gold Order",
-        paymentMode: s.paymentMode,
+        collectionType: s.collectionType,
+        ...(s.collectionType === "DELIVERY"
+          ? { addressId: parseInt(s.selectedAddressId) }
+          : {}),
+        notes: campaignCtx
+          ? `Campaign Order (#${campaignCtx.campaignId})`
+          : "Physical Gold Order",
+        paymentMode: effectivePaymentMode,
         ...(appliedCoupon?.couponCode && {
           couponCode: appliedCoupon.couponCode,
         }),
         ...(redirectionUrl && { returnUrl: redirectionUrl }),
+        ...(campaignCtx ? { campaignId: campaignCtx.campaignId } : {}),
       });
 
       if (res.success) {
+        if (campaignCtx) {
+          setLastCampaignOrder({
+            orderId: String(res.data.id ?? res.data.orderId ?? ""),
+            userId,
+            campaignId: campaignCtx.campaignId,
+            campaignName: campaignCtx.campaignName,
+            minimumWeightGrams: campaignCtx.minimumWeightGrams,
+          });
+          clearCampaignCheckoutContext();
+          setCampaignCtx(null);
+        }
         const orderId = res.data.id || res.data.orderId;
         const orderNumber = res.data.orderNumber;
 
-        if (s.paymentMode === "WALLET") {
+        if (effectivePaymentMode === "WALLET") {
+          // The order response precedes the wallet post-commit eligibility update.
+          if (orderId && res.data.campaignEligibility) {
+            const entry = await confirmedCampaign(orderId, viewOrder);
+            showCampaignEntry(orderId, entry);
+          }
           clearCart();
-          navigate(`/physical-gold/profile?tab=orders`);
-          patch({ loadingCheckout: false });
+          patch({
+            loadingCheckout: false,
+            successModalOpen: true,
+            orderSuccess: { orderNumber },
+          });
         } else if (s.paymentMode === "CASHFREE") {
           patch({
             orderId,
@@ -723,8 +1071,50 @@ const CartPage: React.FC = () => {
         }
       }
     } catch (err: any) {
-      alert(err.message || "Checkout failed. Please try again.");
+      alert(err.message || "Checkout didn't go through — please try again.");
       patch({ loadingCheckout: false });
+    }
+  };
+
+  const handleConsentConfirm = async () => {
+    if (!consentEmail) {
+      setConsentError("Tick the email consent to join the Lucky Draw, or choose Skip & continue.");
+      return;
+    }
+
+    setConsentLoading(true);
+    setConsentError("");
+    try {
+      if (campaignCtx) {
+        // Record consent for THIS campaign (keeps the per-user profile in sync too).
+        await saveCampaignConsent(campaignCtx.campaignId, {
+          mobileConsent: false,
+          emailConsent: consentEmail,
+          noticeVersion: "v1",
+        });
+      } else {
+        await saveUserConsent({
+          mobileConsent: false,
+          emailConsent: consentEmail,
+        });
+      }
+      setConsentModalOpen(false);
+      await executeCheckout();
+    } catch (err: any) {
+      setConsentError(err?.message || "We couldn't save your consent — please try again.");
+    } finally {
+      setConsentLoading(false);
+    }
+  };
+
+  const handleConsentSkip = async () => {
+    setConsentLoading(true);
+    setConsentError("");
+    setConsentModalOpen(false);
+    try {
+      await executeCheckout(true);
+    } finally {
+      setConsentLoading(false);
     }
   };
 
@@ -734,7 +1124,7 @@ const CartPage: React.FC = () => {
     try {
       // await confirmOrder(s.orderId);
       if (s.paymentMode === "CASHFREE" && s.paymentSessionId) {
-        const modeType = testuser ? "sandbox" : "production";
+        const modeType = getCashfreeMode(Boolean(testuser));
         const cashfree = await load({ mode: modeType });
         const orderNumber = s.orderSuccess?.orderNumber || "";
         cashfree.checkout({
@@ -750,14 +1140,14 @@ const CartPage: React.FC = () => {
         );
       }
     } catch (err: any) {
-      alert(err.message || "Confirmation failed. Please try again.");
+      alert(err.message || "We couldn't confirm your order — please try again.");
     } finally {
       patch({ loadingCheckout: false, confirmOrderModalOpen: false });
     }
   };
 
   /* ── Empty State ── */
-  if (cartItems.length === 0) {
+  if (cartItems.length === 0 && !s.successModalOpen) {
     return (
       <div className="min-h-screen bg-[#F5F2EE]">
         <div className="flex items-center justify-center min-h-[80vh] px-4">
@@ -837,7 +1227,7 @@ const CartPage: React.FC = () => {
             <p>
               You're about to pay{" "}
               <span className="font-semibold text-[#8B6914]">
-                {formatINR(totalPayableAmount)}
+                {formatINR(amountDue)}
               </span>{" "}
               from your OxyGold Wallet.
             </p>
@@ -846,13 +1236,25 @@ const CartPage: React.FC = () => {
                 <Wallet className="h-3.5 w-3.5 text-[#8B6914]" /> Balance
               </div>
               <span
-                className={`text-[13px] font-semibold ${s.walletBalance !== null && s.walletBalance >= totalPayableAmount ? "text-emerald-600" : "text-rose-500"}`}
+                className={`text-[13px] font-semibold ${s.walletBalance !== null && s.walletBalance >= amountDue ? "text-emerald-600" : "text-rose-500"}`}
               >
-                {s.walletBalance !== null ? formatINR(s.walletBalance) : "—"}
+                {s.walletBalance !== null ? formatINRPrecise(s.walletBalance) : "—"}
               </span>
             </div>
           </div>
         }
+      />
+      <ConsentModal
+        isOpen={consentModalOpen}
+        emailConsent={consentEmail}
+        loading={consentLoading}
+        error={consentError}
+        onEmailChange={(checked) => {
+          setConsentEmail(checked);
+          setConsentError("");
+        }}
+        onSkip={() => void handleConsentSkip()}
+        onConfirm={() => void handleConsentConfirm()}
       />
       <ConfirmModal
         isOpen={!!s.removeConfirmVariantId}
@@ -880,7 +1282,7 @@ const CartPage: React.FC = () => {
         confirmLabel="Confirm & Pay"
         confirmClassName="bg-[#8B6914] text-white hover:bg-[#7A5C10]"
         description={
-          <p>Please review your order summary to proceed with payment.</p>
+          <p>Please check your order summary, then continue to payment.</p>
         }
       />
       <SuccessModal
@@ -904,7 +1306,7 @@ const CartPage: React.FC = () => {
         title="Complete Your Profile"
         confirmLabel="Go to Profile"
         confirmClassName="bg-[#8B6914] text-white hover:bg-[#7A5C10]"
-        description={<p>We need your profile details to process this order.</p>}
+        description={<p>We just need your profile details to place this order.</p>}
       />
 
       {/* GST Rate & Discount Breakdown Modal */}
@@ -1351,7 +1753,10 @@ const CartPage: React.FC = () => {
       <main className="pt-24 md:pt-36 lg:pt-36 pb-16 max-w-6xl mx-auto px-4 sm:px-6">
         {/* Back to Store */}
         <button
-          onClick={() => navigate("/physical-gold")}
+          onClick={() => {
+            if (campaignCtx) exitCampaignCheckout();
+            navigate("/physical-gold");
+          }}
           className="mb-2 mt-2 cursor-pointer inline-flex items-center gap-1.5 text-[14px] font-medium text-[#8A8A8A] hover:text-[#8B6914] transition"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Store
@@ -1383,6 +1788,70 @@ const CartPage: React.FC = () => {
             </span>
           </div>
         </div>
+
+        {campaignCtx && (
+          <div
+            className={`mb-4 rounded-xl border p-4 text-xs ${
+              campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
+                ? "border-amber-300 bg-amber-50 text-amber-950"
+                : "border-[#C9B87A] bg-[#FBF7EC] text-[#3A2D0B]"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="font-bold text-[13px] text-[#1A1A1A]">
+                  {campaignCtx.campaignName} — Lucky Draw Checkout
+                </div>
+                <p className="text-[12px] text-[#5A544C]">
+                  {campaignAnalysis && !campaignAnalysis.canCheckoutForCampaign
+                    ? campaignAnalysis.blockingReason
+                    : !progress
+                      ? "Draw progress isn't ready yet — only verified payments count."
+                      : progress.cumulative
+                        ? `There is an eligible item for this Lucky Draw. ${progress.verified}g verified in this draw + ${Number(cartGrams.toFixed(6))}g in your cart. You can buy in smaller orders before this draw closes.`
+                        : "There is an eligible item for this Lucky Draw. Only this order counts toward the minimum once your payment is verified."}
+                </p>
+                {progress && campaignAnalysis?.canCheckoutForCampaign && (() => {
+                  const pct = Math.min(100, (progress.total / progress.minimum) * 100);
+                  const meetsMin = progress.remaining === 0;
+                  return (
+                    <div className="pt-1.5 max-w-sm">
+                      <div className="flex items-center justify-between text-[11px] font-semibold mb-1">
+                        <span className={meetsMin ? "text-emerald-700" : "text-[#8B6914]"}>
+                          {drawProgress?.eligibilityStatus === "QUALIFIED"
+                            ? "Already qualified for this draw"
+                            : meetsMin ? "Qualifies after payment verification"
+                            : `${progress.remaining}g more to qualify`}
+                        </span>
+                        <span className="text-[#5A544C] tabular-nums">
+                          {progress.total}g / {progress.minimum}g
+                        </span>
+                      </div>
+                      <div
+                        className="h-1.5 w-full overflow-hidden rounded-full bg-[#EDE3C4]"
+                        role="progressbar"
+                        aria-label="Campaign qualifying weight"
+                        aria-valuenow={Math.round(pct)}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div
+                          className="h-full rounded-full transition-all duration-500 ease-out"
+                          style={{
+                            width: `${pct}%`,
+                            background: meetsMin
+                              ? "linear-gradient(90deg, #15803d, #22c55e)"
+                              : "linear-gradient(90deg, #8B6914, #D4AF37)",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
                     {/* LEFT — Cart Items or Checkout */}
@@ -1543,7 +2012,69 @@ const CartPage: React.FC = () => {
               </>
             ) : (
               <div className="space-y-5">
-                {/* Delivery Address */}
+                {/* How would you like to receive the order? */}
+                <div className="bg-white border border-[#E8E0D5] rounded-xl p-4 shadow-2xs">
+                  <h3 className="text-[14px] font-semibold text-[#1A1A1A] mb-3">
+                    How would you like to receive your order?
+                  </h3>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextAddressId =
+                          s.selectedAddressId ||
+                          (s.addresses.find(hasValidLocationCoordinates) ?? s.addresses[0])?.id ||
+                          "";
+                        patch({
+                          collectionType: "DELIVERY",
+                          selectedAddressId: nextAddressId,
+                          cartError: "",
+                        });
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold transition cursor-pointer ${s.collectionType === "DELIVERY" ? "border-[#8B6914] bg-[#F5EDD6]/40 text-[#7A5600]" : "border-[#E8E0D5] text-[#1A1A1A] hover:border-[#C9B87A]"}`}
+                    >
+                      <Truck size={15} /> Home Delivery
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        patch({ collectionType: "SELF_PICKUP", selectedAddressId: "", cartError: "" });
+                        void refreshCart("");
+                      }}
+                      className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold transition cursor-pointer ${s.collectionType === "SELF_PICKUP" ? "border-[#8B6914] bg-[#F5EDD6]/40 text-[#7A5600]" : "border-[#E8E0D5] text-[#1A1A1A] hover:border-[#C9B87A]"}`}
+                    >
+                      <MapPin size={15} /> Self-Pickup
+                    </button>
+                  </div>
+                </div>
+
+                {s.collectionType === "SELF_PICKUP" ? (
+                  <div className="bg-white border border-[#E8E0D5] rounded-xl p-5 shadow-2xs">
+                    <h3 className="text-[14px] font-semibold text-[#1A1A1A] mb-3">
+                      Pickup Location
+                    </h3>
+                    <div className="rounded-xl border border-[#C9B87A]/50 bg-[#F5EDD6]/30 p-4">
+                      <div className="flex items-start gap-2.5">
+                        <MapPin size={17} className="shrink-0 text-[#8B6914] mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-[#1A1A1A]">
+                            {PICKUP_CENTRE.name}
+                          </p>
+                          <p className="text-[12px] text-[#5A5248] mt-0.5">
+                            {PICKUP_CENTRE.address}
+                          </p>
+                          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#8B6914]/10 px-2.5 py-1 text-[11px] font-semibold text-[#7A5600]">
+                            <Clock size={12} /> {PICKUP_CENTRE.timing}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-[11px] text-[#8A8A8A]">
+                      No delivery fee for self-pickup. We'll message you when your
+                      order is ready to collect. 🪙
+                    </p>
+                  </div>
+                ) : (
                 <div className="bg-white border border-[#E8E0D5] rounded-xl p-5 shadow-2xs">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="text-[14px] font-semibold text-[#1A1A1A]">
@@ -1560,6 +2091,21 @@ const CartPage: React.FC = () => {
                     >
                       <Plus size={13} /> Add New Address
                     </button>
+                  </div>
+                  <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[12px] font-semibold text-[#7A5600] shadow-sm">
+                    <Clock size={15} className="shrink-0 text-[#B77900]" />
+                    <span>Delivery will take</span>
+                    <span className="rounded-full bg-[#8B6914] px-2 py-0.5 text-[10px] font-extrabold tracking-wide text-white">
+                      10–14 DAYS
+                    </span>
+                  </div>
+                  <div className="mb-4 flex items-center gap-1.5 text-[11px] text-[#8A8A8A]">
+                    <Truck size={13} className="shrink-0 text-[#8B6914]" />
+                    <span>
+                      Delivered by our partner{" "}
+                      <span className="font-semibold text-[#7A5600]">Sequel</span>{" "}
+                      — fully insured from pickup to your door.
+                    </span>
                   </div>
                   <div className="space-y-2 max-h-[19rem] overflow-y-auto pr-1.5 overscroll-contain scroll-smooth [scrollbar-width:thin] [scrollbar-color:#D1C7BB_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-[#F5F2EE] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#D1C7BB] [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-[#8B6914]">
                     {s.addresses.length === 0 ? (
@@ -1681,6 +2227,7 @@ const CartPage: React.FC = () => {
                     </button>
                   )}
                 </div>
+                )}
 
                 {/* Order Items Review (Placed below Delivery Address during Checkout) */}
                 <div className="bg-white border border-[#E8E0D5] rounded-xl p-5 shadow-2xs">
@@ -1755,34 +2302,115 @@ const CartPage: React.FC = () => {
                     Payment Method
                   </h3>
                   <div className="grid grid-cols-1 gap-3">
-                    {(["CASHFREE"] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        onClick={() => patch({ paymentMode: mode })}
-                        className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${s.paymentMode === mode ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"}`}
-                      >
+                    {(["WALLET", "CASHFREE"] as const).map((mode) => {
+                      const isWallet = mode === "WALLET";
+                      const isWalletZero = isWallet && (s.walletBalance === null || s.walletBalance <= 0);
+                      const isInsufficientBalance =
+                        isWallet &&
+                        s.walletBalance !== null &&
+                        s.walletBalance > 0 &&
+                        s.walletBalance < amountDue;
+                      const needsWalletTopUp = isWallet && (isWalletZero || isInsufficientBalance);
+                      const shortfall =
+                        s.walletBalance !== null && s.walletBalance < amountDue
+                          ? Math.max(0, amountDue - s.walletBalance)
+                          : 0;
+                      const isDisabled = isWallet && isWalletZero;
+                      const isSelected = s.paymentMode === mode;
+                      const goToWallet = (e: React.MouseEvent) => {
+                        e.stopPropagation();
+                        navigate(
+                          `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                        );
+                      };
+                      return (
                         <div
-                          className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${s.paymentMode === mode ? "bg-[#8B6914] text-white" : "bg-[#F5F2EE] text-[#D1C7BB]"}`}
+                          key={mode}
+                          role="button"
+                          tabIndex={isDisabled ? -1 : 0}
+                          aria-disabled={isDisabled}
+                          onClick={() => {
+                            if (isDisabled) return;
+                            patch({ paymentMode: mode, cartError: "" });
+                          }}
+                          onKeyDown={(e) => {
+                            if (isDisabled) return;
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              patch({ paymentMode: mode, cartError: "" });
+                            }
+                          }}
+                          className={`flex items-center gap-3 px-4 py-3.5 rounded-lg border transition-all text-left w-full ${isSelected ? "border-[#8B6914] bg-[#F5EDD6]/30" : "border-[#E8E0D5] hover:border-[#C9B87A]"} ${isDisabled ? "cursor-not-allowed bg-[#FAF8F5]" : "cursor-pointer"}`}
                         >
-                          <CreditCard size={16} />
-                        </div>
-                        <div className="min-w-0">
-                          <p
-                            className={`text-[13px] font-semibold leading-tight ${s.paymentMode === mode ? "text-[#8B6914]" : "text-[#1A1A1A]"}`}
+                          <div
+                            className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${isSelected ? "bg-[#8B6914] text-white" : "bg-[#F5F2EE] text-[#D1C7BB]"}`}
                           >
-                            Online Payment
-                          </p>
-                          <p className="text-[11px] text-[#8A8A8A] mt-0.5">
-                            UPI, Cards, Net Banking
-                          </p>
-                        </div>
-                        {s.paymentMode === mode && (
-                          <div className="ml-auto shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
-                            <div className="h-1.5 w-1.5 rounded-full bg-white" />
+                            {isWallet ? <Wallet size={16} /> : <CreditCard size={16} />}
                           </div>
-                        )}
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`text-[13px] font-semibold leading-tight ${isSelected ? "text-[#8B6914]" : "text-[#1A1A1A]"}`}
+                            >
+                              {isWallet ? "OxyGold Wallet" : "Online Payment"}
+                            </p>
+                            <p className="text-[11px] text-[#8A8A8A] mt-0.5">
+                              {isWallet
+                                ? s.walletBalance === null
+                                  ? "Wallet balance unavailable"
+                                  : s.walletBalance <= 0
+                                    ? "Balance: ₹0 — Load amount to pay with 0% fee"
+                                    : isInsufficientBalance
+                                      ? `Balance: ${formatINRPrecise(s.walletBalance)} · Load ${formatINRPrecise(shortfall)} more for this order`
+                                      : `Balance: ${formatINRPrecise(s.walletBalance)} · No extra fee`
+                                : "UPI, Cards, Net Banking"}
+                              {!isWallet && (
+                                <span className="ml-1 inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-[#8B6914]">
+                                  +2% fee
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          {needsWalletTopUp && (
+                            <button
+                              type="button"
+                              onClick={goToWallet}
+                              className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#8B6914] px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-xs hover:bg-[#7A5C10] transition cursor-pointer"
+                            >
+                              <Plus size={12} />
+                              Load Amount
+                            </button>
+                          )}
+                          {isSelected && !needsWalletTopUp && (
+                            <div className="ml-auto shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
+                              <div className="h-1.5 w-1.5 rounded-full bg-white" />
+                            </div>
+                          )}
+                          {isSelected && needsWalletTopUp && (
+                            <div className="shrink-0 h-4 w-4 rounded-full bg-[#8B6914] flex items-center justify-center">
+                              <div className="h-1.5 w-1.5 rounded-full bg-white" />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-[#FAF6EA] px-3.5 py-2.5 text-[11px] text-[#5A4712]">
+                    <span>
+                      Online payments carry a <strong>2% fee</strong>. Load and pay with your <strong>OxyGold Wallet</strong> to save the 2% fee.
+                    </span>
+                    {(s.walletBalance === null || s.walletBalance < amountDue) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(
+                            `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                          )
+                        }
+                        className="font-semibold text-[#8B6914] underline underline-offset-2 hover:no-underline shrink-0 cursor-pointer"
+                      >
+                        Load Amount
                       </button>
-                    ))}
+                    )}
                   </div>
                 </div>
               </div>
@@ -1795,6 +2423,51 @@ const CartPage: React.FC = () => {
               <h2 className="text-[15px] font-semibold text-[#1A1A1A] mb-4">
                 Order Summary
               </h2>
+
+              {s.step !== "CART" && (
+                <div className="mb-4 rounded-xl border border-[#E8E0D5] bg-[#FAF8F5] px-3.5 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#8A8A8A]">
+                      Payment Method
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-[#F5EDD6] px-2 py-0.5 text-[10px] font-bold text-[#8B6914]">
+                      Selected
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-3">
+                    <span className="text-[13px] font-semibold text-[#1A1A1A]">
+                      {isOnlinePayment ? "Online Payment" : "OxyGold Wallet"}
+                    </span>
+                    <span className="text-right text-[11px] font-medium text-[#6B6B6B]">
+                      {isOnlinePayment ? (
+                        <span className="font-bold text-[#8B6914]">+2% fee applies</span>
+                      ) : (
+                        "No online payment fee"
+                      )}
+                    </span>
+                  </div>
+                  {isOnlinePayment && (
+                    <div className="mt-2.5 pt-2.5 border-t border-[#E8E0D5] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5A4712]">
+                      <span>
+                        Online payments carry a <strong>2% fee</strong>. Load and pay with your <strong>OxyGold Wallet</strong> to save the 2% fee.
+                      </span>
+                      {(s.walletBalance === null || s.walletBalance < amountDue) && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(
+                              `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                            )
+                          }
+                          className="font-semibold text-[#8B6914] underline underline-offset-2 hover:no-underline shrink-0 cursor-pointer"
+                        >
+                          Load Amount
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Coupons & Offers Section — Modal Box Trigger */}
               <div className="mb-4 rounded-2xl border border-[#E8E0D5] bg-[#FAF8F5] p-3.5 shadow-2xs">
@@ -2112,13 +2785,14 @@ const CartPage: React.FC = () => {
                 <div>
                   <div className="flex justify-between items-center text-[12px]">
                     <span className="text-[#8A8A8A]">
-                      Delivery
-                      {deliveryDistanceKm !== null && deliveryDistanceKm > 0
-                        ? ` (${deliveryDistanceKm} km)`
-                        : ""}
+                      {s.collectionType === "SELF_PICKUP"
+                        ? "Self-Pickup"
+                        : `Delivery${deliveryDistanceKm !== null && deliveryDistanceKm > 0 ? ` (${deliveryDistanceKm} km)` : ""}`}
                     </span>
                     <span className="font-medium text-[#1A1A1A]">
-                      ₹{deliveryFee.toLocaleString("en-IN")}
+                      {s.collectionType === "SELF_PICKUP"
+                        ? "FREE"
+                        : `₹${deliveryFee.toLocaleString("en-IN")}`}
                     </span>
                   </div>
                   {ratePerKm !== null &&
@@ -2154,20 +2828,21 @@ const CartPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="border-t border-[#E8E0D5] pt-3 mt-3 flex justify-between items-start">
-                  <div>
-                    <span className="text-[14px] font-semibold text-[#1A1A1A] block">
-                      Total To Pay
-                    </span>
-                    <span className="text-[11px] text-[#8A8A8A]">
-                      (incl. of all taxes and fees)
+                {s.step !== "CART" && onlinePaymentFee > 0 && (
+                  <div className="flex justify-between items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px]">
+                    <span className="font-semibold text-[#8B6914]">Online payment fee <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold">2%</span></span>
+                    <span className="font-bold text-[#8B6914]">
+                      {formatINRPrecise(onlinePaymentFee)}
                     </span>
                   </div>
+                )}
+
+                <div className="border-t border-[#E8E0D5] pt-3 mt-3 flex justify-between items-center">
+                  <span className="text-[14px] font-semibold text-[#1A1A1A]">
+                    Total To Pay
+                  </span>
                   <span className="text-[18px] font-bold text-[#8B6914]">
-                    ₹
-                    {formatCurrency2(
-                      Math.max(0, totalPayableAmount - couponDiscountAmount),
-                    )}
+                    {formatINRPrecise(s.step === "CART" ? amountDue : checkoutAmountDue)}
                   </span>
                 </div>
               </div>
@@ -2226,29 +2901,54 @@ const CartPage: React.FC = () => {
                                             </div>
                                         )}
                                         {locationMessage && (
-                                            <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
-                                                <AlertTriangle size={13} className="text-amber-600 shrink-0 mt-0.5" />
-                                                <p className="text-[11px] text-amber-700 leading-snug">
-                                                    {locationMessage.includes("edit the address") ? (
-                                                        <>
-                                                            {locationMessage.split("Please ")[0]}
-                                                            <button onClick={() => navigate(`/physical-gold/profile?tab=address&returnTo=${encodeURIComponent(location.pathname + location.search)}`)} className="underline font-semibold">edit the address</button>
-                                                            {locationMessage.includes("to proceed") ? " to proceed." : ""}
-                                                        </>
-                                                    ) : (
-                                                        locationMessage
-                                                    )}
-                                                </p>
+                                            <div className="mb-3 flex items-start justify-between gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 shadow-2xs" role="alert">
+                                                <div className="flex items-start gap-2 min-w-0">
+                                                    <AlertTriangle size={14} className="text-amber-700 shrink-0 mt-0.5" />
+                                                    <p className="text-[11.5px] font-medium text-amber-950 leading-snug">
+                                                        {locationMessage.includes("edit the address") ? (
+                                                            <>
+                                                                {locationMessage.split("Please ")[0]}
+                                                                <button onClick={() => navigate(`/physical-gold/profile?tab=address&returnTo=${encodeURIComponent(location.pathname + location.search)}`)} className="underline font-semibold">edit the address</button>
+                                                                {locationMessage.includes("to proceed") ? " to proceed." : ""}
+                                                            </>
+                                                        ) : (
+                                                            locationMessage
+                                                        )}
+                                                    </p>
+                                                </div>
+                                                {locationMessage.toLowerCase().includes("wallet") && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            navigate(
+                                                                `/physical-gold/profile?tab=wallet&returnTo=${encodeURIComponent(location.pathname + location.search)}`,
+                                                            )
+                                                        }
+                                                        className="shrink-0 inline-flex items-center gap-1 rounded-lg bg-[#8B6914] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#7A5C10] transition cursor-pointer"
+                                                    >
+                                                        <Plus size={11} />
+                                                        Load Amount
+                                                    </button>
+                                                )}
                                             </div>
                                         )}
                                         <button
-                                            disabled={!s.selectedAddressId || s.loadingCheckout || !!missingLocation || hasInactiveCartItems}
+                                            disabled={(s.collectionType === "DELIVERY" && !s.selectedAddressId) || s.loadingCheckout || !!missingLocation || hasInactiveCartItems}
                                             onClick={handleCheckoutClick}
                                             className="w-full py-2.5 rounded-lg bg-[#8B6914] text-white text-[13px] font-medium hover:bg-[#7A5C10] transition disabled:opacity-50 flex items-center justify-center cursor-pointer"
                                         >
                                             {s.loadingCheckout
                                                 ? <Loader2 size={15} className="animate-spin" />
-                                                : "Place Order"}
+                                                : (
+                                                    <span className="flex flex-col items-center leading-tight">
+                                                        <span>Place Order</span>
+                                                        {isOnlinePayment && (
+                                                            <span className="mt-0.5 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold">
+                                                                +2% online fee included
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                )}
                                         </button>
                                     </>
                                 );

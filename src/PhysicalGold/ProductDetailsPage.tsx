@@ -33,9 +33,6 @@ import { fetchProductVariants, fetchProducts, generateModelImage, generateVirtua
 import { useCart, ProfileIncompleteError } from "./CartContext";
 import { useWishlist } from "./WishlistContext";
 import TokenManager from "../utils/tokenManager";
-import {
-  getProductTag,
-} from "./mockData";
 import "./styles.css";
 
 /** Compact cards live here so no changes to the shared ProductCard are required. */
@@ -320,7 +317,6 @@ const ProductDetailsPage: React.FC = () => {
   }, [selectedVariant, cartItems]);
 
   const liked = product ? isInWishlist(product.id) : false;
-  const tag = id ? getProductTag(id) : null;
   const rating = reviews.length > 0
     ? Math.round((reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length) * 10) / 10
     : 0;
@@ -1063,10 +1059,6 @@ const ProductDetailsPage: React.FC = () => {
                   <span className="pointer-events-none absolute top-3 left-3 z-10 inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white shadow-sm">
                     <Tag size={11} />
                     {discountTagLabel}
-                  </span>
-                ) : tag ? (
-                  <span className="pointer-events-none absolute top-3 left-3 z-10 text-xs font-semibold uppercase tracking-widest px-2 py-1 rounded-md bg-[#C29B27] text-white">
-                    {tag}
                   </span>
                 ) : null}
 
@@ -2103,6 +2095,9 @@ const ProductDetailsPage: React.FC = () => {
                 )}
                 <p className="mt-3 text-xs leading-relaxed text-[#4A4A4A]">
                   Price breakup is loaded from the Gold and Silver live rates.
+                </p>
+                <p className="mt-1.5 text-xs font-medium leading-relaxed text-[#8B6914]">
+                  Note: Handling charges &amp; online payment fee (if applicable) are added at checkout.
                 </p>
               </div>
 

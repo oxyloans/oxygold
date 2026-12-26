@@ -174,9 +174,11 @@ const Header: React.FC<HeaderProps> = ({
                   title="Wishlist"
                 >
                   <Heart size={24} />
-                  <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
-                    {wishlistCount ?? 0}
-                  </span>
+                  {wishlistCount > 0 && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
+                      {wishlistCount ?? 0}
+                    </span>
+                  )}
                 </button>
 
                 {/* Cart */}
@@ -194,9 +196,11 @@ const Header: React.FC<HeaderProps> = ({
                   title="My Cart"
                 >
                   <ShoppingCart size={24} />
-                  <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
-                    {totalItems ?? 0}
-                  </span>
+                  {totalItems > 0 && (
+                    <span className="absolute -top-1 -right-1 w-5 h-5 text-xs rounded-full flex items-center justify-center font-semibold bg-primary text-white">
+                      {totalItems ?? 0}
+                    </span>
+                  )}
                 </button>
 
                 {/* Help Desk */}
@@ -242,6 +246,9 @@ const Header: React.FC<HeaderProps> = ({
           >
             <div className="mx-auto w-full max-w-7xl px-4 sm:px-5 md:px-6 lg:px-8">
               <div className="flex flex-wrap items-center justify-center gap-x-7 gap-y-2 py-2.5">
+                {/* Rewards & Lucky Draws */}
+               
+
                 <button
                   type="button"
                   onClick={() => onCategoryClick?.(ALL_CATEGORY_ID)}
@@ -250,7 +257,7 @@ const Header: React.FC<HeaderProps> = ({
                     : "text-[#27272A] hover:text-primary"
                     }`}
                 >
-                  All jewellery
+                  All Coins
                   <span
                     className={`absolute bottom-0 left-0 h-[3px] rounded-t bg-primary transition-all duration-300 ${selectedCategoryId === ALL_CATEGORY_ID || selectedCategoryId === "all" ? "w-full" : "w-0"
                       }`}
@@ -273,7 +280,32 @@ const Header: React.FC<HeaderProps> = ({
                         }`}
                     />
                   </button>
+               
                 ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigate("/physical-gold/campaigns");
+                    // if (location.pathname === "/physical-gold") {
+                    //   document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    // } else {
+                    //   navigate("/physical-gold#live-campaigns");
+                    //   window.setTimeout(() => {
+                    //     document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    //   }, 150);
+                    // }
+                  }}
+                  className={`relative cursor-pointer pb-1 font-sans text-[13px] uppercase tracking-wide transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns")
+                      ? "font-semibold text-primary"
+                      : "text-[#27272A] hover:text-primary"
+                    }`}
+                >
+                  Campaigns
+                  <span
+                    className={`absolute bottom-0 left-0 h-[3px] rounded-t bg-primary transition-all duration-300 ${location.pathname.startsWith("/physical-gold/campaigns") ? "w-full" : "w-0"
+                      }`}
+                  />
+                </button>
               </div>
             </div>
           </nav>
@@ -293,13 +325,35 @@ const Header: React.FC<HeaderProps> = ({
               Digital Gold
             </button> */}
 
+              <button
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  navigate("/physical-gold/campaigns");
+                  // if (location.pathname === "/physical-gold") {
+                  //   document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  // } else {
+                  //   navigate("/physical-gold#live-campaigns");
+                  //   window.setTimeout(() => {
+                  //     document.getElementById("live-campaigns")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  //   }, 150);
+                  // }
+                }}
+                className={`py-3 px-4 text-sm font-sans rounded-md transition-colors uppercase tracking-wide text-left ${
+                  location.pathname.startsWith("/physical-gold/campaigns")
+                    ? "bg-secondary font-semibold text-primary"
+                    : "text-foreground hover:text-primary hover:bg-secondary"
+                }`}
+              >
+                Campaigns
+              </button>
+
               {categories.length > 0 && (
                 <div className="flex flex-col">
                   <button
                     onClick={() => setIsCategoriesOpen(!isCategoriesOpen)}
                     className="flex items-center justify-between py-3 px-4 text-sm font-sans rounded-md transition-colors uppercase tracking-wide text-left text-foreground hover:text-primary hover:bg-secondary"
                   >
-                    Jewellery Categories
+                    All Coins
                     {isCategoriesOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                   {isCategoriesOpen && (

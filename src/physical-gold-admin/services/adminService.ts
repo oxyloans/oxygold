@@ -3,68 +3,89 @@ import { resolveProductImageSet } from "../../PhysicalGold/physicalGoldData";
 
 let BASE_URL = API_BASE_URL + "/oxygold-api";
 
+export const ADMIN_SESSION_EXPIRED_EVENT = "oxygold:admin-session-expired";
+
+const readAdminSession = (): any | null => {
+  try {
+    const stored = localStorage.getItem("admin");
+    return stored ? JSON.parse(stored) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const clearAdminSession = () => {
+  try {
+    localStorage.removeItem("admin");
+  } catch {
+    // Storage may be unavailable.
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(ADMIN_SESSION_EXPIRED_EVENT));
+  }
+};
+
 /**
  * Get current admin access token from localStorage
  */
-const getAdminAuthToken = (): string => {
-  const stored = localStorage.getItem("admin");
-  if (stored) {
-    const adminData = JSON.parse(stored);
-    return (
-      adminData.token ||
-      adminData.data?.accessToken ||
-      adminData.accessToken ||
-      ""
-    );
-  }
-  return "";
+export const getAdminAuthToken = (): string => {
+  const adminData = readAdminSession();
+  if (!adminData) return "";
+  return (
+    adminData.data?.accessToken ||
+    adminData.accessToken ||
+    adminData.token ||
+    adminData.result?.accessToken ||
+    ""
+  );
 };
 
 /**
  * Get current admin refresh token from localStorage
  */
-const getAdminRefreshToken = (): string => {
-  const stored = localStorage.getItem("admin");
-  if (stored) {
-    const adminData = JSON.parse(stored);
-    return adminData.refreshToken || adminData.data?.refreshToken || "";
-  }
-  return "";
+export const getAdminRefreshToken = (): string => {
+  const adminData = readAdminSession();
+  if (!adminData) return "";
+  return (
+    adminData.data?.refreshToken ||
+    adminData.refreshToken ||
+    adminData.result?.refreshToken ||
+    ""
+  );
 };
 
 /**
  * Update admin tokens in localStorage
  */
 const updateAdminStoredTokens = (accessToken: string, refreshToken: string) => {
-  const stored = localStorage.getItem("admin");
-  if (stored) {
-    const adminData = JSON.parse(stored);
-    if (adminData.data) {
-      adminData.data.accessToken = accessToken;
-      adminData.data.refreshToken = refreshToken;
-    } else {
-      adminData.token = accessToken;
-      adminData.refreshToken = refreshToken;
-    }
-    localStorage.setItem("admin", JSON.stringify(adminData));
+  const adminData = readAdminSession();
+  if (!adminData) return;
+  if (adminData.data && typeof adminData.data === "object") {
+    adminData.data.accessToken = accessToken;
+    if (refreshToken) adminData.data.refreshToken = refreshToken;
   }
+  adminData.token = accessToken;
+  adminData.accessToken = accessToken;
+  if (refreshToken) {
+    adminData.refreshToken = refreshToken;
+  }
+  localStorage.setItem("admin", JSON.stringify(adminData));
 };
 
-let adminRefreshPromise: Promise<string> | null = null;
+let adminRefreshInFlight: Promise<string> | null = null;
 
 /**
- * API to refresh admin access token
+ * API to refresh admin access token (single-flight to avoid refresh token rotation races)
  */
 export const refreshAdminAccessToken = async (): Promise<string> => {
-  if (adminRefreshPromise) {
-    return adminRefreshPromise;
+  if (adminRefreshInFlight) {
+    return adminRefreshInFlight;
   }
 
-  adminRefreshPromise = (async () => {
+  adminRefreshInFlight = (async () => {
     const rt = getAdminRefreshToken();
     if (!rt) {
-      localStorage.removeItem("admin");
-      throw new Error("No refresh token available");
+      throw new Error("Your admin session has expired. Please sign in again.");
     }
 
     const response = await fetch(`${BASE_URL}/auth/refresh`, {
@@ -74,21 +95,20 @@ export const refreshAdminAccessToken = async (): Promise<string> => {
     });
 
     const data = await response.json().catch(() => null);
-    const accessToken = data?.data?.accessToken || data?.accessToken;
-    const refreshToken = data?.data?.refreshToken || data?.refreshToken || rt;
-
-    if (response.ok && data?.success !== false && accessToken) {
-      updateAdminStoredTokens(accessToken, refreshToken);
-      return accessToken;
+    const nextAccessToken = data?.data?.accessToken || "";
+    const nextRefreshToken = data?.data?.refreshToken || "";
+    if (response.ok && data?.success && nextAccessToken) {
+      updateAdminStoredTokens(nextAccessToken, nextRefreshToken);
+      return nextAccessToken;
     }
-
-    localStorage.removeItem("admin");
-    throw new Error(data?.message || "Failed to refresh token");
+    throw new Error(
+      data?.message || "Your admin session has expired. Please sign in again.",
+    );
   })().finally(() => {
-    adminRefreshPromise = null;
+    adminRefreshInFlight = null;
   });
 
-  return adminRefreshPromise;
+  return adminRefreshInFlight;
 };
 
 /**
@@ -98,23 +118,48 @@ const adminAuthenticatedFetch = async (
   url: string,
   options: RequestInit = {},
 ): Promise<Response> => {
-  const headers = {
+  let token = getAdminAuthToken();
+
+  if (!token) {
+    if (getAdminRefreshToken()) {
+      try {
+        token = await refreshAdminAccessToken();
+      } catch {
+        clearAdminSession();
+        throw new Error("Your admin session has expired. Please sign in again.");
+      }
+    } else {
+      clearAdminSession();
+      throw new Error("Your admin session has expired. Please sign in again.");
+    }
+  }
+
+  const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...options.headers,
-    Authorization: `Bearer ${getAdminAuthToken()}`,
+    ...(options.headers as Record<string, string> | undefined),
+    Authorization: `Bearer ${token}`,
   };
 
   let response = await fetch(url, { ...options, headers });
 
   if (response.status === 401) {
-    try {
-      const newToken = await refreshAdminAccessToken();
-      // Retry with new token
-      headers["Authorization"] = `Bearer ${newToken}`;
+    const latestToken = getAdminAuthToken();
+    if (latestToken && latestToken !== token) {
+      headers["Authorization"] = `Bearer ${latestToken}`;
       response = await fetch(url, { ...options, headers });
-    } catch (error) {
-      console.error("Admin token refresh failed:", error);
-      throw error;
+    } else if (getAdminRefreshToken()) {
+      try {
+        const newToken = await refreshAdminAccessToken();
+        headers["Authorization"] = `Bearer ${newToken}`;
+        response = await fetch(url, { ...options, headers });
+      } catch (error) {
+        console.error("Admin token refresh failed:", error);
+        clearAdminSession();
+        throw new Error("Your admin session has expired. Please sign in again.");
+      }
+    } else {
+      clearAdminSession();
+      throw new Error("Your admin session has expired. Please sign in again.");
     }
   }
 
@@ -340,7 +385,9 @@ export const fetchMainCategories = async (status?: "ACTIVE" | "INACTIVE") => {
     ? `${BASE_URL}/admin/categories/category-management/parent-categories?status=${status}`
     : `${BASE_URL}/admin/categories/category-management/parent-categories`;
   const response = await adminAuthenticatedFetch(url);
-  if (!response.ok) throw new Error("Failed to fetch main categories");
+  if (!response.ok) {
+    await parseApiError(response, "Failed to fetch main categories");
+  }
   return response.json();
 };
 
@@ -348,7 +395,9 @@ export const fetchSubCategories = async (parentId: number | string) => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/admin/categories/category-management/sub-categories?parentId=${parentId}`,
   );
-  if (!response.ok) throw new Error("Failed to fetch sub-categories");
+  if (!response.ok) {
+    await parseApiError(response, "Failed to fetch sub-categories");
+  }
   return response.json();
 };
 
@@ -489,7 +538,9 @@ export const getAllProducts = async (categoryId: number | string) => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/products/getAllProduct?categoryId=${categoryId}`,
   );
-  if (!response.ok) throw new Error("Failed to fetch products");
+  if (!response.ok) {
+    await parseApiError(response, "Failed to fetch products");
+  }
   return response.json();
 };
 
@@ -566,11 +617,12 @@ export const getAllVariants = async (productId: number | string) => {
   const response = await adminAuthenticatedFetch(
     `${BASE_URL}/productvariants/getVariantByProduct?productId=${productId}`,
   );
-  console.log(response);
   if (response.status === 404) {
     return [];
   }
-  if (!response.ok) throw new Error("Failed to fetch variants");
+  if (!response.ok) {
+    await parseApiError(response, "Failed to fetch variants");
+  }
   return response.json();
 };
 
@@ -644,7 +696,7 @@ export const updateVariantPrice = async (
 export const adminLogin = async (
   email: string,
   password: string,
-  loginRole: "ADMIN" = "ADMIN",
+  loginRole: "ADMIN" | "CAMPAIGN" = "ADMIN",
 ) => {
   const response = await fetch(`${BASE_URL}/auth/adminLogin`, {
     method: "POST",
@@ -687,8 +739,13 @@ export const createRole = async (role: string) => {
 };
 
 export const isAdminLoggedIn = (): boolean => {
-  const adminStr = localStorage.getItem("admin");
-  return adminStr ? JSON.parse(adminStr).isLoggedIn : false;
+  const adminData = readAdminSession();
+  if (!adminData) return false;
+  return Boolean(
+    adminData.isLoggedIn &&
+      adminData.role !== "CAMPAIGN" &&
+      getAdminAuthToken(),
+  );
 };
 
 // -- Logout Api --
@@ -1290,6 +1347,56 @@ export const adminFetchProductRatingSummary = async (productId: number) =>
     ),
   );
 
+export interface AdminWalletUtrDetail {
+  id?: number;
+  userId?: number;
+  userName?: string;
+  userEmail?: string;
+  mobileNumber?: string;
+  utrNumber?: string;
+  transactionAmount?: number;
+  transactionDate?: string;
+  documentId?: number;
+  documentPath?: string;
+  documentUrl?: string;
+  transactionSlipUrl?: string;
+  walletStatus?: string;
+  status?: string;
+  approvedBy?: string;
+  comments?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  [key: string]: unknown;
+}
+
+export const adminGetAllWalletUtrDetails = async (): Promise<AdminWalletUtrDetail[]> => {
+  const response = await adminAuthenticatedFetch(`${BASE_URL}/wallet/getAllUtrDetails`);
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.success === false) {
+    throw new Error(result?.message || `Request failed (${response.status})`);
+  }
+  const data = result?.data ?? result;
+  const rows = data?.content ?? data?.data ?? data;
+  return Array.isArray(rows) ? rows : rows ? [rows] : [];
+};
+
+export interface AdminWalletUtrStatusPayload {
+  walletStatus: "APPROVED" | "REJECTED";
+  approvedBy: string;
+  comments?: string;
+  utrNumber: string;
+}
+
+export const adminUpdateWalletUtrStatus = async (
+  payload: AdminWalletUtrStatusPayload,
+) =>
+  readAdminApiData<AdminWalletUtrDetail>(
+    await adminAuthenticatedFetch(`${BASE_URL}/wallet/utrApprovedAndRejectedByAdmin`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  );
+
 export const fetchDayScoreCard = async (
   date: string,
 ): Promise<DayScoreCard> => {
@@ -1637,6 +1744,27 @@ export const fetchDeliveryBoyOrders = async (
     response,
     "Failed to fetch delivery boy orders",
   );
+};
+
+
+export const fetchUtmSources = async (): Promise<string[]> => {
+  const response = await adminAuthenticatedFetch(`${BASE_URL}/auth/utm-sources`);
+  const result = await response.json();
+  if (!response.ok || !result.success || !Array.isArray(result.data)) {
+    throw new Error(result.message || "Failed to load UTM sources");
+  }
+  return result.data;
+};
+
+export const fetchUsersByUtmSource = async (source: string) => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/auth/users-by-utm-source?utmSource=${encodeURIComponent(source)}`,
+  );
+  const result = await response.json();
+  if (!response.ok || !result.success || !Array.isArray(result.data)) {
+    throw new Error(result.message || "Failed to load registrations for this source");
+  }
+  return result.data;
 };
 
 export const viewAllUsers = async (

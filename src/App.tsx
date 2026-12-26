@@ -66,6 +66,7 @@ const AccountDeletionRequest = lazy(() => import('./PhysicalGold/AccountDeletion
 const PaymentStatusPage = lazy(() => import('./PhysicalGold/PaymentStatus'));
 const WishlistPage = lazy(() => import('./PhysicalGold/WishlistPage'));
 const ProductDetailsPage = lazy(() => import('./PhysicalGold/ProductDetailsPage'));
+const CampaignPage = lazy(() => import('./PhysicalGold/CampaignPage'));
 const PhysicalGoldLayout = lazy(() => import('./PhysicalGold/components/PhysicalGoldLayout'));
 const PrivacyPolicy = lazy(() => import('./PhysicalGold/PrivacyPolicy'));
 const TermsConditionsPhysical = lazy(() => import('./PhysicalGold/TermsConditions'));
@@ -77,6 +78,7 @@ const CookiePolicy = lazy(() => import('./PhysicalGold/CookiePolicy'));
 const CancellationPolicy = lazy(() => import('./PhysicalGold/CancellationPolicy'));
 const AdminLayout = lazy(() => import('./physical-gold-admin/components/layout/AdminLayout'));
 const AdminLogin = lazy(() => import('./physical-gold-admin/pages/AdminLogin'));
+const CampaignAdminLayout = lazy(() => import('./physical-gold-admin/campaign-admin/CampaignAdminLayout'));
 const AllOrders = lazy(() => import('./physical-gold-admin/pages/AllOrders'));
 const PartnerLayout = lazy(() => import('./physical-gold-partner/components/layout/PartnerLayout'));
 const PartnerLogin = lazy(() => import('./physical-gold-partner/pages/PartnerLogin'));
@@ -253,6 +255,7 @@ function AppContent() {
   ].includes(location.pathname) ||
     location.pathname.startsWith("/physical-gold") ||
     location.pathname.startsWith("/admin") ||
+    location.pathname.startsWith("/campaign-admin") ||
     location.pathname.startsWith("/partner") ||
     location.pathname.startsWith("/partner-admin") ||
     location.pathname.startsWith("/delivery-boy") ||
@@ -367,11 +370,15 @@ function AppContent() {
               <Route path="/physical-gold/profile" element={<ProfilePage />} />
               <Route path="/physical-gold/wishlist" element={<WishlistPage />} />
               <Route path="/physical-gold/payment-status" element={<PaymentStatusPage />} />
+              <Route path="/physical-gold/campaigns" element={<CampaignPage />} />
+              <Route path="/physical-gold/campaigns/:campaignId" element={<CampaignPage />} />
             </Route>
 
             {/* Admin */}
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/*" element={<AdminLayout />} />
+            <Route path="/campaign-admin" element={<Navigate to="/campaign-admin/dashboard" replace />} />
+            <Route path="/campaign-admin/*" element={<CampaignAdminLayout />} />
             <Route path="/physical-gold-admin/all-orders" element={<AllOrders />} />
             <Route path="/physical-gold-admin/active-orders" element={<Navigate to="/admin/active-orders" replace />} />
             <Route path="/physical-gold-admin/assigned-orders" element={<Navigate to="/admin/assigned-orders" replace />} />

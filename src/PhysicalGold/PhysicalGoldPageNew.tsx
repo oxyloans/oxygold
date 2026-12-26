@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+﻿import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { 
   ChevronLeft,
@@ -9,8 +9,11 @@ import {
   ShoppingCart, 
   SlidersHorizontal, 
   Tag, 
+  Trophy,
   X, 
 } from "lucide-react";
+import { CampaignDashboardHero } from "./CampaignDashboardHero";
+import "./campaignCustomer.css";
 import { FaBagShopping } from "react-icons/fa6";
 import { useCart, isPhysicalGoldUserLoggedIn, ProfileIncompleteError } from "./CartContext";
 import FilterSidebar from "./components/FilterSidebar";
@@ -1117,10 +1120,13 @@ const PhysicalGoldPageNew: React.FC = () => {
                 </picture>
               </div>
             )} */}
+            {/* Unified Campaign Hub Hero (Active, Upcoming, Live Draw, Ranks 1-N & Spinny Modal) */}
+            <CampaignDashboardHero />
+
             <nav aria-label="Breadcrumb" className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-[#8A8A8A]">
               <button onClick={handleLogoClick} className="min-h-8 font-medium hover:text-[#C29B27] transition-colors">Home</button>
               <span className="text-[#D1C7BB]">›</span>
-              <span className="font-semibold text-[#1A1A1A]">{categoryName}</span>
+              <span className="font-semibold text-[#1A1A1A]">{categoryName == "All Jewellery" ? "All Coins" : categoryName}</span>
               {selectedSubCategoryId && (
                 <>
                   <span className="text-[#D1C7BB]">›</span>
@@ -1128,7 +1134,7 @@ const PhysicalGoldPageNew: React.FC = () => {
                 </>
               )}
             </nav>
-            <h1 className="mb-2 text-2xl font-bold tracking-tight text-[#1A1A1A]">{categoryName}</h1>
+            <h1 className="mb-2 text-2xl font-bold tracking-tight text-[#1A1A1A]">{categoryName == "All Jewellery" ? "All Coins" : categoryName}</h1>
             {/* <section
               aria-label="Promotional banners"
               className="mb-3 sm:mb-4 w-full"
