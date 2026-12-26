@@ -1993,7 +1993,17 @@ const CartPage: React.FC = () => {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => patch({ collectionType: "DELIVERY", cartError: "" })}
+                      onClick={() => {
+                        const nextAddressId =
+                          s.selectedAddressId ||
+                          (s.addresses.find(hasValidLocationCoordinates) ?? s.addresses[0])?.id ||
+                          "";
+                        patch({
+                          collectionType: "DELIVERY",
+                          selectedAddressId: nextAddressId,
+                          cartError: "",
+                        });
+                      }}
                       className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-[12px] font-semibold transition cursor-pointer ${s.collectionType === "DELIVERY" ? "border-[#8B6914] bg-[#F5EDD6]/40 text-[#7A5600]" : "border-[#E8E0D5] text-[#1A1A1A] hover:border-[#C9B87A]"}`}
                     >
                       <Truck size={15} /> Home Delivery

@@ -33,6 +33,7 @@ import {
     Trophy,
     Gift,
     HelpCircle,
+    QrCode,
 } from "lucide-react";
 import {
     addAddress,
@@ -436,6 +437,7 @@ const ProfilePage: React.FC = () => {
     const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
     const [utrHistory, setUtrHistory] = useState<any[]>([]);
     const [walletHowItWorksOpen, setWalletHowItWorksOpen] = useState(false);
+    const [walletQrOpen, setWalletQrOpen] = useState(false);
     const [utrHistoryLoading, setUtrHistoryLoading] = useState(false);
     const [utrHistoryError, setUtrHistoryError] = useState("");
     const [utrSubmitting, setUtrSubmitting] = useState(false);
@@ -2414,27 +2416,116 @@ const ProfilePage: React.FC = () => {
                                     )}
 
                                     <section className="mb-5 rounded-xl border border-[#E8E0D5] bg-white p-4 sm:p-5">
-                                        <h4 className="text-[15px] font-semibold text-[#1A1A1A]">Bank transfer details</h4>
-                                        <p className="mt-1 text-[12px] text-[#8A8A8A]">Transfer the amount to this account, then submit your UTR below.</p>
-                                        <dl className="mt-4 grid gap-3 text-[12px] sm:grid-cols-2">
-                                            <div className="min-w-0">
-                                                <dt className="text-[#8A8A8A]">Account name</dt>
-                                                <dd className="mt-0.5 break-words font-semibold text-[#1A1A1A]">OXYIDEAS PARTNERS LLP</dd>
+                                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                                            <div className="min-w-0 flex-1">
+                                                <h4 className="text-[15px] font-semibold text-[#1A1A1A]">Bank transfer &amp; UPI QR details</h4>
+                                                <p className="mt-1 text-[12px] text-[#8A8A8A]">Transfer via bank or scan the UPI QR code, then submit your UTR below.</p>
+                                                <dl className="mt-3.5 grid gap-3 text-[12px] sm:grid-cols-2">
+                                                    <div className="min-w-0">
+                                                        <dt className="text-[#8A8A8A]">Account name</dt>
+                                                        <dd className="mt-0.5 break-words font-semibold text-[#1A1A1A]">OXYIDEAS PARTNERS LLP</dd>
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <dt className="text-[#8A8A8A]">Account number</dt>
+                                                        <dd className="mt-0.5 break-all font-semibold text-[#1A1A1A]">000805025980</dd>
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <dt className="text-[#8A8A8A]">Bank</dt>
+                                                        <dd className="mt-0.5 break-words font-semibold text-[#1A1A1A]">ICICI BANK LIMITED</dd>
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <dt className="text-[#8A8A8A]">IFSC</dt>
+                                                        <dd className="mt-0.5 break-all font-semibold text-[#1A1A1A]">ICIC0000183</dd>
+                                                    </div>
+                                                </dl>
                                             </div>
-                                            <div className="min-w-0">
-                                                <dt className="text-[#8A8A8A]">Account number</dt>
-                                                <dd className="mt-0.5 break-all font-semibold text-[#1A1A1A]">000805025980</dd>
-                                            </div>
-                                            <div className="min-w-0">
-                                                <dt className="text-[#8A8A8A]">Bank</dt>
-                                                <dd className="mt-0.5 break-words font-semibold text-[#1A1A1A]">ICICI BANK LIMITED</dd>
-                                            </div>
-                                            <div className="min-w-0">
-                                                <dt className="text-[#8A8A8A]">IFSC</dt>
-                                                <dd className="mt-0.5 break-all font-semibold text-[#1A1A1A]">ICIC0000183</dd>
-                                            </div>
-                                        </dl>
+                                            <button
+                                                type="button"
+                                                onClick={() => setWalletQrOpen(true)}
+                                                className="group flex shrink-0 cursor-pointer flex-col items-center self-start rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-2.5 text-center transition hover:border-[#C9A84C] hover:bg-[#F5EFE3] sm:self-center"
+                                            >
+                                                <img
+                                                    src="/icici-wallet-qr.jpg?v=4"
+                                                    alt="ICICI Bank UPI QR Code for M/S. OXYIDEAS PARTNERS LLP"
+                                                    className="h-28 w-28 rounded-lg border border-[#E8E0D5] bg-white object-contain p-1"
+                                                />
+                                                <span className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-[#8B6914] px-2.5 py-1 text-[11px] font-semibold text-white transition group-hover:bg-[#76570F]">
+                                                    <QrCode className="h-3 w-3" />
+                                                    View QR Code
+                                                </span>
+                                            </button>
+                                        </div>
                                     </section>
+
+                                    {walletQrOpen && (
+                                        <div
+                                            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[2px]"
+                                            role="dialog"
+                                            aria-modal="true"
+                                            aria-labelledby="wallet-qr-modal-title"
+                                            onClick={() => setWalletQrOpen(false)}
+                                        >
+                                            <div
+                                                className="w-full max-w-md rounded-2xl border border-[#E8E0D5] bg-white p-5 shadow-2xl"
+                                                onClick={(event) => event.stopPropagation()}
+                                            >
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div>
+                                                        <h3 id="wallet-qr-modal-title" className="text-[16px] font-semibold text-[#1A1A1A]">
+                                                            Scan &amp; Pay via UPI
+                                                        </h3>
+                                                        <p className="mt-0.5 text-[12px] text-[#8A8A8A]">
+                                                            OXYIDEAS PARTNERS LLP · ICICI Bank
+                                                        </p>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setWalletQrOpen(false)}
+                                                        className="rounded-lg p-1.5 text-[#8A8A8A] transition hover:bg-[#FAF8F4] hover:text-[#1A1A1A]"
+                                                        aria-label="Close QR code modal"
+                                                    >
+                                                        <X className="h-4 w-4" />
+                                                    </button>
+                                                </div>
+
+                                                <div className="mt-4 flex flex-col items-center rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-4 text-center">
+                                                    <p className="text-[13px] font-bold tracking-wide text-[#1A1A1A]">
+                                                        M/S. OXYIDEAS PARTNERS LLP
+                                                    </p>
+                                                    <p className="mt-0.5 text-[11px] font-semibold text-[#8B6914]">
+                                                        Scan and Pay
+                                                    </p>
+                                                    <img
+                                                        src="/icici-wallet-qr.jpg?v=4"
+                                                        alt="ICICI Bank UPI QR Code for M/S. OXYIDEAS PARTNERS LLP"
+                                                        className="mt-3 h-64 w-64 rounded-xl border border-[#E8E0D5] bg-white object-contain p-2 shadow-sm"
+                                                    />
+                                                    <div className="mt-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-1.5 text-[12px] font-medium text-[#1A1A1A]">
+                                                        UPI ID:{" "}
+                                                        <span className="font-semibold">
+                                                            MSOXYIDEASPART...@icici
+                                                        </span>
+                                                    </div>
+                                                    <p className="mt-2.5 text-[11px] font-semibold text-[#6B6258]">
+                                                        A/C: 000805025980 · IFSC: ICIC0000183
+                                                    </p>
+                                                    <p className="mt-1 text-[11px] text-[#8A8A8A]">
+                                                        Scan with GPay, PhonePe, Paytm, BHIM, or iMobile, then submit your UTR number below.
+                                                    </p>
+                                                </div>
+
+                                                <div className="mt-4 flex justify-end">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setWalletQrOpen(false)}
+                                                        className="w-full rounded-lg bg-[#8B6914] px-4 py-2 text-[12px] font-semibold text-white transition hover:bg-[#76570F]"
+                                                    >
+                                                        Close
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )}
 
                                     <section className="mb-6 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-4 sm:p-5">
                                         <div className="mb-4">
