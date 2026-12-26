@@ -76,7 +76,7 @@ import { useCart } from "./CartContext";
 import { setCampaignCheckoutContext } from "./campaignCheckoutContext";
 import { firstProductImageUrl, resolveS3ImageUrl } from "./physicalGoldData";
 import Toast, { type ToastType } from "./components/Toast";
-import { CAMPAIGN_FILTERS, STAGE_PRESENTATION, campaignCustomerStage, selectedDrawStage, countdownParts, publishedWinners, createClaimIdempotencyKey, type CustomerStage } from "./campaignCustomerUi";
+import { CAMPAIGN_FILTERS, STAGE_PRESENTATION, campaignCustomerStage, selectedDrawStage, countdownParts, publishedWinners, winnerDisplayName, createClaimIdempotencyKey, type CustomerStage } from "./campaignCustomerUi";
 import { formatEligibilityMode, formatEligibilityStatus, isQualificationComplete } from "../campaignQualification";
 import { CampaignArtwork, CampaignHeroCard, Countdown, SafeImage, StagePill, useServerClock } from "./CampaignHeroCard";
 import { LuckyDrawWheel } from "./LuckyDrawWheel";
@@ -1108,9 +1108,15 @@ export default function CampaignPage() {
         const schedule = d.luckyDrawSchedule ?? [];
         const priorDate = schedule.find(row => row.drawId === prior)?.businessDate;
         const query = new URLSearchParams(window.location.search);
+        // A delayed draw does not extend the buying window. PostgreSQL's
+        // inclusive cutoff can parse as one millisecond short of a full day.
+        const isDailyWindow = (opens: string, closes: string) => {
+          const duration = Date.parse(closes) - Date.parse(opens);
+          return duration === 86_400_000 || duration === 86_399_999;
+        };
         const followInterval = priorDate && current && current !== prior &&
           schedule.some(row => row.drawId === current && (row.businessDate === priorDate ||
-            Date.parse(row.scheduledDrawAt) - Date.parse(row.purchaseOpensAt) === 86_400_000)) &&
+            isDailyWindow(row.purchaseOpensAt, row.purchaseClosesAt))) &&
           !query.has("drawId") && query.get("view") !== "draw";
         if (current) lastCurrentDrawId = current;
         setSelectedDrawId(previous => followInterval && previous === prior ? current
@@ -2215,7 +2221,7 @@ function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSel
             >
               <div className="og-winner-rank-badge" aria-label={`Rank ${w.rank}`}>{w.rank}</div>
               <div className="og-winner-row-info">
-                <h3>{w.maskedWinnerName}</h3>
+                <h3>{winnerDisplayName(w)}</h3>
                 <p>Entry #{w.publicWinnerId}</p>
                 {w.publishedAt && <p>{fmtDateTime(w.publishedAt)}</p>}
                 {w.address && (

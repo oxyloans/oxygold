@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Calendar, Clock, Crown, Gift, Lock, MapPin, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
+import { ArrowRight, Calendar, CheckCircle2, Clock, Crown, Gift, Lock, MapPin, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
 import { SafeImage } from "./CampaignHeroCard";
 import { LuckyDrawWheel } from "./LuckyDrawWheel";
 import { NaturalFireworks } from "./NaturalFireworks";
@@ -223,12 +223,24 @@ export type LiveDrawModalPhase = "waiting" | "countdown" | "preparing" | "spinni
  *   4) Locked winner celebration (1.8s) -> 5) Winner card + 4s auto-close.
  * Clicking Close / Escape / backdrop closes immediately at any point.
  */
+const formatElapsedShort = (ms: number): string => {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+};
+
 export function LiveDrawRevealModal({
   campaignName,
   winner,
   participants,
   participantsTotal,
   rewards,
+  scheduledDrawAt,
+  serverNow,
   countdownSec = 12,
   prepSec = 2,
   spinDurationSec = 8.2,
@@ -244,6 +256,8 @@ export function LiveDrawRevealModal({
   participants: PublicParticipant[];
   participantsTotal?: number;
   rewards: RankReward[];
+  scheduledDrawAt?: string | null;
+  serverNow?: number;
   countdownSec?: number;
   prepSec?: number;
   spinDurationSec?: number;
@@ -355,6 +369,13 @@ export function LiveDrawRevealModal({
   const info = buildIdentifiedWinner(winner, undefined, rewards);
   const pct = countdownSec > 0 ? Math.max(0, Math.min(100, (countLeft / countdownSec) * 100)) : 0;
   const entryCount = participantsTotal ?? participants.length;
+  const drawAtMs = scheduledDrawAt ? Date.parse(scheduledDrawAt) : NaN;
+  const effectiveNow = serverNow ?? Date.now();
+  const preSecLeft = Number.isFinite(drawAtMs) ? Math.max(0, Math.ceil((drawAtMs - effectiveNow) / 1000)) : 0;
+  const isPreTenSec = phase === "waiting" && preSecLeft > 0 && preSecLeft <= 10;
+  const isPastDrawTime = phase === "waiting" && Number.isFinite(drawAtMs) && effectiveNow >= drawAtMs;
+  const elapsedMs = isPastDrawTime ? Math.max(0, effectiveNow - drawAtMs) : 0;
+  const prePct = Math.max(0, Math.min(100, (preSecLeft / 10) * 100));
 
   return (
     <div
@@ -387,10 +408,14 @@ export function LiveDrawRevealModal({
           </button>
 
           <div className="og-live-modal-inner">
-            <span className={`og-live-beacon ${phase === "waiting" ? "" : "is-pulsing"}`}>
+            <span className={`og-live-beacon ${phase === "waiting" && !isPreTenSec && !isPastDrawTime ? "" : "is-pulsing"}`}>
               <i aria-hidden="true" />
               {phase === "waiting"
-                ? "AWAITING OFFICIAL DRAW"
+                ? isPreTenSec
+                  ? `DRAW OPENING IN ${preSecLeft}S`
+                  : isPastDrawTime
+                    ? "LIVE · OFFICIAL DRAW"
+                    : "AWAITING OFFICIAL DRAW"
                 : phase === "countdown"
                   ? "DRAW OPENING"
                   : phase === "preparing"
@@ -405,14 +430,68 @@ export function LiveDrawRevealModal({
 
             {phase === "waiting" && (
               <>
-                <div className="og-live-wait-emblem">
-                  <span className="og-draw-orbit" aria-hidden="true" />
-                  <Trophy size={30} strokeWidth={1.7} />
+                <div className="og-stepper" style={{ margin: "6px auto 14px", maxWidth: 420 }}>
+                  <div className={isPastDrawTime ? "done" : "current"}>
+                    <span><CheckCircle2 size={16} /></span>
+                    <small>Awaiting Draw</small>
+                  </div>
+                  <div className={isPastDrawTime ? "current" : ""}>
+                    <span><Sparkles size={16} /></span>
+                    <small>Drawing / Reveal</small>
+                  </div>
+                  <div>
+                    <span><Trophy size={16} /></span>
+                    <small>Winner Announced</small>
+                  </div>
                 </div>
-                <h2>Waiting for Admin to Start Draw</h2>
-                <p className="og-live-modal-sub">
-                  Verified participants are safely locked. The spinning wheel will open automatically the moment the official draw is triggered.
-                </p>
+
+                {isPreTenSec ? (
+                  <>
+                    <div className="og-live-countdown-ring" style={{ ["--og-ring-pct" as string]: `${prePct}%` }}>
+                      <div className="og-live-countdown-core">
+                        <strong>{preSecLeft}</strong>
+                        <span>SEC</span>
+                      </div>
+                    </div>
+                    <h2>Draw Opening Soon!</h2>
+                    <p className="og-live-modal-sub">
+                      The official draw begins in {preSecLeft}s — stay right here!
+                    </p>
+                  </>
+                ) : isPastDrawTime ? (
+                  <>
+                    <div className="og-live-wait-emblem">
+                      <span className="og-draw-orbit" aria-hidden="true" />
+                      <Sparkles size={30} strokeWidth={1.7} />
+                    </div>
+                    <h2>Draw in progress</h2>
+                    <p className="og-live-modal-sub">
+                      The draw is happening now — hang tight while we pick the winner!
+                    </p>
+                    <div className="og-draw-status-row" style={{ marginTop: 10 }}>
+                      <div className="og-wait-status is-live">
+                        <Clock size={15} /> Waiting for winner publication
+                      </div>
+                      {elapsedMs > 0 && (
+                        <span className="og-elapsed-pill" aria-label="Elapsed time since scheduled draw">
+                          Elapsed {formatElapsedShort(elapsedMs)}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="og-live-wait-emblem">
+                      <span className="og-draw-orbit" aria-hidden="true" />
+                      <Trophy size={30} strokeWidth={1.7} />
+                    </div>
+                    <h2>Waiting for Admin to Start Draw</h2>
+                    <p className="og-live-modal-sub">
+                      Verified participants are safely locked. The spinning wheel will open automatically the moment the official draw is triggered.
+                    </p>
+                  </>
+                )}
+
                 {info.rewardName && (
                   <span className="og-live-prize-chip">
                     <Crown size={12} /> Rank #{info.rank}: {info.rewardName}

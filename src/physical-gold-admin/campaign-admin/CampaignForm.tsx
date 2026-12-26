@@ -102,6 +102,7 @@ interface FormState {
   dailyPurchaseOpensAt: string;
   dailyPurchaseClosesAt: string;
   dailyDrawAt: string;
+  rollingDrawAt: string;
   dailyDrawDayOffset: number;
   scheduleMode: 'DAILY_FIXED' | 'ROLLING_DAILY' | 'INTERVAL';
   drawIntervalMinutes: number;
@@ -166,6 +167,75 @@ const TIMEZONE_OPTIONS = [
   'Australia/Sydney',
 ];
 
+function suggestedDays(form: FormState) {
+  const days = (Date.parse(form.purchaseEndsAt) - Date.parse(form.purchaseStartsAt)) / 86_400_000;
+  return days >= 1 ? Math.min(365, Math.floor(days)) : 2;
+}
+
+const DAY_MS = 86_400_000;
+function previewSchedule(form: FormState, isWeekly: boolean, dailyWindows: boolean):
+  { windows?: string[]; error?: string } | null {
+  const drawTime = isWeekly ? form.dailyDrawAt : form.rollingDrawAt;
+  if ((!dailyWindows && !drawTime) || !form.purchaseStartsAt || !form.purchaseEndsAt) return null;
+  const start = Date.parse(form.purchaseStartsAt);
+  const end = Date.parse(form.purchaseEndsAt);
+  const day = DAY_MS;
+  if (!(end > start)) return null;
+  if (end - start > 365 * day) return { error: 'Campaigns can run for up to 365 days.' };
+  // Match the backend calendar in the campaign zone, even if the browser uses another zone.
+  const zone = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: form.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  });
+  const wallTime = (ms: number) => Date.parse(zone.format(ms).replace(' ', 'T') + ':00Z');
+  const label = new Intl.DateTimeFormat('en-IN', {
+    timeZone: form.timezone, dateStyle: 'medium', timeStyle: 'short',
+  });
+  const [hour, minute] = drawTime.split(':').map(Number);
+  const timeOfDay = (hour * 60 + minute) * 60000;
+  const resolveTime = (target: number) => {
+    const draw = target + (target - wallTime(target));
+    const corrected = draw + (target - wallTime(draw));
+    if (wallTime(corrected) !== target || wallTime(corrected - 3600000) === target ||
+        wallTime(corrected + 3600000) === target) return null;
+    return corrected;
+  };
+  const invalidTime = { error: 'Choose a draw time outside the daylight saving transition.' };
+  if (dailyWindows) {
+    if ((end - start) % day !== 0) return { error: 'Each purchase window must cover exactly 24 hours.' };
+    const windows: string[] = [];
+    let error: string | undefined;
+    for (let open = start; open < end; open += day) {
+      const close = open + day;
+      const period = label.format(open) + ' to ' + label.format(close);
+      const draw = drawTime ? resolveTime(Math.floor(wallTime(close) / day) * day + timeOfDay) : null;
+      if (drawTime && draw === null) error = invalidTime.error;
+      if (draw !== null && draw < close) error = 'Choose a draw time at or after the purchase cutoff on the same day.';
+      windows.push(draw !== null && draw >= close ? period + ' | Draw at ' + label.format(draw) : period);
+    }
+    return { windows, error };
+  }
+  const first = Math.floor(wallTime(start) / day) * day + timeOfDay;
+  const windows: string[] = [];
+  const last = wallTime(end);
+  for (let target = first; target <= last; target += (isWeekly ? 7 : 1) * day) {
+    const corrected = resolveTime(target);
+    if (corrected === null) return invalidTime;
+    if (corrected < start + day || corrected > end) continue;
+    windows.push(label.format(windows.length === 0 ? start : corrected - day) + ' to ' + label.format(corrected));
+  }
+  return windows.length ? { windows } : { error: 'No scheduled draw falls at least 24 hours after the start and within the campaign. Extend the end date or change the draw time.' };
+}
+
+function alignDailySchedule(form: FormState, days: string): FormState {
+  const start = Date.parse(form.purchaseStartsAt);
+  const count = Number(days);
+  if (!Number.isFinite(start)) return { ...form, purchaseEndsAt: '' };
+  const purchaseEndsAt = Number.isInteger(count) && count >= 1 && count <= 365
+    ? toDatetimeLocal(new Date(start + count * DAY_MS).toISOString()) : '';
+  return { ...form, purchaseEndsAt };
+}
+
 function emptyForm(): FormState {
   return {
     code: '',
@@ -181,6 +251,7 @@ function emptyForm(): FormState {
     dailyPurchaseOpensAt: '09:00',
     dailyPurchaseClosesAt: '18:00',
     dailyDrawAt: '19:00',
+    rollingDrawAt: '',
     dailyDrawDayOffset: 0,
     scheduleMode: 'DAILY_FIXED',
     drawIntervalMinutes: 30,
@@ -267,6 +338,7 @@ function formFromDetails(details: CampaignDetails): FormState {
     dailyPurchaseOpensAt: toTimeInput(c.dailyPurchaseOpensAt) || '09:00',
     dailyPurchaseClosesAt: toTimeInput(c.dailyPurchaseClosesAt) || '18:00',
     dailyDrawAt: toTimeInput(c.dailyDrawAt) || '19:00',
+    rollingDrawAt: c.campaignType === 'DAILY' && c.scheduleMode === 'ROLLING_DAILY' ? toTimeInput(c.dailyDrawAt) : '',
     dailyDrawDayOffset: c.dailyDrawDayOffset ?? 0,
     scheduleMode: c.scheduleMode ?? 'DAILY_FIXED',
     drawIntervalMinutes: c.drawIntervalMinutes ?? 30,
@@ -439,6 +511,7 @@ export function CampaignForm({
   useEffect(() => {
     if (initialDetails) {
       setDetails(initialDetails);
+      setDayInput(null);
       setForm(formFromDetails(initialDetails));
       setRemovedBannerIds([]);
       setQueuedBanners([]);
@@ -451,36 +524,14 @@ export function CampaignForm({
   const isWeekly = form.campaignType === 'WEEKLY';
   const recurring = isDaily || isWeekly;
   const rolling = isWeekly || (isDaily && form.scheduleMode === 'ROLLING_DAILY');
-  const rollingPreview = useMemo(() => {
-    if (!rolling || !form.dailyDrawAt || !form.purchaseStartsAt || !form.purchaseEndsAt) return null;
-    const start = Date.parse(form.purchaseStartsAt);
-    const end = Date.parse(form.purchaseEndsAt);
-    const day = 86_400_000;
-    if (!(end > start)) return null;
-    if (end - start > 365 * day) return { error: 'Campaigns can run for up to 365 days.' };
-    // Match the backend calendar in the campaign zone, even if the browser uses another zone.
-    const zone = new Intl.DateTimeFormat('sv-SE', {
-      timeZone: form.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
-      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-    });
-    const wallTime = (ms: number) => Date.parse(zone.format(ms).replace(' ', 'T') + ':00Z');
-    const label = new Intl.DateTimeFormat('en-IN', {
-      timeZone: form.timezone, dateStyle: 'medium', timeStyle: 'short',
-    });
-    const [hour, minute] = form.dailyDrawAt.split(':').map(Number);
-    const first = Math.floor(wallTime(start) / day) * day + (hour * 60 + minute) * 60000;
-    const windows: string[] = [];
-    for (let target = first; target <= wallTime(end); target += (isWeekly ? 7 : 1) * day) {
-      const draw = target + (target - wallTime(target));
-      const corrected = draw + (target - wallTime(draw));
-      if (wallTime(corrected) !== target || wallTime(corrected - 3600000) === target ||
-          wallTime(corrected + 3600000) === target)
-        return { error: 'Choose a draw time outside the daylight saving transition.' };
-      if (corrected <= start || corrected > end) continue;
-      windows.push(label.format(Math.max(start, corrected - day)) + ' to ' + label.format(corrected));
-    }
-    return windows.length ? { windows } : { error: 'No draws fall within these dates. Extend the campaign or change the draw time.' };
-  }, [rolling, isWeekly, form.dailyDrawAt, form.purchaseStartsAt, form.purchaseEndsAt, form.timezone]);
+  const dailyRolling = rolling && isDaily;
+  const [dayInput, setDayInput] = useState<string | null>(null);
+  // Leave existing saved schedules intact until the admin edits their timing.
+  const dailyWindows = dailyRolling && (dayInput !== null || !details ||
+    (Date.parse(form.purchaseEndsAt) - Date.parse(form.purchaseStartsAt)) % DAY_MS === 0);
+  const rollingPreview = useMemo(() => rolling ? previewSchedule(form, isWeekly, dailyWindows) : null,
+    [rolling, isWeekly, dailyWindows, form.rollingDrawAt, form.dailyDrawAt, form.purchaseStartsAt, form.purchaseEndsAt, form.timezone]);
+  const dayCount = dayInput ?? String(rollingPreview?.windows?.length ?? suggestedDays(form));
   const isInterval = isDaily && form.scheduleMode === 'INTERVAL';
   const intervalPreview = useMemo(() => {
     if (!isInterval || !form.purchaseStartsAt || !form.purchaseEndsAt) return null;
@@ -494,8 +545,34 @@ export function CampaignForm({
     if ((end - start) % step !== 0)
       return { error: 'Choose a duration that divides evenly into the draw interval.' };
     const time = new Intl.DateTimeFormat('en-IN', { timeZone: form.timezone, hour: 'numeric', minute: '2-digit' });
-    return { times: Array.from({ length: (end - start) / step }, (_, i) => time.format(start + (i + 1) * step)) };
+    return { times: Array.from({ length: (end - start) / step }, (_, i) => {
+      const open = start + i * step;
+      const close = time.format(open + step);
+      return time.format(open) + ' to ' + close + ' | Draw at ' + close;
+    }) };
   }, [isInterval, form.purchaseStartsAt, form.purchaseEndsAt, form.drawIntervalMinutes, form.timezone]);
+
+  const firstIntervalDraw = useMemo(() => {
+    if (!isInterval || !form.purchaseStartsAt) return '';
+    const first = Date.parse(form.purchaseStartsAt) + form.drawIntervalMinutes * 60_000;
+    return Number.isFinite(first) ? new Intl.DateTimeFormat('en-GB', {
+      timeZone: form.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(first) : '';
+  }, [isInterval, form.purchaseStartsAt, form.drawIntervalMinutes, form.timezone]);
+
+  function moveIntervalSchedule(time: string) {
+    if (!time || !firstIntervalDraw) return;
+    const minutes = (value: string) => {
+      const [hours, mins] = value.split(':').map(Number);
+      return hours * 60 + mins;
+    };
+    // Interval draws are anchored to purchase start. Move both ends by the same amount.
+    const shift = (minutes(time) - minutes(firstIntervalDraw)) * 60_000;
+    const move = (value: string) => value ? toDatetimeLocal(new Date(Date.parse(value) + shift).toISOString()) : '';
+    setForm(prev => ({
+      ...prev, purchaseStartsAt: move(prev.purchaseStartsAt), purchaseEndsAt: move(prev.purchaseEndsAt),
+    }));
+  }
 
   const validPrizes = useMemo(
     () => form.prizes.filter(p => p.variantId != null && p.expectedDeliveryDate),
@@ -503,6 +580,17 @@ export function CampaignForm({
   );
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
+    const next = { ...form, [key]: value };
+    if (next.campaignType === 'DAILY' && next.scheduleMode === 'ROLLING_DAILY' &&
+        ['scheduleMode', 'campaignType', 'purchaseStartsAt', 'timezone'].includes(key)) {
+      const days = dailyRolling ? dayCount : String(suggestedDays(next));
+      if (!dailyRolling && !next.purchaseStartsAt) {
+        next.purchaseStartsAt = toDatetimeLocal(new Date(Date.now() + 5 * 60_000).toISOString());
+      }
+      setDayInput(days);
+      setForm(alignDailySchedule(next, days));
+      return;
+    }
     setForm(prev => ({ ...prev, [key]: value }));
   }
 
@@ -543,6 +631,9 @@ export function CampaignForm({
       }
     }
     if (rolling) {
+      if (dailyRolling && !form.purchaseEndsAt && form.purchaseStartsAt) {
+        errors.push('Enter between 1 and 365 whole days.');
+      }
       if (rollingPreview?.error) errors.push(rollingPreview.error);
     } else if (isInterval) {
       if (intervalPreview?.error) errors.push(intervalPreview.error);
@@ -596,7 +687,7 @@ export function CampaignForm({
     form.minimumWeightGrams,
     form.drawExecutionMode,
     form.announcementIntervalSeconds,
-    isDaily, isInterval, intervalPreview, rolling, rollingPreview,
+    isDaily, isInterval, intervalPreview, rolling, rollingPreview, dailyRolling, dayCount,
   ]);
 
   const deliveryLocations = form.deliveryLocations.filter(l => l.city || l.state || l.postalCode);
@@ -612,7 +703,7 @@ export function CampaignForm({
         Boolean(form.purchaseStartsAt && form.purchaseEndsAt && form.minimumWeightGrams) &&
         Boolean(form.drawExecutionMode) &&
         liveValidationErrors.length === 0 &&
-        (rolling ? Boolean(rollingPreview?.windows) : isDaily || Boolean(form.singleDrawAt)) &&
+        (rolling ? Boolean(rollingPreview?.windows && (!dailyRolling || form.rollingDrawAt)) : isDaily || Boolean(form.singleDrawAt)) &&
         (form.drawExecutionMode !== 'AUTOMATIC' ||
           (Number.isInteger(Number(form.announcementIntervalSeconds)) &&
             Number(form.announcementIntervalSeconds) >= 1)),
@@ -685,7 +776,8 @@ export function CampaignForm({
       return 'Minimum qualifying weight (grams) must be greater than 0.';
     }
     if (rolling) {
-      if (!rollingPreview?.windows) return rollingPreview?.error ?? 'Enter the rolling draw time.';
+      if (rollingPreview?.error) return rollingPreview.error;
+      if (!rollingPreview?.windows || (dailyRolling && !form.rollingDrawAt)) return 'Enter the rolling draw time.';
     } else if (isInterval) {
       if (!intervalPreview?.times) return intervalPreview?.error ?? 'Check the interval schedule.';
     } else if (isDaily) {
@@ -755,7 +847,7 @@ export function CampaignForm({
       visibility: form.visibility,
       dailyPurchaseOpensAt: isDaily && !rolling && !isInterval ? toBackendTime(form.dailyPurchaseOpensAt) : null,
       dailyPurchaseClosesAt: isDaily && !rolling && !isInterval ? toBackendTime(form.dailyPurchaseClosesAt) : null,
-      dailyDrawAt: recurring && !isInterval ? toBackendTime(form.dailyDrawAt) : null,
+      dailyDrawAt: recurring && !isInterval ? toBackendTime(dailyRolling ? form.rollingDrawAt : form.dailyDrawAt) : null,
       dailyDrawDayOffset: isDaily && !rolling && !isInterval ? Math.max(0, Number(form.dailyDrawDayOffset) || 0) : 0,
       includePreviousWinners: Boolean(form.includePreviousWinners),
       drawExecutionMode: form.drawExecutionMode as 'AUTOMATIC' | 'MANUAL',
@@ -1397,13 +1489,25 @@ export function CampaignForm({
               onChange={e => updateField('purchaseStartsAt', e.target.value)}
             />
           </label>
+          {dailyRolling && (
+            <label>
+              Campaign days (one draw per day) *
+              <Input type="number" required min={1} max={365} step={1} disabled={!editable}
+                value={dayCount} onChange={e => {
+                  const days = e.target.value;
+                  setDayInput(days);
+                  setForm(prev => alignDailySchedule(prev, days));
+                }} />
+            </label>
+          )}
           <label>
-            Purchase Ends At *
+            {dailyRolling ? 'Purchase Ends At (final cutoff)' : 'Purchase Ends At *'}
             <Input
               type="datetime-local"
               required
               disabled={!editable}
               min={form.purchaseStartsAt || undefined}
+              readOnly={dailyRolling}
               value={form.purchaseEndsAt}
               onChange={e => updateField('purchaseEndsAt', e.target.value)}
             />
@@ -1424,15 +1528,20 @@ export function CampaignForm({
             <>
               <label>
                 {isWeekly ? 'Weekly' : 'Daily'} draw time ({form.timezone}) *
-                <Input type="time" disabled={!editable} value={form.dailyDrawAt}
-                  onChange={e => updateField('dailyDrawAt', e.target.value)} />
+                <Input type="time" required disabled={!editable}
+                  value={dailyRolling ? form.rollingDrawAt : form.dailyDrawAt}
+                  onChange={e => updateField(dailyRolling ? 'rollingDrawAt' : 'dailyDrawAt', e.target.value)} />
               </label>
               <div className="col-span-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-stone-800" aria-live="polite">
                 <strong>24-hour buying window &middot; {isWeekly ? 'Every 7 days on the campaign start weekday' : 'Every day'}</strong>
-                <p>Only purchases paid before the draw count. The first window cannot start before the campaign.</p>
+                {dailyWindows ? (
+                  <p>Choose the daily draw time at or after the purchase cutoff. Each buying window stays open for 24 hours.</p>
+                ) : (
+                  <p>The first buying window opens when the campaign starts. The first draw runs at the scheduled time after at least 24 hours. Payment must be verified before the draw.</p>
+                )}
                 {isWeekly && <p>Purchases outside these windows do not qualify for this campaign.</p>}
                 {rollingPreview?.windows && <>
-                  <p className="mt-2 font-semibold">{rollingPreview.windows.length} scheduled draws ({form.timezone})</p>
+                  <p className="mt-2 font-semibold">{rollingPreview.windows.length} scheduled {rollingPreview.windows.length === 1 ? 'draw' : 'draws'} ({form.timezone})</p>
                   <ol className="mt-1 max-h-40 overflow-auto">
                     {rollingPreview.windows.map((window, index) => <li key={window}>#{index + 1} {window}</li>)}
                   </ol>
@@ -1449,11 +1558,17 @@ export function CampaignForm({
                     <option key={minutes} value={minutes}>{minutes} minutes</option>)}
                 </Select>
               </label>
+              <label>
+                First draw time ({form.timezone})
+                <Input type="time" disabled={!editable || !firstIntervalDraw} value={firstIntervalDraw}
+                  onChange={e => moveIntervalSchedule(e.target.value)} />
+                <span className="text-xs font-normal">Changing this time moves both purchase dates and keeps the same duration.</span>
+              </label>
               <div className="col-span-full rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-stone-800" aria-live="polite">
-                <strong>{intervalPreview?.times ? intervalPreview.times.length + ' scheduled draw(s)' : 'Interval schedule'} &middot; {form.timezone}</strong>
+                <strong>{intervalPreview?.times ? intervalPreview.times.length + (intervalPreview.times.length === 1 ? ' scheduled draw' : ' scheduled draws') : 'Interval schedule'} &middot; {form.timezone}</strong>
                 <p className="mt-1 text-xs">Each draw counts only purchases verified within its window. At draw time the next window begins. The last draw is at the campaign end.</p>
                 {intervalPreview?.times && (
-                  <ol className="mt-3 flex max-h-40 flex-wrap gap-2 overflow-auto">
+                  <ol className="mt-2 max-h-40 space-y-1 overflow-auto">
                     {intervalPreview.times.map((time, i) => <li key={i} className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 text-xs">
                       <span className="mr-2 text-stone-500">#{i + 1}</span>{time}
                     </li>)}

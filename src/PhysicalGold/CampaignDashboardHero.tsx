@@ -121,6 +121,7 @@ export const CampaignDashboardHero: React.FC<{
   const winnersScrollRef = useRef<HTMLDivElement | null>(null);
   const seenWinnerSigsRef = useRef<Set<string>>(new Set());
   const hydratedDrawRef = useRef<string | null>(null);
+  const autoOpenedDrawWindowRef = useRef<string | null>(null);
 
   // Load logged-in user's own prizes once so we detect personal wins with 100% accuracy (no masked-name guessing!)
   useEffect(() => {
@@ -351,6 +352,43 @@ export const CampaignDashboardHero: React.FC<{
   const winners = activeCampaignId
     ? publishedWinners(results, activeCampaignId, currentDrawId).sort((a, b) => a.rank - b.rank)
     : [];
+  const currentStage = detail
+    ? selectedDrawStage(detail, currentDraw, now)
+    : activeSummary
+      ? campaignCustomerStage(activeSummary)
+      : "UPCOMING";
+  const scheduledDrawAt =
+    currentDraw?.scheduledDrawAt ||
+    detail?.currentScheduledDrawAt ||
+    (activeSummary as { currentScheduledDrawAt?: string | null } | null)?.currentScheduledDrawAt ||
+    null;
+  const scheduledDrawMs = scheduledDrawAt ? Date.parse(scheduledDrawAt) : NaN;
+  const isDrawPreWindow =
+    Number.isFinite(scheduledDrawMs) &&
+    scheduledDrawMs - now > 0 &&
+    scheduledDrawMs - now <= 10_000 &&
+    currentStage !== "COMPLETED" &&
+    winners.length === 0;
+  const isDrawPostWindow =
+    Number.isFinite(scheduledDrawMs) &&
+    now - scheduledDrawMs >= 0 &&
+    now - scheduledDrawMs <= 10_000 &&
+    currentStage !== "COMPLETED" &&
+    winners.length === 0;
+  const isDrawCriticalWindow = isDrawPreWindow || isDrawPostWindow;
+
+  // Auto-open the Draw in Progress modal once when entering the 10s pre/post draw window
+  useEffect(() => {
+    if (!activeCampaignId || !currentDrawId || !isDrawCriticalWindow) return;
+    const drawKey = `${activeCampaignId}:${currentDrawId}`;
+    if (autoOpenedDrawWindowRef.current === drawKey) return;
+    autoOpenedDrawWindowRef.current = drawKey;
+    setLiveModalState({
+      open: true,
+      winner: winners[0],
+      countdownSec: 12,
+    });
+  }, [activeCampaignId, currentDrawId, isDrawCriticalWindow, winners]);
   const filteredWinners = rankSearch.trim()
     ? winners.filter((w) => {
         const q = rankSearch.trim().toLowerCase();
@@ -372,11 +410,13 @@ export const CampaignDashboardHero: React.FC<{
     }
   }, [rankSearch, activeCampaignId, currentDrawId]);
 
-  // Continuous infinite-loop auto-scroll for Live Draw (and any multi-campaign tab)
+  // Continuous infinite-loop auto-scroll for Live Draw (and any multi-campaign tab),
+  // paused during the 10s before & 10s after an active draw so only that one campaign stays visible.
   useEffect(() => {
     if (
       currentList.length < 2 ||
       heroPaused ||
+      isDrawCriticalWindow ||
       openDrawer !== "none" ||
       liveModalState.open ||
       Boolean(modalWinnerInfo)
@@ -388,7 +428,7 @@ export const CampaignDashboardHero: React.FC<{
       setSelectedIndex((prev) => (prev + 1) % currentList.length);
     }, 4500);
     return () => window.clearInterval(id);
-  }, [currentList.length, heroPaused, openDrawer, liveModalState.open, modalWinnerInfo]);
+  }, [currentList.length, heroPaused, isDrawCriticalWindow, openDrawer, liveModalState.open, modalWinnerInfo]);
 
   // Cycle the slim single-line winner badge inside the footer bar (zero vertical push!)
   useEffect(() => {
@@ -600,7 +640,7 @@ export const CampaignDashboardHero: React.FC<{
     setSpotlightIndex((prev) => (prev + dir + filteredWinners.length) % filteredWinners.length);
   };
 
-  const canCycle = currentList.length > 1;
+  const canCycle = currentList.length > 1 && !isDrawCriticalWindow;
   const showHubChrome = campaigns.length > 1 || availableTabs.length > 1;
   const showMiniTicker =
     !heroInView &&
@@ -991,6 +1031,8 @@ export const CampaignDashboardHero: React.FC<{
           participants={participants}
           participantsTotal={participantsTotal}
           rewards={rewards}
+          scheduledDrawAt={scheduledDrawAt}
+          serverNow={now}
           countdownSec={liveModalState.countdownSec}
           prepSec={2}
           spinDurationSec={8.2}
