@@ -32,7 +32,7 @@ const GOLD_MOTES = Array.from({ length: 14 }, (_, i) => {
 });
 
 export interface CampaignEntryMintProps {
-  order: LastCampaignOrder;
+  order: Pick<LastCampaignOrder, "campaignId" | "campaignName"> & { drawId: number; minimumWeightGrams?: number };
   onViewDraw: (campaignId: number, drawId?: number | null) => void;
   onShopMore: (campaignId: number) => void;
 }
@@ -69,7 +69,7 @@ export function CampaignEntryMint({
     participation?.eligibilityStatus === "QUALIFIED" ||
     Boolean(participation?.entryCode);
   const minWeight =
-    participation?.minimumWeightGrams ?? order.minimumWeightGrams;
+    participation?.minimumWeightGrams ?? order.minimumWeightGrams ?? 0;
   const verifiedWeight = participation?.verifiedQualifyingWeight ?? 0;
   const remainingWeight =
     participation?.remainingWeight ?? Math.max(0, minWeight - verifiedWeight);
@@ -206,7 +206,7 @@ export function CampaignEntryMint({
             <span>
               {loading
                 ? "Checking your verified weight…"
-                : `${verifiedWeight}g / ${minWeight}g qualified`}
+                : !participation ? "Entry details unavailable. Refresh to retry." : `${verifiedWeight}g / ${minWeight}g qualified`}
             </span>
             {!loading && remainingWeight > 0 && (
               <strong>{remainingWeight}g more to unlock ticket</strong>
@@ -232,11 +232,11 @@ export function CampaignEntryMint({
       )}
 
       <div className="og-mint-actions">
-        {qualified || participation?.drawId ? (
+        {order.drawId ? (
           <button
             type="button"
             className="og-button og-gold"
-            onClick={() => onViewDraw(order.campaignId, participation?.drawId)}
+            onClick={() => onViewDraw(order.campaignId, order.drawId)}
           >
             <Trophy size={15} aria-hidden="true" /> Watch Live Draw{" "}
             <ArrowRight size={15} aria-hidden="true" />

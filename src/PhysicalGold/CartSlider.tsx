@@ -252,15 +252,21 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
             </h3>
           </div>
           <div className="mb-5 pl-12 text-[13px] text-[#6B6B6B] leading-relaxed">
-            Your order has been confirmed successfully.
+            Your order{" "}
+            {props.orderNumber ? (
+              <span className="font-semibold text-[#1A1A1A]">
+                #{props.orderNumber}
+              </span>
+            ) : null}{" "}
+            has been confirmed successfully.
           </div>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={props.onClose}
-              className="cursor-pointer flex-1 rounded-lg border border-[#E8E0D5] bg-white px-4 py-2 text-[12px] font-medium text-[#6B6B6B] transition hover:bg-[#F5F2EE]"
+              className="cursor-pointer flex-1 rounded-lg bg-[#8B6914] px-4 py-2 text-[12px] font-medium text-white transition hover:bg-[#7A5C10]"
             >
-              Close
+              View Order History
             </button>
           </div>
         </div>
@@ -1015,8 +1021,11 @@ const CartPage: React.FC = () => {
             showCampaignEntry(orderId, entry);
           }
           clearCart();
-          navigate(`/physical-gold/profile?tab=orders`);
-          patch({ loadingCheckout: false });
+          patch({
+            loadingCheckout: false,
+            successModalOpen: true,
+            orderSuccess: { orderNumber },
+          });
         } else if (s.paymentMode === "CASHFREE") {
           patch({
             orderId,
@@ -1111,7 +1120,7 @@ const CartPage: React.FC = () => {
   };
 
   /* ── Empty State ── */
-  if (cartItems.length === 0) {
+  if (cartItems.length === 0 && !s.successModalOpen) {
     return (
       <div className="min-h-screen bg-[#F5F2EE]">
         <div className="flex items-center justify-center min-h-[80vh] px-4">

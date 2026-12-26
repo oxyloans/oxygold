@@ -17,9 +17,8 @@ import {
     clearCampaignCheckoutContext,
     clearLastCampaignOrder,
     getLastCampaignOrder,
-    type LastCampaignOrder,
 } from "./campaignCheckoutContext";
-import { CampaignEntryMint } from "./CampaignEntryMint";
+import { CampaignEntryMint, type CampaignEntryMintProps } from "./CampaignEntryMint";
 import { NaturalFireworks } from "./NaturalFireworks";
 import PhysicalGoldHeader from "./components/Header";
 
@@ -29,7 +28,7 @@ const PaymentStatusPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const [status, setStatus] = useState<"SUCCESS" | "FAILED" | "PENDING" | "LOADING">("LOADING");
     const [orderNumber, setOrderNumber] = useState<string | null>(null);
-    const [campaignOrder, setCampaignOrder] = useState<LastCampaignOrder | null>(null);
+    const [campaignOrder, setCampaignOrder] = useState<CampaignEntryMintProps["order"] | null>(null);
     const [campaignEligibility, setCampaignEligibility] = useState<CampaignEligibility | null>(null);
     const { clearCart } = useCart();
 
@@ -70,14 +69,17 @@ const PaymentStatusPage: React.FC = () => {
                     const entry = await confirmedCampaign(generationId, viewOrder, undefined, () => cancelled);
                     if (cancelled || !entry || entry.status === "ALREADY_ELIGIBLE") return;
                     if (entry.status === "ELIGIBLE") {
-                        claimEntryNotice(generationId, entry);
+                        if (!entry.campaignId || !entry.drawId || !claimEntryNotice(generationId, entry)) return;
+                        const saved = getLastCampaignOrder();
+                        setCampaignOrder({
+                            campaignId: entry.campaignId,
+                            campaignName: entry.campaignName,
+                            drawId: entry.drawId,
+                            minimumWeightGrams: saved?.orderId === String(generationId) &&
+                                saved.campaignId === entry.campaignId ? saved.minimumWeightGrams : undefined,
+                        });
                     }
                     setCampaignEligibility(entry);
-                    const saved = getLastCampaignOrder();
-                    if (saved && saved.orderId === String(generationId) &&
-                        entry.campaignId === saved.campaignId && entry.drawId && entry.status === "ELIGIBLE") {
-                        setCampaignOrder({ ...saved, drawId: entry.drawId });
-                    }
                 } else if (paymentStatus === "PENDING") {
                     clearCampaignCheckoutContext();
                     setStatus("PENDING");
@@ -291,7 +293,7 @@ const PaymentStatusPage: React.FC = () => {
                                                 </p>
                                                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#86EFAC] drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
                                                     <Sparkles className="h-3.5 w-3.5 shrink-0" />
-                                                    Your entry is confirmed for this draw.
+                                                    Your entry is confirmed for Draw ID {campaignEligibility.drawId}.
                                                 </p>
                                             </div>
                                         </div>
@@ -306,7 +308,7 @@ const PaymentStatusPage: React.FC = () => {
                                 </p>
                             )}
                             {campaignEligibility?.status === "PENDING_PAYMENT" && (
-                                <p role="status">Your draw entry is being confirmed — just finishing payment verification.</p>
+                                <p role="status">Your draw entry is being confirmed â€” just finishing payment verification.</p>
                             )}
                             {campaignOrder && (
                                 <CampaignEntryMint
