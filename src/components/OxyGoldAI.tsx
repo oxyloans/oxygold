@@ -492,6 +492,59 @@ export default function OxyGoldLandingPage({ assets }: Props) {
 
             </section>
 
+            {/* Silver Videos (English & Telugu) */}
+            <section id="silver-videos" className="scroll-mt-28">
+              <div className="rounded-[28px] border border-white/15 bg-white/[0.04] p-5 shadow-[0_20px_50px_rgba(0,0,0,0.35)] backdrop-blur-md sm:p-8">
+                <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <span className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-300">
+                      How It Works
+                    </span>
+                    <h2 className="mt-3 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                      How Our Silver Coins Are Made
+                    </h2>
+                    <p className="mt-1 text-sm text-white/70">
+                      Watch our step-by-step guide in English and Telugu
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                  <div className="overflow-hidden rounded-2xl border border-white/15 bg-black/40 p-3 sm:p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-sm font-semibold text-white">English</span>
+                      <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                        EN
+                      </span>
+                    </div>
+                    <iframe
+                      title="How Our Silver Coins Are Made & How to Buy (English)"
+                      src="https://drive.google.com/file/d/1HxFEBjI1oJHdSkdMOC3umN70A1Sd3ITk/preview"
+                      allow="autoplay; encrypted-media; fullscreen"
+                      allowFullScreen
+                      loading="lazy"
+                      className="aspect-video w-full rounded-xl border-0 bg-black"
+                    />
+                  </div>
+                  <div className="overflow-hidden rounded-2xl border border-white/15 bg-black/40 p-3 sm:p-4">
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-sm font-semibold text-white">Telugu</span>
+                      <span className="rounded-full bg-amber-400/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300">
+                        TE
+                      </span>
+                    </div>
+                    <iframe
+                      title="How Our Silver Coins Are Made & How to Buy (Telugu)"
+                      src="https://drive.google.com/file/d/1bXpd9BahUuKvlFTvwSiLclvCcJn6vzWc/preview"
+                      allow="autoplay; encrypted-media; fullscreen"
+                      allowFullScreen
+                      loading="lazy"
+                      className="aspect-video w-full rounded-xl border-0 bg-black"
+                    />
+                  </div>
+                </div>
+              </div>
+            </section>
+
             {/* Track & Trace */}
             <section className="scroll-mt-28">
               <LazySection minHeight={640}>

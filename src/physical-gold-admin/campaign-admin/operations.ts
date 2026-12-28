@@ -378,6 +378,8 @@ export interface RevealResult {
 export interface ParticipantView {
   participantId: number;
   userId: number;
+  name?: string | null;
+  phoneNumber?: string | null;
   entryCode: string;
   qualifiedAt: string;
   qualifiedWeightGrams: number;

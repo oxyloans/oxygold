@@ -3,10 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Calendar, Clock, ExternalLink, Info, Maximize2, Sparkles, X } from "lucide-react";
 import LandingHeader from "./LandingpageHeader";
 import OxyGoldFooter from "../components/OxyGoldFooter";
-import { API_BASE_URL } from "../Config";
 import TokenManager from "../utils/tokenManager";
 
-const PUBLISHED_REPORTS_URL = `${API_BASE_URL}/ai-automation/oxy-gold/daily-report/published`;
+const PUBLISHED_REPORTS_URL = `https://meta.oxyloans.com/api/ai-automation/oxy-gold/daily-report/published`;
 
 /* ------------------------------------------------------------------ */
 /* Types                                                               */

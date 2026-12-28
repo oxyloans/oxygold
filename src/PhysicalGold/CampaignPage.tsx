@@ -1153,13 +1153,13 @@ export default function CampaignPage() {
   useEffect(() => {
     setMyPurchases([]);
     setMyPurchasesError("");
-    if (!parsedCampaignId || !Number.isFinite(parsedCampaignId)) {
+    if (!parsedCampaignId || !Number.isFinite(parsedCampaignId) || !selectedDrawId) {
       setMyPurchasesLoading(false);
       return;
     }
     let active = true;
     setMyPurchasesLoading(true);
-    fetchMyPurchases(parsedCampaignId)
+    fetchMyPurchases(parsedCampaignId, selectedDrawId, 0, 20)
       .then(items => {
         if (!active) return;
         setMyPurchases(items);
@@ -1174,7 +1174,7 @@ export default function CampaignPage() {
     return () => {
       active = false;
     };
-  }, [parsedCampaignId, detailRetry]);
+  }, [parsedCampaignId, selectedDrawId, detailRetry]);
 
   const loadMoreEligibleProducts = async () => {
     if (!parsedCampaignId || loadingMoreProducts || eligibleProductsLast) return;

@@ -1334,7 +1334,7 @@ function ParticipantsSection({ campaignId }: { campaignId?: number }) {
             <TableHeader>
               <TableRow>
                 <TableHead>Participant ID</TableHead>
-                <TableHead>User ID</TableHead>
+                <TableHead>Participant</TableHead>
                 <TableHead>Entry Code</TableHead>
                 <TableHead>Qualified Weight</TableHead>
                 <TableHead>Qualified At</TableHead>
@@ -1345,7 +1345,15 @@ function ParticipantsSection({ campaignId }: { campaignId?: number }) {
               {data.content.map((p) => (
                 <TableRow key={p.participantId}>
                   <TableCell>#{p.participantId}</TableCell>
-                  <TableCell>User #{p.userId}</TableCell>
+                  <TableCell>
+                    <div className="font-semibold text-slate-900">
+                      {p.name?.trim() || `User #${p.userId}`}
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      User #{p.userId}
+                      {p.phoneNumber ? ` · ${p.phoneNumber}` : ''}
+                    </div>
+                  </TableCell>
                   <TableCell className="font-semibold text-slate-900">
                     {p.entryCode}
                   </TableCell>

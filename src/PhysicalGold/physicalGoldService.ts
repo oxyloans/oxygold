@@ -1795,9 +1795,18 @@ export const fetchMyParticipation = async (campaignId: number, luckyDrawId?: num
     await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-participation${luckyDrawId ? `?luckyDrawId=${luckyDrawId}` : ""}`, { cache: "no-store" }),
   );
 
-export const fetchMyPurchases = async (campaignId: number): Promise<MyPurchase[]> => {
+export const fetchMyPurchases = async (
+  campaignId: number,
+  luckyDrawId?: number | null,
+  page = 0,
+  size = 20,
+): Promise<MyPurchase[]> => {
+  const params = new URLSearchParams();
+  if (luckyDrawId != null) params.set("luckyDrawId", String(luckyDrawId));
+  params.set("page", String(page));
+  params.set("size", String(size));
   const response = await readApiResponse<MyPurchase[] | CampaignPageResult<MyPurchase>>(
-    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-purchases`),
+    await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}/my-purchases?${params.toString()}`),
   );
   return Array.isArray(response) ? response : response?.content ?? [];
 };

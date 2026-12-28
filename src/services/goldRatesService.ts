@@ -1,7 +1,7 @@
 import { API_BASE_URL } from "../Config";
 
-const API_SHOPS = `${API_BASE_URL}/product-service/all-different-gold-rates`;
-const API_IBJA = `${API_BASE_URL}/oxybrick-service/getIbjGoldRates`;
+const API_SHOPS = `https://meta.oxyloans.com/api/product-service/all-different-gold-rates`;
+const API_IBJA = `https://meta.oxyloans.com/api/oxybrick-service/getIbjGoldRates`;
 
 const HARDCODE_FALLBACK_TOKEN =
   "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiI4N2ZmMWE2My1jY2MyLTQ4MjQtOGQwMy1mMWEyYmVmODMzYjQiLCJpYXQiOjE3NzA4ODIyNjIsImV4cCI6MTc3MTc0NjI2Mn0.G-tBfedu0p0tsi9XVk6FQLT9xDqmpp4_Zkz0eT-lbad6_1OAXfUrrIMQ3d4vdEtkAbFjSr6GVlPOxvolAuoF0w";

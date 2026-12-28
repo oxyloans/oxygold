@@ -11,12 +11,7 @@ export const getCashfreeMode = (isTestUser = false) => {
   return isTestUser ? 'sandbox' : 'production';
 };
 
-// Controls who can see customer campaign flows: 'test' | 'live' | 'both'
-export const CAMPAIGN_VISIBILITY =
-  (import.meta.env.VITE_CAMPAIGN_VISIBILITY || 'test').trim().toLowerCase();
+// Campaigns are visible to all users; campaignMode ('test' | 'live') controls which campaigns each user sees.
+export const CAMPAIGN_VISIBILITY = 'both';
 
-export const canViewCampaigns = (isTestUser = false) => {
-  if (CAMPAIGN_VISIBILITY === 'both') return true;
-  if (CAMPAIGN_VISIBILITY === 'live') return !isTestUser;
-  return Boolean(isTestUser);
-};
+export const canViewCampaigns = (_isTestUser = false) => true;
