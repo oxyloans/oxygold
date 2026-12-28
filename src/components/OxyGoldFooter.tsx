@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import Logo from "../assets/oxygoldlogo-wk.webp";
 import { PhoneCall, ArrowUp, MapPin, Phone, Mail } from "lucide-react";
 import AppStoreBadge from "./AppStoreBadge";
@@ -69,10 +70,10 @@ export default function OxyGoldFooter({
       {/* Subtle gradient overlay */}
       <div className="absolute inset-0 bg-gradient-to-b from-white/[0.02] to-transparent pointer-events-none" />
       
-      <div className="max-w-8xl mx-auto sm:px-4 px-2  relative z-10">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-14">
-          {/* Column 1: Logo + About */}
-          <div className="space-y-5">
+      <div className="max-w-8xl mx-auto sm:px-4 px-2 relative z-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10">
+          {/* Column 1: Logo + About + App Badges + Social Links */}
+          <div className="space-y-5 lg:col-span-4">
             <img  
               src={Logo} 
               alt="OxyGold Logo" 
@@ -80,7 +81,7 @@ export default function OxyGoldFooter({
               height={64}
               className="h-14 md:h-16 w-auto object-contain cursor-pointer"
             />
-            <p className="text-gray-300/90 text-base leading-relaxed max-w-md">
+            <p className="text-gray-300/90 text-sm sm:text-base leading-relaxed max-w-md">
               {aboutText}
             </p>
 
@@ -105,10 +106,78 @@ export default function OxyGoldFooter({
 
               <AppStoreBadge />
             </div>
+
+            {/* Social Media Links (Mobile & Tablet only; desktop uses floating bar) */}
+            <div className="pt-1 lg:hidden">
+              <span className="block text-[11px] font-semibold uppercase tracking-widest text-amber-300/80 mb-2.5">
+                Follow Us
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href="https://www.instagram.com/oxygold.ai_?avpt=MnNzNTRpaGVkN2J1"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow OxyGold on Instagram"
+                  title="Instagram"
+                  style={{ background: "linear-gradient(135deg, #F58529 0%, #DD2A7B 50%, #8134AF 100%)" }}
+                  className="flex h-9 w-9 items-center justify-center rounded-none text-white shadow-md transition-transform duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4" aria-hidden="true">
+                    <rect x="2" y="2" width="20" height="20" rx="5" ry="5" />
+                    <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                    <line x1="17.5" y1="6.5" x2="17.51" y2="6.5" />
+                  </svg>
+                </a>
+                <a
+                  href="https://x.com/OxyGold_"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow OxyGold on X"
+                  title="X (Twitter)"
+                  style={{ background: "#0F1419" }}
+                  className="flex h-9 w-9 items-center justify-center rounded-none border border-white/15 text-white shadow-md transition-transform duration-200 hover:-translate-y-0.5 hover:brightness-125 active:scale-95"
+                >
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                  </svg>
+                </a>
+                <a
+                  href="https://www.linkedin.com/company/145509372/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow OxyGold on LinkedIn"
+                  title="LinkedIn"
+                  style={{ background: "#0A66C2" }}
+                  className="flex h-9 w-9 items-center justify-center rounded-none text-white shadow-md transition-transform duration-200 hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
+                >
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+                    <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+                  </svg>
+                </a>
+              </div>
+            </div>
           </div>
 
+          {/* Column 3: Company & Policies */}
+          <div className="space-y-4 md:col-span-2 lg:col-span-3">
+            <h3 className="text-xs font-semibold uppercase tracking-widest text-amber-300/80 m-0">
+              Company &amp; Policies
+            </h3>
+            <ul className="m-0 p-0 list-none grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col gap-x-6 gap-y-2.5 pt-1">
+              {links.map((link) => (
+                <li key={link.href}>
+                  <Link
+                    to={link.href}
+                    className="inline-block py-0.5 text-sm text-gray-300/90 hover:text-amber-300 transition-colors"
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
           {/* Column 2: Company Information & Contact */}
-          <div className="space-y-4">
+          <div className="space-y-4 lg:col-span-5">
             <span className="text-xs font-semibold uppercase tracking-widest text-amber-300/80">
               COMPANY INFORMATION &amp; OFFICE ADDRESS
             </span>
@@ -172,6 +241,7 @@ export default function OxyGoldFooter({
               </div>
             </div>
           </div>
+
         </div>
 
         {/* Disclaimer Section */}
@@ -207,27 +277,16 @@ export default function OxyGoldFooter({
           <p className="m-0">
             © {year}-{year + 1} OXYGOLD.AI (OXYIDEAS PARTNERS LLP). All rights reserved.
           </p>
-          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 sm:gap-4">
-            <button
-              type="button"
-              onClick={scrollToTop}
-              className="group inline-flex items-center gap-1.5 text-gray-400/90 hover:text-amber-400 transition-colors bg-transparent border-0 p-0 cursor-pointer font-medium text-xs"
-              aria-label="Back to Top"
-              title="Back to Top"
-            >
-              <span>Back to Top</span>
-              <ArrowUp size={13} className="transition-transform group-hover:-translate-y-0.5 text-amber-400/90 group-hover:text-amber-400" />
-            </button>
-            <span className="text-gray-600">|</span>
-            {links.map((link, idx) => (
-              <React.Fragment key={link.href}>
-                {idx > 0 && <span className="text-gray-600">|</span>}
-                <a href={link.href} className="hover:text-amber-400 transition-colors">
-                  {link.label}
-                </a>
-              </React.Fragment>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={scrollToTop}
+            className="group inline-flex items-center gap-1.5 text-gray-400/90 hover:text-amber-400 transition-colors bg-transparent border-0 p-0 cursor-pointer font-medium text-xs"
+            aria-label="Back to Top"
+            title="Back to Top"
+          >
+            <span>Back to Top</span>
+            <ArrowUp size={13} className="transition-transform group-hover:-translate-y-0.5 text-amber-400/90 group-hover:text-amber-400" />
+          </button>
         </div>
       </div>
     </footer>

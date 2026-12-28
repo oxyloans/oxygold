@@ -964,6 +964,7 @@ export default function CampaignPage() {
   const [claimingPrize, setClaimingPrize] = useState<MyPrize | null>(null);
   const [previewProductImage, setPreviewProductImage] = useState<{ src: string; alt: string } | null>(null);
   const [identifiedWinner, setIdentifiedWinner] = useState<IdentifiedWinnerInfo | null>(null);
+  const [winnerRevealed, setWinnerRevealed] = useState(false);
 
   const parsedCampaignId = routeCampaignId ? Number(routeCampaignId) : null;
   const requestedView = searchParams.get("view");
@@ -1452,6 +1453,7 @@ export default function CampaignPage() {
     window.scrollTo({ top: 0, behavior: "auto" });
   };
   const selectDraw = (drawId: number, view?: "details" | "draw") => {
+    setWinnerRevealed(false);
     setParticipation(null);
     setDrawResults(null);
     setPublicParticipants([]);
@@ -1489,7 +1491,7 @@ export default function CampaignPage() {
   };
 
   const renderParticipantCard = (p: PublicParticipant, key: string, extraClass = "") => {
-    const isWinner = (p.participationStatus || "").toUpperCase() === "WINNER";
+    const isWinner = winnerRevealed && (p.participationStatus || "").toUpperCase() === "WINNER";
     if (isWinner) {
       return (
         <button
@@ -1520,7 +1522,7 @@ export default function CampaignPage() {
           <strong>{p.maskedName}</strong>
           <small>Entry #{p.publicParticipantId}</small>
         </div>
-        <StatusBadge status={p.participationStatus} />
+        <StatusBadge status={!winnerRevealed && (p.participationStatus || "").toUpperCase() === "WINNER" ? "QUALIFIED" : p.participationStatus} />
       </div>
     );
   };
@@ -1625,7 +1627,7 @@ export default function CampaignPage() {
                     </div>
                   </div>
                 </section>
-                {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} onIdentifyWinner={(info) => setIdentifiedWinner(info)} onSelectDraw={selectDraw} onExploreCampaigns={backToRewards} /> :
+                {selectedScheduleRow || selectedDrawId ? <DrawExperience key={`${detail.campaignId}:${selectedDrawId}`} campaign={detail} row={selectedScheduleRow} drawId={selectedDrawId} stage={stage} now={now} rewards={rewards} results={safeResults} participants={publicParticipants} participantsTotal={participantsTotal} resultsError={resultsError} loading={drawLoading} onRefresh={() => setDrawRefresh(v => v + 1)} onIdentifyWinner={(info) => setIdentifiedWinner(info)} onSelectDraw={selectDraw} onExploreCampaigns={backToRewards} onRevealChange={setWinnerRevealed} /> :
                   <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={28}/></div><h2>{stage === "COMPLETED" ? "Campaign Completed" : "Lucky Draw Schedule"}</h2><p>{detail.availabilityMessage || "No draw scheduled just yet — check back soon! 🎁"}</p></section>}
                 {participantsPanel}
                 {rewards.length > 0 && (
@@ -2385,13 +2387,12 @@ function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSel
   );
 }
 
-function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh, onIdentifyWinner, onSelectDraw, onExploreCampaigns}: {
-  campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;onIdentifyWinner?:(info:IdentifiedWinnerInfo)=>void;onSelectDraw?:(drawId:number, view?:"details"|"draw")=>void;onExploreCampaigns?:()=>void;
+function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh, onIdentifyWinner, onSelectDraw, onExploreCampaigns, onRevealChange}: {
+  campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;onIdentifyWinner?:(info:IdentifiedWinnerInfo)=>void;onSelectDraw?:(drawId:number, view?:"details"|"draw")=>void;onExploreCampaigns?:()=>void;onRevealChange?:(revealed:boolean)=>void;
 }) {
   const reduced = useReducedMotion();
   const winners = useMemo(() => publishedWinners(results,campaign.campaignId,drawId),[results,campaign.campaignId,drawId]);
   const signature = winners.map(w => `${w.rank}:${w.publicWinnerId}`).join("|");
-  const historical = useRef(stage === "COMPLETED");
   const [revealed,setRevealed] = useState("");
   const [rolling,setRolling] = useState(false);
   const [revealPhase, setRevealPhase] = useState<"spin" | "slow" | "lock">("spin");
@@ -2399,14 +2400,33 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
   const announcedModalSigRef = useRef("");
 
   // 10s spinning-wheel winner presentation begins ONLY after the results API returns published winners.
-  // Historical completed results show immediately. Polling cannot restart the same reveal.
+  // Plays once per (campaignId, drawId, signature) per session; polling or revisiting won't re-spin.
   useEffect(() => {
     if (!signature || signature === revealed) return;
-    if (historical.current) {setRevealed(signature);setRolling(false);return;}
+    const seenKey = `oxygold:wheel-revealed:${campaign.campaignId}:${drawId}:${signature}`;
+    let alreadySeen = false;
+    try {
+      alreadySeen = sessionStorage.getItem(seenKey) === "1";
+    } catch {
+      // ignore storage errors
+    }
+    if (alreadySeen) {
+      setRevealed(signature);
+      setRolling(false);
+      return;
+    }
+    const markSeen = () => {
+      try {
+        sessionStorage.setItem(seenKey, "1");
+      } catch {
+        // ignore storage errors
+      }
+    };
     setRolling(true);
     setRevealPhase("spin");
     if (reduced) {
       const quickTimer = window.setTimeout(() => {
+        markSeen();
         setRevealed(signature);
         setRolling(false);
         setJustRevealed(true);
@@ -2421,6 +2441,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
     const slowTimer = window.setTimeout(() => setRevealPhase("slow"), 3500);
     const lockTimer = window.setTimeout(() => setRevealPhase("lock"), 8200);
     const endTimer = window.setTimeout(() => {
+      markSeen();
       setRevealed(signature);
       setRolling(false);
       setJustRevealed(true);
@@ -2436,7 +2457,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
       window.clearTimeout(endTimer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signature, revealed, reduced]);
+  }, [signature, revealed, reduced, campaign.campaignId, drawId]);
 
   const drawAt = row?.scheduledDrawAt || campaign.currentScheduledDrawAt;
   const drawAtMs = drawAt ? new Date(drawAt).getTime() : NaN;
@@ -2465,6 +2486,13 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
     return null;
   }, [campaign, drawId, now]);
   const revealComplete = winners.length > 0 && signature === revealed && !rolling;
+
+  useEffect(() => {
+    onRevealChange?.(revealComplete);
+    return () => {
+      onRevealChange?.(false);
+    };
+  }, [revealComplete, onRevealChange]);
   const past = !time || time.total === 0;
   const elapsedMs = past && Number.isFinite(drawAtMs) ? Math.max(0, now - drawAtMs) : 0;
   const isFinalMinute = !past && time !== null && time.total > 0 && time.total <= 60_000;

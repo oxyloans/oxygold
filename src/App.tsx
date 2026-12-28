@@ -8,6 +8,7 @@ import { WishlistProvider } from './PhysicalGold/WishlistContext';
 import { useCampaignVisibility } from './PhysicalGold/useCampaignVisibility';
 import oxygoldLogo from './assets/oxygoldlogo-wk.webp';
 import ErrorBoundary from './components/ErrorBoundary';
+import FloatingSocialLinks from './components/FloatingSocialLinks';
 
 declare global {
   interface Window {
@@ -283,6 +284,7 @@ function AppContent() {
         <ErrorBoundary>
           <Suspense fallback={<PageLoader />}>
 
+
           <Routes>
             {/* Auth & Utility */}
             <Route path="/login" element={<Login />} />
@@ -430,6 +432,7 @@ function AppContent() {
       {['/', '/oxygold-ai', '/oxygold', '/landing', '/home'].includes(location.pathname.replace(/\/+$/, '') || '/') && (
         <Suspense fallback={null}>
           <TollFreeHelplineBadge />
+          <FloatingSocialLinks />
         </Suspense>
       )}
     </div>
