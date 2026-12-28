@@ -1642,6 +1642,7 @@ export interface CampaignSummary {
   sponsorName: string;
   displayStatus: "UPCOMING" | "ACTIVE" | "COMPLETED" | string;
   campaignType: "DAILY" | "WEEKLY" | "MONTHLY" | "CUSTOM" | string;
+  campaignMode?: "TEST" | "LIVE" | string;
   purchaseStartsAt: string;
   purchaseEndsAt: string;
   primaryBanner: CampaignBanner | null;
@@ -1733,10 +1734,23 @@ export interface MyPurchase {
   campaignPurchaseId?: number;
   purchaseId?: number;
   orderId?: number;
+  drawId?: number | null;
   purchaseTimestamp?: string | null;
+  verifiedPaymentAt?: string | null;
+  purchaseStatus?: string | null;
+  productSnapshots?: string[] | null;
   eligibilityMode: "SINGLE_ORDER" | "CUMULATIVE" | string;
   eligibilityContribution: string;
+  participantQualificationStatus?: string | null;
   statusMessage?: string | null;
+  reviewReason?: string | null;
+  eligibleQuantity?: number;
+  eligibleWeightGrams?: number | null;
+  orderAmount?: number | null;
+  totalQuantity?: number | null;
+  ineligibleQuantity?: number | null;
+  totalWeightGrams?: number | null;
+  ineligibleWeightGrams?: number | null;
 }
 
 export interface EligibleProduct {
@@ -1761,9 +1775,11 @@ export const fetchCampaigns = async (
   size = 20,
   filter?: CampaignFilter,
   sort?: string[],
+  campaignMode?: "test" | "live",
 ) => {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (filter) params.set("filter", filter);
+  if (campaignMode) params.set("campaignMode", campaignMode);
   // Spring pageable sort parameters: sort=field,direction (repeat for multiple fields).
   sort?.forEach(value => params.append("sort", value));
   return readApiResponse<CampaignPageResult<CampaignSummary>>(

@@ -278,6 +278,7 @@ export const listCampaigns = (
     status?: CampaignStatus | '';
     query?: string;
     campaignType?: CampaignType | '';
+    campaignMode?: 'test' | 'live' | '';
     from?: string;
     to?: string;
     page?: number;

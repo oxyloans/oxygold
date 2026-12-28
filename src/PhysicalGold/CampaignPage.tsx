@@ -72,6 +72,7 @@ import {
   type PublishedWinner,
 } from "./physicalGoldService";
 import { watchCampaignAvailability, confirmCampaignAvailability } from "./campaignAvailability";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 import { useCart } from "./CartContext";
 import { setCampaignCheckoutContext } from "./campaignCheckoutContext";
 import { firstProductImageUrl, resolveS3ImageUrl } from "./physicalGoldData";
@@ -881,6 +882,7 @@ export default function CampaignPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { refreshCart } = useCart();
+  const { isTestUser, loading: visibilityLoading } = useCampaignVisibility();
 
   const [toast, setToast] = useState<{ message: string; type: ToastType } | null>(null);
   const requestedTab = searchParams.get("tab");
@@ -939,7 +941,6 @@ export default function CampaignPage() {
   const [resultsError, setResultsError] = useState(false);
   const [drawLoading, setDrawLoading] = useState(false);
   const [drawRefresh, setDrawRefresh] = useState(0);
-  const [showAllParticipants, setShowAllParticipants] = useState(false);
   const [participantsLast, setParticipantsLast] = useState(true);
   const [loadingMoreParticipants, setLoadingMoreParticipants] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
@@ -968,8 +969,10 @@ export default function CampaignPage() {
   const requestedView = searchParams.get("view");
   const campaignRef = useRef(parsedCampaignId);
   const drawRef = useRef(selectedDrawId);
+  const detailRef = useRef(detail);
   campaignRef.current = parsedCampaignId;
   drawRef.current = selectedDrawId;
+  detailRef.current = detail;
 
   // The server owns the four customer filters and pageable ordering.
   const loadCampaignList = useCallback(async (pageToLoad = 0, append = false) => {
@@ -979,7 +982,13 @@ export default function CampaignPage() {
     setListError("");
     try {
       const sort = filter === "upcoming" ? ["purchaseStartsAt,asc"] : ["purchaseEndsAt,desc"];
-      const res = await fetchCampaigns(pageToLoad, 12, filter, sort);
+      const res = await fetchCampaigns(
+        pageToLoad,
+        12,
+        filter,
+        sort,
+        isTestUser ? undefined : "live",
+      );
       if (request !== listRequest.current) return;
       const items = res?.content ?? [];
       setCampaigns(prev => append ? [...prev, ...items.filter(item => !prev.some(old => old.campaignId === item.campaignId))] : items);
@@ -991,12 +1000,14 @@ export default function CampaignPage() {
     } finally {
       if (request === listRequest.current) { setListLoading(false); setLoadingMoreCampaigns(false); }
     }
-  }, [filter]);
+  }, [filter, isTestUser]);
 
   useEffect(() => {
-    if (!parsedCampaignId && activeTab === "campaigns") void loadCampaignList(0, false);
+    if (!parsedCampaignId && activeTab === "campaigns" && !visibilityLoading) {
+      void loadCampaignList(0, false);
+    }
     return () => { listRequest.current += 1; };
-  }, [parsedCampaignId, activeTab, loadCampaignList]);
+  }, [parsedCampaignId, activeTab, visibilityLoading, loadCampaignList]);
 
   // Load My Entries / My Prizes
   const loadMyEntries = useCallback(async (pageToLoad = 0, append = false) => {
@@ -1240,7 +1251,6 @@ export default function CampaignPage() {
     setParticipantsTotal(0);
     setParticipantsPage(0);
     setParticipantsLast(true);
-    setShowAllParticipants(false);
     setParticipantsError(false);
     setResultsError(false);
     if (!parsedCampaignId || !selectedDrawId) {
@@ -1250,8 +1260,38 @@ export default function CampaignPage() {
     let active = true;
     let timer: number | undefined;
     let controller: AbortController | null = null;
-    let participantsInitialized = false;
     setDrawLoading(true);
+    async function fetchAllPublicParticipants(
+      id: number,
+      drawId: number,
+      signal: AbortSignal,
+    ) {
+      const first = await fetchPublicParticipants(id, drawId, 0, 100).catch(() => null);
+      if (!first || signal.aborted) return first;
+      const all: PublicParticipant[] = [...(first.content ?? [])];
+      let pageIdx = first.number ?? 0;
+      let isLast = Boolean(first.last);
+      const seenIds = new Set(all.map(p => p.publicParticipantId));
+      while (!isLast && pageIdx < 19 && !signal.aborted) {
+        pageIdx += 1;
+        const nextPage = await fetchPublicParticipants(id, drawId, pageIdx, 100).catch(() => null);
+        if (!nextPage || signal.aborted) break;
+        const items = nextPage.content ?? [];
+        for (const item of items) {
+          if (!seenIds.has(item.publicParticipantId)) {
+            seenIds.add(item.publicParticipantId);
+            all.push(item);
+          }
+        }
+        isLast = Boolean(nextPage.last) || items.length === 0;
+      }
+      return {
+        ...first,
+        content: all,
+        last: true,
+        totalElements: first.totalElements ?? all.length,
+      };
+    }
     async function refresh() {
       const id = parsedCampaignId!;
       const drawId = selectedDrawId!;
@@ -1261,7 +1301,7 @@ export default function CampaignPage() {
       const [part, res, pub] = await Promise.all([
         fetchMyParticipation(id, drawId).catch(() => null),
         fetchLuckyDrawResults(id, drawId, signal).catch(() => null),
-        fetchPublicParticipants(id, drawId, 0, 20).catch(() => null),
+        fetchAllPublicParticipants(id, drawId, signal),
       ]);
       if (!active || signal.aborted) return;
       if (part && part.campaignId === id && part.drawId === drawId) setParticipation(part);
@@ -1271,17 +1311,11 @@ export default function CampaignPage() {
       } else setResultsError(true);
       if (pub) {
         const next = pub.content ?? [];
-        if (!participantsInitialized) {
-          setPublicParticipants(next);
-          setParticipantsPage(pub.number ?? 0);
-          setParticipantsLast(pub.last ?? true);
-        } else {
-          setPublicParticipants(prev => pub.last ? next : [...next, ...prev.filter(item => !next.some(row => row.publicParticipantId === item.publicParticipantId))].slice(0, pub.totalElements ?? undefined));
-          if (pub.last) setParticipantsLast(true);
-        }
+        setPublicParticipants(next);
+        setParticipantsPage(pub.number ?? 0);
+        setParticipantsLast(Boolean(pub.last));
         setParticipantsTotal(pub.totalElements ?? next.length);
         setParticipantsError(false);
-        participantsInitialized = true;
       } else setParticipantsError(true);
       setDrawLoading(false);
       const statusUpper = (res?.luckyDrawStatus ?? "").toUpperCase();
@@ -1292,9 +1326,10 @@ export default function CampaignPage() {
           (statusUpper === "COMPLETED" && res!.winnersRemaining === 0));
       if (!terminal) {
         const phaseUpper = (res?.luckyDrawStatus ?? part?.drawPhase ?? "").toUpperCase();
+        const latestDetail = detailRef.current;
         const scheduledAt =
-          detail?.luckyDrawSchedule?.find(d => d.drawId === selectedDrawId)?.scheduledDrawAt ||
-          detail?.currentScheduledDrawAt;
+          latestDetail?.luckyDrawSchedule?.find(d => d.drawId === selectedDrawId)?.scheduledDrawAt ||
+          latestDetail?.currentScheduledDrawAt;
         const drawAtMs = scheduledAt ? Date.parse(scheduledAt) : NaN;
         const isDrawDue = Number.isFinite(drawAtMs) && Date.now() >= drawAtMs;
         const awaiting =
@@ -1311,7 +1346,7 @@ export default function CampaignPage() {
     }
     void refresh();
     return () => { active = false; if (timer !== undefined) window.clearTimeout(timer); controller?.abort(); };
-  }, [parsedCampaignId, selectedDrawId, drawRefresh, requestedView, detail]);
+  }, [parsedCampaignId, selectedDrawId, drawRefresh, requestedView]);
 
   const loadMoreParticipants = async () => {
     if (!parsedCampaignId || !selectedDrawId || loadingMoreParticipants || participantsLast) return;
@@ -1421,6 +1456,9 @@ export default function CampaignPage() {
     setDrawResults(null);
     setPublicParticipants([]);
     setParticipantsTotal(0);
+    setResultsError(false);
+    setParticipantsError(false);
+    setDrawLoading(true);
     setSelectedDrawId(drawId);
     const params = new URLSearchParams(searchParams);
     params.set("drawId", String(drawId));
@@ -1490,28 +1528,15 @@ export default function CampaignPage() {
   const participantsPanel = <section className="og-panel og-participant-panel" aria-label="Public verified participants">
     <div className="og-section-head">
       <h2><Users size={20} /> Verified Participants{!participantsError && !drawLoading ? ` (${participantsTotal})` : ""}</h2>
-      {publicParticipants.length > 3 && <button className="og-button og-outline og-small-btn" type="button" onClick={() => setShowAllParticipants(v => !v)}>{showAllParticipants ? "Show Less" : "View All"} <ChevronRight size={15} /></button>}
     </div>
     {drawLoading ? <LoadingState text="Loading participants…" /> : participantsError && publicParticipants.length === 0 ?
       <EmptyState text="We couldn't load the verified players — please try again." onRetry={() => setDrawRefresh(v => v + 1)} /> : publicParticipants.length === 0 ?
       <div className="og-empty-inline">No public participants are available for this draw yet.</div> :
-      showAllParticipants || publicParticipants.length < 2 ?
-      <><div className="og-participants">{publicParticipants.slice(0, showAllParticipants ? undefined : 3).map(p =>
-        renderParticipantCard(p, String(p.publicParticipantId))
-      )}</div>
-      {!participantsLast && (showAllParticipants || publicParticipants.length <= 3) && loadMore(() => { setShowAllParticipants(true); void loadMoreParticipants(); }, loadingMoreParticipants, "Load More Participants")}
-      </> :
-      <><div className="og-participants-marquee" aria-label="Auto-scrolling verified participants">
-        <div className="og-participants-marquee-track">
-          {(publicParticipants.length < 5
-            ? [...publicParticipants, ...publicParticipants, ...publicParticipants, ...publicParticipants]
-            : [...publicParticipants, ...publicParticipants]
-          ).map((p, idx) =>
-            renderParticipantCard(p, `${p.publicParticipantId}-${idx}`, "og-person-marquee")
-          )}
+      <>
+        <div className="og-participants">
+          {publicParticipants.map(p => renderParticipantCard(p, String(p.publicParticipantId)))}
         </div>
-      </div>
-      {!participantsLast && loadMore(() => { setShowAllParticipants(true); void loadMoreParticipants(); }, loadingMoreParticipants, "Load More Participants")}
+        {!participantsLast && loadMore(() => void loadMoreParticipants(), loadingMoreParticipants, "Load More Participants")}
       </>}
   </section>;
 
@@ -1546,6 +1571,18 @@ export default function CampaignPage() {
         {parsedCampaignId ? detailLoading && !detail ? <LoadingState text="Loading your lucky draw..." /> : !detail ? <EmptyState text={detailError || "This lucky draw isn't available right now — try another one! ✨"} onRetry={() => setDetailRetry(v => v + 1)} /> : (
           <div className="og-detail-flow">
             {detailError && <div className="og-notice"><AlertCircle size={17}/>{detailError} <button type="button" className="og-text-action" onClick={() => setDetailRetry(v => v + 1)}>Retry</button></div>}
+            {isTestUser && String(detail.campaignMode ?? "").trim().toUpperCase() === "LIVE" && (
+              <div
+                className="og-notice"
+                role="alert"
+                style={{ background: "#fef3c7", borderColor: "#f59e0b", color: "#92400e" }}
+              >
+                <AlertCircle size={18} />
+                <span>
+                  <strong>Live Campaign Alert:</strong> You are viewing a <strong>LIVE</strong> campaign as a test user. Purchases and entries here apply to the live campaign.
+                </span>
+              </div>
+            )}
             {drawSelector}
             {isDrawView ? (
               <>
@@ -1612,6 +1649,11 @@ export default function CampaignPage() {
                   closesAt={closesAt}
                   now={now}
                   chips={[
+                    ...(String(detail.campaignMode ?? "").trim().toUpperCase() === "LIVE"
+                      ? ["Live"]
+                      : isTestUser && String(detail.campaignMode ?? "").trim().toUpperCase() === "TEST"
+                        ? ["Test"]
+                        : []),
                     ...(detail.minimumWeightGrams ? [`Min ${detail.minimumWeightGrams}g`] : []),
                     ...((selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount)
                       ? [`${selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount} ${(selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount) === 1 ? "Winner" : "Winners"}`]
@@ -1718,7 +1760,7 @@ export default function CampaignPage() {
                 const pres = STAGE_PRESENTATION[cstage];
                 return <article className="og-campaign-card" key={c.campaignId} onClick={() => openCampaign(c)} role="button" tabIndex={0} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCampaign(c); } }}>
                   <CampaignArtwork src={c.primaryBanner?.url} alt={c.primaryBanner?.altText || c.name} title={c.name} sponsor={c.sponsorName} type={c.campaignType} />
-                  <div className="og-card-body"><div className="og-card-status"><StagePill stage={cstage} label={c.customerStageLabel}/><span className="og-type">{c.campaignType}</span></div><h2>{c.name}</h2>
+                  <div className="og-card-body"><div className="og-card-status"><StagePill stage={cstage} label={c.customerStageLabel}/><span className="og-type">{c.campaignType}</span>{String(c.campaignMode ?? "").trim().toUpperCase() === "LIVE" ? <span className="og-type" style={{ background: "#e6f6ec", color: "#166534", borderColor: "#c1dfd3" }}>Live</span> : isTestUser && String(c.campaignMode ?? "").trim().toUpperCase() === "TEST" ? <span className="og-type" style={{ background: "#fef3c7", color: "#92400e", borderColor: "#fde68a" }}>Test</span> : null}</div><h2>{c.name}</h2>
                     {c.description && <p className="og-card-description">{stripMarkdown(c.description)}</p>}
                     {c.availabilityMessage && <p className="og-card-availability">{c.availabilityMessage}</p>}
                     <div className="og-card-date"><Calendar size={16}/><span>{cstage === "UPCOMING" ? "Opens" : cstage === "ACTIVE" ? "Closes" : "Purchase closed"}: {fmtDateTime(cstage === "UPCOMING" ? c.purchaseStartsAt : c.purchaseEndsAt)}</span></div>
@@ -1991,6 +2033,10 @@ function HowToParticipatePanel({ minimumWeightGrams }: { minimumWeightGrams?: nu
 }
 
 function MyPurchasesPanel({ purchases, loading, error }: { purchases: MyPurchase[]; loading: boolean; error: string }) {
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
+  const toggleDetails = (key: string) =>
+    setExpandedKeys(prev => ({ ...prev, [key]: !prev[key] }));
+
   return <section className="og-panel">
     <div className="og-section-head">
       <h2><ShoppingBag size={20}/> My Purchases</h2>
@@ -2001,12 +2047,20 @@ function MyPurchasesPanel({ purchases, loading, error }: { purchases: MyPurchase
       purchases.length === 0 ? <div className="og-empty-inline">No campaign purchases recorded yet.</div> :
       <div className="grid gap-3 md:grid-cols-2">
         {purchases.map((purchase, index) => {
-          const recordKey = purchase.campaignPurchaseId ?? purchase.purchaseId ?? `${purchase.orderId ?? "purchase"}-${purchase.purchaseTimestamp ?? index}`;
+          const recordKey = String(purchase.campaignPurchaseId ?? purchase.purchaseId ?? `${purchase.orderId ?? "purchase"}-${purchase.purchaseTimestamp ?? index}`);
+          const isExpanded = Boolean(expandedKeys[recordKey]);
+          const snapshots = Array.isArray(purchase.productSnapshots) ? purchase.productSnapshots.filter(Boolean) : [];
+          const weightDisplay =
+            purchase.eligibleWeightGrams != null
+              ? `${Number(purchase.eligibleWeightGrams)}g`
+              : purchase.eligibleQuantity != null
+                ? `${purchase.eligibleQuantity}g`
+                : "—";
           return <article key={`${recordKey}-${index}`} className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
                 <strong className="block text-sm text-zinc-900">Purchase {index + 1}</strong>
-                {purchase.orderId != null && <span className="text-xs text-zinc-500">Order #{purchase.orderId}</span>}
+                {purchase.orderId != null && <span className="text-xs text-zinc-500">Order #{purchase.orderId}{purchase.drawId != null ? ` · Draw #${purchase.drawId}` : ""}</span>}
               </div>
               <StatusBadge status={purchase.eligibilityContribution} />
             </div>
@@ -2016,15 +2070,97 @@ function MyPurchasesPanel({ purchases, loading, error }: { purchases: MyPurchase
                 <dd className="mt-0.5 font-semibold text-zinc-900">{formatEligibilityMode(purchase.eligibilityMode)}</dd>
               </div>
               <div>
+                <dt className="text-zinc-500">Eligible Weight</dt>
+                <dd className="mt-0.5 font-semibold text-zinc-900">{weightDisplay}</dd>
+              </div>
+              <div>
                 <dt className="text-zinc-500">Qualification</dt>
                 <dd className="mt-0.5 font-semibold text-zinc-900">{formatEligibilityStatus(purchase.eligibilityContribution)}</dd>
               </div>
+              {purchase.orderAmount != null && <div>
+                <dt className="text-zinc-500">Order Amount</dt>
+                <dd className="mt-0.5 font-semibold text-zinc-900">₹{Number(purchase.orderAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</dd>
+              </div>}
               {purchase.purchaseTimestamp && <div className="col-span-2">
                 <dt className="text-zinc-500">Purchased</dt>
                 <dd className="mt-0.5 font-semibold text-zinc-900">{fmtDateTime(purchase.purchaseTimestamp)}</dd>
               </div>}
             </dl>
             {purchase.statusMessage && <p className="mt-3 rounded-lg bg-zinc-50 px-3 py-2 text-xs leading-5 text-zinc-600">{purchase.statusMessage}</p>}
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                className="og-button og-outline og-small-btn"
+                aria-expanded={isExpanded}
+                onClick={() => toggleDetails(recordKey)}
+              >
+                {isExpanded ? "Hide Product Details" : "View Product Details"}
+                {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+              </button>
+            </div>
+            {isExpanded && (
+              <div className="mt-3 space-y-2.5 rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs">
+                <div>
+                  <span className="font-semibold text-zinc-700">Products</span>
+                  {snapshots.length > 0 ? (
+                    <ul className="mt-1 list-disc space-y-1 pl-4 text-zinc-800">
+                      {snapshots.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-zinc-500">No product snapshot available.</p>
+                  )}
+                </div>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-zinc-200 pt-2">
+                  {purchase.eligibleQuantity != null && (
+                    <div>
+                      <dt className="text-zinc-500">Eligible Qty / Weight</dt>
+                      <dd className="font-semibold text-zinc-900">
+                        {purchase.eligibleQuantity}
+                        {purchase.eligibleWeightGrams != null ? ` · ${Number(purchase.eligibleWeightGrams)}g` : ""}
+                      </dd>
+                    </div>
+                  )}
+                  {purchase.totalQuantity != null && (
+                    <div>
+                      <dt className="text-zinc-500">Total Qty / Weight</dt>
+                      <dd className="font-semibold text-zinc-900">
+                        {purchase.totalQuantity}
+                        {purchase.totalWeightGrams != null ? ` · ${Number(purchase.totalWeightGrams)}g` : ""}
+                      </dd>
+                    </div>
+                  )}
+                  {purchase.ineligibleQuantity != null && (
+                    <div>
+                      <dt className="text-zinc-500">Ineligible Qty / Weight</dt>
+                      <dd className="font-semibold text-zinc-900">
+                        {purchase.ineligibleQuantity}
+                        {purchase.ineligibleWeightGrams != null ? ` · ${Number(purchase.ineligibleWeightGrams)}g` : ""}
+                      </dd>
+                    </div>
+                  )}
+                  {purchase.purchaseStatus && (
+                    <div>
+                      <dt className="text-zinc-500">Purchase Status</dt>
+                      <dd className="font-semibold text-zinc-900">{purchase.purchaseStatus.replace(/_/g, " ")}</dd>
+                    </div>
+                  )}
+                  {purchase.verifiedPaymentAt && (
+                    <div className="col-span-2">
+                      <dt className="text-zinc-500">Payment Verified</dt>
+                      <dd className="font-semibold text-zinc-900">{fmtDateTime(purchase.verifiedPaymentAt)}</dd>
+                    </div>
+                  )}
+                  {purchase.reviewReason && (
+                    <div className="col-span-2">
+                      <dt className="text-zinc-500">Review Reason</dt>
+                      <dd className="font-semibold text-zinc-900">{purchase.reviewReason}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            )}
           </article>;
         })}
       </div>}
@@ -2307,8 +2443,15 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
   const time = countdownParts(drawAt, now);
   const totalParticipantsCount = results?.totalEligibleEntries ?? participantsTotal;
   const waiting = !rolling && winners.length === 0;
-  const resultComplete = stage === "COMPLETED" || (results != null && results.winnersRemaining === 0 && results.totalWinners > 0);
-  const noEligibleParticipants = resultComplete && waiting && !loading && !resultsError && totalParticipantsCount === 0;
+  const resultStatusUpper = results?.luckyDrawStatus?.toUpperCase() ?? "";
+  const resultTerminal =
+    resultStatusUpper === "COMPLETED" ||
+    resultStatusUpper === "CANCELLED" ||
+    (results != null && results.winnersRemaining === 0 && results.totalWinners > 0);
+  const resultComplete = stage === "COMPLETED" || resultTerminal;
+  const loadingResults = loading || (results == null && !resultsError);
+  const noEligibleParticipants =
+    results != null && resultComplete && waiting && !loadingResults && !resultsError && totalParticipantsCount === 0;
   const nextOpenDraw = useMemo(() => {
     const schedule = campaign.luckyDrawSchedule ?? [];
     const active = schedule.find(
@@ -2334,31 +2477,35 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
       : revealPhase === "slow"
         ? "Closing in on the result…"
         : "Revealing the winner…"
-    : noEligibleParticipants
-      ? "No Eligible Participants"
-      : stage === "COMPLETED" && waiting
-        ? "Results not published"
-        : !past
-          ? isFinalMinute
-            ? "Your Lucky Draw Opens Soon! 🎁"
-            : "Awaiting Lucky Draw"
-          : drawing
-            ? "Draw in progress"
-            : "Awaiting Results";
+    : loadingResults && waiting && (past || resultComplete)
+      ? "Loading draw results…"
+      : noEligibleParticipants
+        ? "No Eligible Participants"
+        : stage === "COMPLETED" && waiting
+          ? "Results not published"
+          : !past
+            ? isFinalMinute
+              ? "Your Lucky Draw Opens Soon! 🎁"
+              : "Awaiting Lucky Draw"
+            : drawing
+              ? "Draw in progress"
+              : "Awaiting Results";
 
   const beaconLabel = rolling
     ? revealPhase === "lock" ? "VERIFIED RESULT" : "REVEAL LIVE"
-    : drawing
-      ? "LIVE · OFFICIAL DRAW"
-      : isFinalMinute
-        ? "OPENING SHORTLY"
-        : past && !resultComplete
-          ? "AWAITING PUBLICATION"
-          : noEligibleParticipants
-            ? "DRAW DROPPED"
-            : resultComplete
-              ? "DRAW CLOSED"
-              : "SCHEDULED DRAW";
+    : loadingResults && waiting && (past || resultComplete)
+      ? "LOADING RESULTS"
+      : drawing
+        ? "LIVE · OFFICIAL DRAW"
+        : isFinalMinute
+          ? "OPENING SHORTLY"
+          : past && !resultComplete
+            ? "AWAITING PUBLICATION"
+            : noEligibleParticipants
+              ? "DRAW DROPPED"
+              : resultComplete
+                ? "DRAW CLOSED"
+                : "SCHEDULED DRAW";
 
   const visiblePeople = participants.slice(0, Math.min(participants.length, 5));
   const marqueeSource = participants.slice(0, 12);

@@ -915,6 +915,9 @@ const CartPage: React.FC = () => {
       return;
     }
 
+    if (s.paymentMode === "CASHFREE" || s.paymentMode === "WALLET") {
+      // keep executeCheckout(skipConsentCheck = false) strictly boolean
+    }
     executeCheckout();
   };
 
@@ -953,9 +956,12 @@ const CartPage: React.FC = () => {
         setTestuser(profile?.testUser || false);
         const allowCampaignsForUser = canViewCampaigns(Boolean(profile?.testUser));
 
+        const hasCampaignEligibleInCart =
+          Boolean(campaignCtx) && (campaignAnalysis?.eligibleItems.length ?? 0) > 0;
+
         // Winner-display consent. For a campaign checkout we require consent for THIS
         // campaign (per-campaign, DPDP); otherwise we fall back to the per-user flag.
-        if (allowCampaignsForUser && !skipConsentCheck) {
+        if ((allowCampaignsForUser || hasCampaignEligibleInCart) && skipConsentCheck !== true) {
           let needConsent: boolean;
           if (campaignCtx) {
             let alreadyConsented = false;
@@ -1227,7 +1233,7 @@ const CartPage: React.FC = () => {
       <ConfirmModal
         isOpen={s.walletConfirmOpen}
         onClose={() => patch({ walletConfirmOpen: false })}
-        onConfirm={executeCheckout}
+        onConfirm={() => void executeCheckout()}
         loading={s.loadingCheckout}
         title="Confirm Wallet Payment"
         confirmLabel="Yes, Pay Now"

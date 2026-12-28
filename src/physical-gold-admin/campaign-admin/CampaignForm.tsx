@@ -96,6 +96,7 @@ interface FormState {
   sponsorDetails: string;
   campaignType: CampaignType;
   visibility: CampaignVisibility;
+  campaignMode: 'test' | 'live';
   timezone: string;
   purchaseStartsAt: string;
   purchaseEndsAt: string;
@@ -245,6 +246,7 @@ function emptyForm(): FormState {
     sponsorDetails: '',
     campaignType: 'WEEKLY',
     visibility: 'PUBLIC',
+    campaignMode: 'live',
     timezone: 'Asia/Kolkata',
     purchaseStartsAt: '',
     purchaseEndsAt: '',
@@ -332,6 +334,7 @@ function formFromDetails(details: CampaignDetails): FormState {
     sponsorDetails: c.sponsorDetails ?? '',
     campaignType: c.campaignType ?? 'WEEKLY',
     visibility: c.visibility ?? 'PUBLIC',
+    campaignMode: String(c.campaignMode ?? '').trim().toUpperCase() === 'TEST' ? 'test' : 'live',
     timezone: c.timezone || 'Asia/Kolkata',
     purchaseStartsAt: toDatetimeLocal(c.purchaseStartsAt),
     purchaseEndsAt: toDatetimeLocal(c.purchaseEndsAt),
@@ -845,6 +848,7 @@ export function CampaignForm({
           : 0,
       timezone: form.timezone.trim() || 'Asia/Kolkata',
       visibility: form.visibility,
+      campaignMode: form.campaignMode,
       dailyPurchaseOpensAt: isDaily && !rolling && !isInterval ? toBackendTime(form.dailyPurchaseOpensAt) : null,
       dailyPurchaseClosesAt: isDaily && !rolling && !isInterval ? toBackendTime(form.dailyPurchaseClosesAt) : null,
       dailyDrawAt: recurring && !isInterval ? toBackendTime(dailyRolling ? form.rollingDrawAt : form.dailyDrawAt) : null,
@@ -1414,6 +1418,17 @@ export function CampaignForm({
             >
               <option value="PUBLIC">PUBLIC</option>
               <option value="HIDDEN">HIDDEN</option>
+            </Select>
+          </label>
+          <label>
+            Campaign Mode *
+            <Select
+              value={form.campaignMode}
+              onChange={e => updateField('campaignMode', e.target.value as 'test' | 'live')}
+              required
+            >
+              <option value="live">Live</option>
+              <option value="test">Test</option>
             </Select>
           </label>
           <label>

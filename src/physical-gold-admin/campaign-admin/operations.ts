@@ -19,6 +19,7 @@ export interface Operation {
 export type CampaignStatus = 'INACTIVE' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
 export type CampaignType = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'CUSTOM';
 export type CampaignVisibility = 'HIDDEN' | 'PUBLIC';
+export type CampaignMode = 'TEST' | 'LIVE';
 export type EligibilityMode = 'SINGLE_ORDER' | 'CUMULATIVE';
 export type PaymentCutoffPolicy = 'STRICT' | 'GRACE';
 export type LuckyDrawStatus =
@@ -79,6 +80,7 @@ export interface CampaignConfiguration {
   status: CampaignStatus;
   visibility: CampaignVisibility;
   campaignType: CampaignType;
+  campaignMode?: CampaignMode | string;
   timezone: string;
   purchaseStartsAt: string;
   purchaseEndsAt: string;
@@ -386,6 +388,7 @@ export interface AdminPurchaseRow {
   campaignPurchaseId: number;
   customerId: number;
   customerName: string;
+  phoneNumber?: string | null;
   orderId: number;
   drawId: number | null;
   eligibilityMode: EligibilityMode;
@@ -400,6 +403,10 @@ export interface AdminPurchaseRow {
   statusMessage?: string | null;
   participantQualificationStatus?: string;
   reviewReason: string | null;
+  totalQuantity?: number | null;
+  ineligibleQuantity?: number | null;
+  totalWeightGrams?: number | null;
+  ineligibleWeightGrams?: number | null;
 }
 
 export interface MetalWeightStat {
@@ -498,6 +505,7 @@ export interface CampaignConfigWrite {
   paymentGraceSeconds: number;
   timezone: string;
   visibility: CampaignVisibility;
+  campaignMode: CampaignMode | 'test' | 'live';
   dailyPurchaseOpensAt?: string | null;
   dailyPurchaseClosesAt?: string | null;
   dailyDrawAt?: string | null;

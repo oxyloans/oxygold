@@ -15,7 +15,6 @@ export function buildWheelSlices(
   const seen = new Set<string>();
 
   for (const p of participants) {
-    if (pool.length >= 7) break;
     if (winner && (p.maskedName === winner.maskedWinnerName || (winner.winnerName && p.maskedName === winner.winnerName)) && seen.size === 0) {
       seen.add(p.maskedName);
       continue;
@@ -49,7 +48,7 @@ export function buildWheelSlices(
   const [winSlice] = slices.splice(0, 1);
   slices.splice(targetIdx, 0, winSlice);
 
-  return { slices: slices.slice(0, 10), winnerIndex: targetIdx };
+  return { slices, winnerIndex: targetIdx };
 }
 
 export function LuckyDrawWheel({
@@ -67,8 +66,7 @@ export function LuckyDrawWheel({
 }) {
   const { slices, winnerIndex } = useMemo(
     () => buildWheelSlices(participants, winner),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [winner?.publicWinnerId, winner?.rank],
+    [participants, winner],
   );
   const count = slices.length;
   const sliceDeg = 360 / count;
@@ -144,7 +142,15 @@ export function LuckyDrawWheel({
                     y={4}
                     textAnchor="middle"
                     fill={isWin ? "#1a1200" : "#fef3c7"}
-                    fontSize={count > 8 ? "10.5" : "11.5"}
+                    fontSize={
+                      count > 24
+                        ? "7.5"
+                        : count > 16
+                          ? "8.5"
+                          : count > 8
+                            ? "10"
+                            : "11.5"
+                    }
                     fontWeight={isWin ? "800" : "600"}
                     fontFamily="system-ui, -apple-system, sans-serif"
                   >

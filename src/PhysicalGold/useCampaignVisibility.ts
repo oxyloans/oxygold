@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CAMPAIGN_VISIBILITY, canViewCampaigns } from "../Config";
+import { canViewCampaigns } from "../Config";
 import { getUserProfile } from "./physicalGoldService";
 
 const testUserCache = new Map<number, boolean>();
@@ -34,7 +34,7 @@ async function resolveIsTestUser(userId: number): Promise<boolean> {
   const promise = getUserProfile(userId)
     .then((res) => {
       const profile = res?.data ?? res;
-      const flag = Boolean(profile?.testUser);
+      const flag = profile?.testUser === true;
       testUserCache.set(userId, flag);
       return flag;
     })
@@ -47,14 +47,12 @@ async function resolveIsTestUser(userId: number): Promise<boolean> {
 }
 
 export function useCampaignVisibility() {
-  const needsUserCheck = CAMPAIGN_VISIBILITY !== "both";
   const initialMeta = readStoredUserMeta();
   const initialTestUser =
     initialMeta.userId !== null
       ? (testUserCache.get(initialMeta.userId) ?? initialMeta.cachedTestUser ?? false)
       : false;
   const needsFetchOnMount =
-    needsUserCheck &&
     initialMeta.userId !== null &&
     !testUserCache.has(initialMeta.userId) &&
     initialMeta.cachedTestUser === null;
@@ -66,14 +64,6 @@ export function useCampaignVisibility() {
     let active = true;
 
     const sync = async () => {
-      if (!needsUserCheck) {
-        if (active) {
-          setIsTestUser(false);
-          setLoading(false);
-        }
-        return;
-      }
-
       const { userId, cachedTestUser } = readStoredUserMeta();
       if (userId === null) {
         if (active) {
@@ -123,7 +113,7 @@ export function useCampaignVisibility() {
       window.removeEventListener("userLoggedIn", handleAuthChange);
       window.removeEventListener("userLoggedOut", handleAuthChange);
     };
-  }, [needsUserCheck]);
+  }, []);
 
   return {
     isTestUser,

@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
+  Eye,
   Loader2,
   Megaphone,
   Package,
@@ -14,6 +15,7 @@ import {
   Search,
   Sparkles,
   Truck,
+  X,
 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -129,6 +131,16 @@ function StatusBadge({ status }: { status?: string }) {
   return (
     <Badge variant={statusBadgeVariant(status)}>
       {status.replace(/_/g, ' ')}
+    </Badge>
+  );
+}
+
+function CampaignModeBadge({ mode }: { mode?: string | null }) {
+  const normalized = String(mode ?? 'LIVE').trim().toUpperCase();
+  const isTest = normalized === 'TEST';
+  return (
+    <Badge variant={isTest ? 'warning' : 'success'}>
+      {isTest ? 'Test' : 'Live'}
     </Badge>
   );
 }
@@ -308,6 +320,9 @@ function DashboardSection({
                   }
                 />
               )}
+              {details?.configuration.campaignMode && (
+                <CampaignModeBadge mode={details.configuration.campaignMode} />
+              )}
             </div>
             {details && (
               <CardDescription>
@@ -449,6 +464,7 @@ function CampaignsListSection({
 }) {
   const [statusFilter, setStatusFilter] = useState<CampaignStatus | ''>('');
   const [typeFilter, setTypeFilter] = useState<CampaignType | ''>('');
+  const [modeFilter, setModeFilter] = useState<'test' | 'live' | ''>('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [data, setData] = useState<PageResponse<CampaignConfiguration>>();
@@ -461,6 +477,7 @@ function CampaignsListSection({
       const res = await listCampaigns({
         status: statusFilter || undefined,
         campaignType: typeFilter || undefined,
+        campaignMode: modeFilter || undefined,
         query: query.trim() || undefined,
         page,
         size: 12,
@@ -471,7 +488,7 @@ function CampaignsListSection({
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, typeFilter, query, page]);
+  }, [statusFilter, typeFilter, modeFilter, query, page]);
 
   useEffect(() => {
     void load();
@@ -521,7 +538,7 @@ function CampaignsListSection({
         </Button>
       </CardHeader>
 
-      <div className="grid grid-cols-1 gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-3.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-3.5 sm:grid-cols-4">
         <div className="relative">
           <Search
             size={15}
@@ -564,6 +581,18 @@ function CampaignsListSection({
           <option value="MONTHLY">MONTHLY</option>
           <option value="CUSTOM">CUSTOM</option>
         </Select>
+        <Select
+          aria-label="Campaign Mode"
+          value={modeFilter}
+          onChange={(e) => {
+            setModeFilter(e.target.value as 'test' | 'live' | '');
+            setPage(0);
+          }}
+        >
+          <option value="">All</option>
+          <option value="live">Live</option>
+          <option value="test">Test</option>
+        </Select>
       </div>
 
       {loading && !data ? (
@@ -581,6 +610,7 @@ function CampaignsListSection({
               <TableRow>
                 <TableHead>Campaign</TableHead>
                 <TableHead>Type</TableHead>
+                <TableHead>Mode</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Purchase Window</TableHead>
                 <TableHead>Min Weight</TableHead>
@@ -600,6 +630,9 @@ function CampaignsListSection({
                     <div className="text-xs text-slate-500">{c.code}</div>
                   </TableCell>
                   <TableCell>{c.campaignType}</TableCell>
+                  <TableCell>
+                    <CampaignModeBadge mode={c.campaignMode} />
+                  </TableCell>
                   <TableCell>
                     <StatusBadge status={c.status} />
                   </TableCell>
@@ -1342,11 +1375,22 @@ function PurchasesSection({ campaignId }: { campaignId?: number }) {
   const [page, setPage] = useState(0);
   const [data, setData] = useState<PageResponse<AdminPurchaseRow>>();
   const [loading, setLoading] = useState(false);
+  const [selectedPurchase, setSelectedPurchase] = useState<AdminPurchaseRow | null>(null);
 
   useEffect(() => {
     setLuckyDrawId('');
     setPage(0);
+    setSelectedPurchase(null);
   }, [campaignId]);
+
+  useEffect(() => {
+    if (!selectedPurchase) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedPurchase(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedPurchase]);
 
   useEffect(() => {
     if (!campaignId) return;
@@ -1403,36 +1447,76 @@ function PurchasesSection({ campaignId }: { campaignId?: number }) {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Order</TableHead>
-                <TableHead>Customer</TableHead>
-                <TableHead>Eligibility Mode</TableHead>
-                <TableHead>Purchase Status</TableHead>
-                <TableHead>Purchase Qualification</TableHead>
-                <TableHead>Eligible Weight</TableHead>
-                <TableHead>Order Amount</TableHead>
+                <TableHead>Order &amp; Customer</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Weight &amp; Amount</TableHead>
                 <TableHead>Verified At</TableHead>
+                <TableHead className="text-right">Details</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.content.map((row) => (
-                <TableRow key={row.campaignPurchaseId}>
-                  <TableCell>Order #{row.orderId}</TableCell>
-                  <TableCell className="font-semibold text-slate-900">
-                    {row.customerName || `User #${row.customerId}`}
-                  </TableCell>
-                  <TableCell>{formatEligibilityMode(row.eligibilityMode)}</TableCell>
+                <TableRow
+                  key={row.campaignPurchaseId}
+                  className="transition-colors hover:bg-[#faf8fd]"
+                >
                   <TableCell>
-                    <StatusBadge status={row.purchaseStatus} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-900">
+                        Order #{row.orderId}
+                      </span>
+                      {row.drawId != null && (
+                        <span className="rounded-md border border-[#d7c7f5] bg-[#f4effc] px-1.5 py-0.5 text-[10px] font-bold text-[#532c9b]">
+                          Draw #{row.drawId}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-xs text-slate-600">
+                      <span className="font-medium text-slate-700">
+                        {row.customerName || `User #${row.customerId}`}
+                      </span>
+                      {row.phoneNumber ? ` · ${row.phoneNumber}` : ''}
+                    </div>
                   </TableCell>
                   <TableCell>
-                    <QualificationBadge status={row.eligibilityContribution} />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={row.purchaseStatus} />
+                      <QualificationBadge status={row.eligibilityContribution} />
+                    </div>
+                    <div className="mt-1 text-[11px] font-medium text-slate-500">
+                      {formatEligibilityMode(row.eligibilityMode)}
+                    </div>
                   </TableCell>
-                  <TableCell>{formatWeight(row.eligibleWeightGrams)}</TableCell>
-                  <TableCell>{formatCurrency(row.orderAmount)}</TableCell>
                   <TableCell>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-semibold text-slate-900 tabular-nums">
+                        {formatWeight(row.eligibleWeightGrams)}
+                      </span>
+                      {row.totalWeightGrams != null &&
+                        row.totalWeightGrams !== row.eligibleWeightGrams && (
+                          <span className="text-[11px] text-slate-400">
+                            / {formatWeight(row.totalWeightGrams)} total
+                          </span>
+                        )}
+                    </div>
+                    <div className="mt-0.5 text-xs font-medium text-slate-600 tabular-nums">
+                      {formatCurrency(row.orderAmount)}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-xs text-slate-600 tabular-nums">
                     {formatDateTime(
                       row.verifiedPaymentAt || row.purchaseTimestamp,
                     )}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedPurchase(row)}
+                    >
+                      <Eye size={14} />
+                      View Details
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -1445,6 +1529,186 @@ function PurchasesSection({ campaignId }: { campaignId?: number }) {
             onPageChange={setPage}
           />
         </>
+      )}
+      {selectedPurchase && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="purchase-detail-title"
+          onClick={() => setSelectedPurchase(null)}
+        >
+          <div
+            className="w-full max-w-xl overflow-hidden rounded-2xl border border-[#e4ddef] bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#ece6f5] bg-gradient-to-r from-[#f7f4fc] to-white px-5 py-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3
+                    id="purchase-detail-title"
+                    className="text-base font-bold text-slate-900"
+                  >
+                    Order #{selectedPurchase.orderId}
+                  </h3>
+                  {selectedPurchase.drawId != null && (
+                    <Badge variant="default">Draw #{selectedPurchase.drawId}</Badge>
+                  )}
+                  <StatusBadge status={selectedPurchase.purchaseStatus} />
+                  <QualificationBadge
+                    status={selectedPurchase.eligibilityContribution}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-slate-600">
+                  <span className="font-semibold text-slate-800">
+                    {selectedPurchase.customerName ||
+                      `User #${selectedPurchase.customerId}`}
+                  </span>
+                  {selectedPurchase.phoneNumber
+                    ? ` · ${selectedPurchase.phoneNumber}`
+                    : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close purchase details"
+                onClick={() => setSelectedPurchase(null)}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-800"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5 text-xs">
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-bold uppercase tracking-wider text-slate-500">
+                    Purchased Products
+                  </span>
+                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                    {selectedPurchase.productSnapshots?.length ?? 0} item
+                    {(selectedPurchase.productSnapshots?.length ?? 0) === 1
+                      ? ''
+                      : 's'}
+                  </span>
+                </div>
+                {Array.isArray(selectedPurchase.productSnapshots) &&
+                selectedPurchase.productSnapshots.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedPurchase.productSnapshots.map((item, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5"
+                      >
+                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#efe9fa] text-[#532c9b]">
+                          <Package size={14} />
+                        </div>
+                        <span className="font-medium text-slate-800">{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-slate-500">
+                    No product snapshot available.
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                  <div className="text-[11px] font-medium text-emerald-700">
+                    Eligible
+                  </div>
+                  <div className="mt-1 text-sm font-bold text-emerald-950 tabular-nums">
+                    {selectedPurchase.eligibleQuantity} qty ·{' '}
+                    {formatWeight(selectedPurchase.eligibleWeightGrams)}
+                  </div>
+                </div>
+                {selectedPurchase.totalQuantity != null && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3">
+                    <div className="text-[11px] font-medium text-slate-500">
+                      Total Order
+                    </div>
+                    <div className="mt-1 text-sm font-bold text-slate-900 tabular-nums">
+                      {selectedPurchase.totalQuantity} qty
+                      {selectedPurchase.totalWeightGrams != null
+                        ? ` · ${formatWeight(selectedPurchase.totalWeightGrams)}`
+                        : ''}
+                    </div>
+                  </div>
+                )}
+                {selectedPurchase.ineligibleQuantity != null && (
+                  <div
+                    className={`rounded-xl border p-3 ${
+                      selectedPurchase.ineligibleQuantity > 0
+                        ? 'border-amber-200 bg-amber-50/70'
+                        : 'border-slate-200 bg-slate-50/80'
+                    }`}
+                  >
+                    <div
+                      className={`text-[11px] font-medium ${
+                        selectedPurchase.ineligibleQuantity > 0
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Ineligible
+                    </div>
+                    <div
+                      className={`mt-1 text-sm font-bold tabular-nums ${
+                        selectedPurchase.ineligibleQuantity > 0
+                          ? 'text-amber-950'
+                          : 'text-slate-900'
+                      }`}
+                    >
+                      {selectedPurchase.ineligibleQuantity} qty
+                      {selectedPurchase.ineligibleWeightGrams != null
+                        ? ` · ${formatWeight(selectedPurchase.ineligibleWeightGrams)}`
+                        : ''}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <dl className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:grid-cols-3">
+                <div>
+                  <dt className="text-slate-500">Order Amount</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                    {formatCurrency(selectedPurchase.orderAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Eligibility Mode</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900">
+                    {formatEligibilityMode(selectedPurchase.eligibilityMode)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-slate-500">Purchased At</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                    {formatDateTime(selectedPurchase.purchaseTimestamp)}
+                  </dd>
+                </div>
+                {selectedPurchase.verifiedPaymentAt && (
+                  <div>
+                    <dt className="text-slate-500">Verified At</dt>
+                    <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                      {formatDateTime(selectedPurchase.verifiedPaymentAt)}
+                    </dd>
+                  </div>
+                )}
+                {selectedPurchase.reviewReason && (
+                  <div className="col-span-2 sm:col-span-3">
+                    <dt className="text-slate-500">Review Reason</dt>
+                    <dd className="mt-0.5 font-semibold text-slate-900">
+                      {selectedPurchase.reviewReason}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </div>
+        </div>
       )}
     </Card>
   );

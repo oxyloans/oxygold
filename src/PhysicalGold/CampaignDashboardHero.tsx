@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
+  AlertCircle,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -29,6 +30,7 @@ import {
 } from "./physicalGoldService";
 import { isPhysicalGoldUserLoggedIn } from "./CartContext";
 import { watchCampaignAvailability } from "./campaignAvailability";
+import { useCampaignVisibility } from "./useCampaignVisibility";
 import {
   campaignCustomerStage,
   publishedWinners,
@@ -94,6 +96,7 @@ export const CampaignDashboardHero: React.FC<{
 }> = ({ onHasLiveCampaign }) => {
   const navigate = useNavigate();
   const reduced = useReducedMotion();
+  const { isTestUser, loading: visibilityLoading } = useCampaignVisibility();
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
   const [activeTab, setActiveTab] = useState<HubTab | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -141,8 +144,9 @@ export const CampaignDashboardHero: React.FC<{
 
   // Load campaigns list once on storefront mount
   useEffect(() => {
+    if (visibilityLoading) return;
     let active = true;
-    fetchCampaigns(0, 20)
+    fetchCampaigns(0, 20, undefined, undefined, isTestUser ? undefined : "live")
       .then((res) => {
         if (!active) return;
         const list = res?.content || [];
@@ -159,7 +163,7 @@ export const CampaignDashboardHero: React.FC<{
     return () => {
       active = false;
     };
-  }, [onHasLiveCampaign]);
+  }, [onHasLiveCampaign, isTestUser, visibilityLoading]);
 
   const grouped = useMemo(() => {
     const map: Record<HubTab, CampaignSummary[]> = {
@@ -502,7 +506,12 @@ export const CampaignDashboardHero: React.FC<{
 
   const winnerCount =
     currentDraw?.configuredWinnerCount ?? detail?.configuredWinnerCount ?? rewards.length;
+  const activeMode = String(detail?.campaignMode ?? activeSummary.campaignMode ?? "")
+    .trim()
+    .toUpperCase();
   const chips: string[] = [];
+  if (activeMode === "LIVE") chips.push("Live");
+  else if (isTestUser && activeMode === "TEST") chips.push("Test");
   if (detail?.minimumWeightGrams) chips.push(`Min ${detail.minimumWeightGrams}g`);
   if (winnerCount) chips.push(`${winnerCount} ${winnerCount === 1 ? "Winner" : "Winners"}`);
   if (detail?.prizeCollectionMethods?.selfPickup) chips.push("Bonus Pickup Gift");
@@ -730,6 +739,18 @@ export const CampaignDashboardHero: React.FC<{
           >
             Claim Prize <ArrowRight size={14} />
           </button>
+        </div>
+      )}
+
+      {isTestUser && activeMode === "LIVE" && (
+        <div
+          className="mb-3 flex items-center gap-2.5 rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-[12.5px] font-semibold text-amber-900 shadow-sm"
+          role="alert"
+        >
+          <AlertCircle size={15} className="shrink-0 text-amber-600" />
+          <span>
+            <strong>Live Campaign Alert:</strong> This is a <strong>LIVE</strong> campaign (test user preview).
+          </span>
         </div>
       )}
 
