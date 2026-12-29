@@ -40,6 +40,7 @@ import {
     fetchAddresses,
     fetchWalletBalance,
     uploadWalletDocument,
+    readBankTransferImage,
     saveWalletUtrDetails,
     fetchWalletUtrDetails,
     getUserProfile,
@@ -443,6 +444,10 @@ const ProfilePage: React.FC = () => {
     const [utrHistoryLoading, setUtrHistoryLoading] = useState(false);
     const [utrHistoryError, setUtrHistoryError] = useState("");
     const [utrSubmitting, setUtrSubmitting] = useState(false);
+    const [readingBankImage, setReadingBankImage] = useState(false);
+    const [bankImageErrorModal, setBankImageErrorModal] = useState("");
+    const [autoFilledFields, setAutoFilledFields] = useState({ amount: false, utr: false });
+    const utrFileInputRef = useRef<HTMLInputElement | null>(null);
     const [utrError, setUtrError] = useState("");
     const [utrSuccess, setUtrSuccess] = useState("");
     const [walletAlert, setWalletAlert] = useState<{ message: string; type: "success" | "error" } | null>(null);
@@ -738,6 +743,55 @@ const ProfilePage: React.FC = () => {
         }
     }, [patch]);
 
+    const normalizeParsedDate = (raw?: unknown): string => {
+        if (typeof raw !== "string") return "";
+        const trimmed = raw.trim();
+        if (!trimmed) return "";
+        if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+        const dmy = trimmed.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/);
+        if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+        const parsed = Date.parse(trimmed);
+        return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
+    };
+
+    const handleWalletFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const selectedFile = event.target.files?.[0] || null;
+        setUtrForm((prev) => ({ ...prev, file: selectedFile }));
+        setAutoFilledFields({ amount: false, utr: false });
+        setUtrError("");
+        setUtrSuccess("");
+        if (!selectedFile) return;
+
+        setReadingBankImage(true);
+        try {
+            const res = await readBankTransferImage(selectedFile);
+            if (res?.success === false) {
+                throw new Error(res?.message || "Unable to read UTR or transaction ID from the image");
+            }
+            const payload = res?.data ?? res;
+            const rawAmount = payload?.transactionAmount ?? payload?.amount;
+            const parsedAmount = Number(rawAmount);
+            const hasAmount = Number.isFinite(parsedAmount) && parsedAmount > 0;
+            const parsedDate = normalizeParsedDate(payload?.transactionDate ?? payload?.date);
+            const rawUtr = payload?.utrNumber || payload?.transactionId || payload?.utr;
+            const parsedUtr = typeof rawUtr === "string" || typeof rawUtr === "number" ? String(rawUtr).trim() : "";
+            const hasUtr = Boolean(parsedUtr);
+
+            setUtrForm((prev) => ({
+                ...prev,
+                transactionAmount: hasAmount ? String(parsedAmount) : prev.transactionAmount,
+                transactionDate: parsedDate || prev.transactionDate,
+                utrNumber: hasUtr ? parsedUtr : prev.utrNumber,
+            }));
+            setAutoFilledFields({ amount: hasAmount, utr: hasUtr });
+        } catch (err) {
+            const message = getApiErrorMessage(err, "Unable to read UTR or transaction ID from the image");
+            setBankImageErrorModal(message);
+        } finally {
+            setReadingBankImage(false);
+        }
+    };
+
     const handleUtrSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const userData = GET_USER_DATA();
@@ -791,6 +845,10 @@ const ProfilePage: React.FC = () => {
             });
 
             setUtrForm({ transactionAmount: "", transactionDate: "", utrNumber: "", comments: "", file: null });
+            setAutoFilledFields({ amount: false, utr: false });
+            if (utrFileInputRef.current) {
+                utrFileInputRef.current.value = "";
+            }
             const message = "UTR details submitted successfully. Verification status will appear below.";
             setUtrSuccess(message);
             setWalletAlert({ message, type: "success" });
@@ -903,11 +961,26 @@ const ProfilePage: React.FC = () => {
         const errors: Record<string, string> = {};
 
         // Required field validations
-        if (!profileForm.firstName.trim()) errors.firstName = "First name is required";
-        if (!profileForm.lastName.trim()) errors.lastName = "Last name is required";
-        if (!profileForm.email.trim()) {
+        const validatePersonName = (raw: string, label: string): string => {
+            const trimmed = raw.trim();
+            if (!trimmed) return `${label} is required`;
+            if (trimmed.length < 2) return `${label} must be at least 2 characters`;
+            if (!/^[A-Za-z][A-Za-z\s.'-]{1,49}$/.test(trimmed)) {
+                return `${label} should contain only letters`;
+            }
+            return "";
+        };
+
+        const firstNameError = validatePersonName(profileForm.firstName, "First name");
+        if (firstNameError) errors.firstName = firstNameError;
+
+        const lastNameError = validatePersonName(profileForm.lastName, "Last name");
+        if (lastNameError) errors.lastName = lastNameError;
+
+        const trimmedEmail = profileForm.email.trim();
+        if (!trimmedEmail) {
             errors.email = "Email is required";
-        } else if (!validateEmail(profileForm.email)) {
+        } else if (!validateEmail(trimmedEmail)) {
             errors.email = "Invalid email format";
         }
         if (!profileForm.alternativeNumber.trim()) {
@@ -920,7 +993,12 @@ const ProfilePage: React.FC = () => {
         ) {
             errors.alternativeNumber = "Alternative number must be different from mobile number";
         }
-        if (!profileForm.gender) errors.gender = "Gender is required";
+        const normalizedGender = profileForm.gender.trim().toLowerCase();
+        if (!normalizedGender) {
+            errors.gender = "Gender is required";
+        } else if (normalizedGender !== "male" && normalizedGender !== "female") {
+            errors.gender = "Please select a valid gender";
+        }
 
         // Optional PAN validation
         if (profileForm.panNumber.trim() && !validatePan(profileForm.panNumber.toUpperCase())) {
@@ -1873,10 +1951,22 @@ const ProfilePage: React.FC = () => {
                                             <input
                                                 value={s.profileForm.firstName}
                                                 onChange={(e) => {
-                                                    patchProfile({ firstName: e.target.value });
-                                                    if (s.profileErrors.firstName && e.target.value.trim()) {
+                                                    const val = e.target.value;
+                                                    patchProfile({ firstName: val });
+                                                    if (s.profileErrors.firstName && /^[A-Za-z][A-Za-z\s.'-]{1,49}$/.test(val.trim())) {
                                                         patch({ profileErrors: removeErrorKey(s.profileErrors, "firstName") });
                                                     }
+                                                }}
+                                                onBlur={(e) => {
+                                                    const trimmed = e.target.value.trim();
+                                                    const err = !trimmed
+                                                        ? "First name is required"
+                                                        : trimmed.length < 2
+                                                            ? "First name must be at least 2 characters"
+                                                            : !/^[A-Za-z][A-Za-z\s.'-]{1,49}$/.test(trimmed)
+                                                                ? "First name should contain only letters"
+                                                                : "";
+                                                    if (err) patch({ profileErrors: { ...s.profileErrors, firstName: err } });
                                                 }}
                                                 className={`${inputCls} ${s.profileErrors.firstName ? "border-rose-400 focus:border-rose-400 focus:ring-rose-400/10" : ""}`}
                                             />
@@ -1887,10 +1977,22 @@ const ProfilePage: React.FC = () => {
                                             <input
                                                 value={s.profileForm.lastName}
                                                 onChange={(e) => {
-                                                    patchProfile({ lastName: e.target.value });
-                                                    if (s.profileErrors.lastName && e.target.value.trim()) {
+                                                    const val = e.target.value;
+                                                    patchProfile({ lastName: val });
+                                                    if (s.profileErrors.lastName && /^[A-Za-z][A-Za-z\s.'-]{1,49}$/.test(val.trim())) {
                                                         patch({ profileErrors: removeErrorKey(s.profileErrors, "lastName") });
                                                     }
+                                                }}
+                                                onBlur={(e) => {
+                                                    const trimmed = e.target.value.trim();
+                                                    const err = !trimmed
+                                                        ? "Last name is required"
+                                                        : trimmed.length < 2
+                                                            ? "Last name must be at least 2 characters"
+                                                            : !/^[A-Za-z][A-Za-z\s.'-]{1,49}$/.test(trimmed)
+                                                                ? "Last name should contain only letters"
+                                                                : "";
+                                                    if (err) patch({ profileErrors: { ...s.profileErrors, lastName: err } });
                                                 }}
                                                 className={`${inputCls} ${s.profileErrors.lastName ? "border-rose-400 focus:border-rose-400 focus:ring-rose-400/10" : ""}`}
                                             />
@@ -1903,12 +2005,20 @@ const ProfilePage: React.FC = () => {
                                             type="email"
                                             value={s.profileForm.email}
                                             onChange={(e) => {
-                                                patchProfile({ email: e.target.value });
-                                                if (s.profileErrors.email) {
-                                                    if (e.target.value.trim() && validateEmail(e.target.value)) {
-                                                        patch({ profileErrors: removeErrorKey(s.profileErrors, "email") });
-                                                    }
+                                                const val = e.target.value;
+                                                patchProfile({ email: val });
+                                                if (s.profileErrors.email && val.trim() && validateEmail(val.trim())) {
+                                                    patch({ profileErrors: removeErrorKey(s.profileErrors, "email") });
                                                 }
+                                            }}
+                                            onBlur={(e) => {
+                                                const trimmed = e.target.value.trim();
+                                                const err = !trimmed
+                                                    ? "Email is required"
+                                                    : !validateEmail(trimmed)
+                                                        ? "Invalid email format"
+                                                        : "";
+                                                if (err) patch({ profileErrors: { ...s.profileErrors, email: err } });
                                             }}
                                             className={`${inputCls} ${s.profileErrors.email ? "border-rose-400 focus:border-rose-400 focus:ring-rose-400/10" : ""}`}
                                         />
@@ -1936,6 +2046,8 @@ const ProfilePage: React.FC = () => {
                                             type="tel"
                                             value={s.profileForm.mobileNumber}
                                             disabled
+                                            readOnly
+                                            aria-readonly="true"
                                             className={`${inputCls} bg-[#F5F2EE] cursor-not-allowed opacity-60`}
                                         />
                                         <p className="text-[11px] text-[#8A8A8A] mt-1">Mobile number cannot be changed. Contact support if needed.</p>
@@ -2541,10 +2653,11 @@ const ProfilePage: React.FC = () => {
                                                     type="number"
                                                     min="0.01"
                                                     step="0.01"
+                                                    disabled={readingBankImage || utrSubmitting || autoFilledFields.amount}
                                                     value={utrForm.transactionAmount}
                                                     onChange={(event) => setUtrForm((prev) => ({ ...prev, transactionAmount: event.target.value }))}
                                                     placeholder="Enter amount"
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7] disabled:text-[#6B6258]"
                                                 />
                                             </label>
                                             <label className="text-[11px] font-semibold text-[#6B6258]">
@@ -2560,22 +2673,39 @@ const ProfilePage: React.FC = () => {
                                                 UTR number
                                                 <input
                                                     type="text"
+                                                    disabled={readingBankImage || utrSubmitting || autoFilledFields.utr}
                                                     value={utrForm.utrNumber}
                                                     onChange={(event) => setUtrForm((prev) => ({ ...prev, utrNumber: event.target.value }))}
                                                     placeholder="Enter UTR number"
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7] disabled:text-[#6B6258]"
                                                 />
                                             </label>
                                             <label className="text-[11px] font-semibold text-[#6B6258]">
-                                                Payment document
+                                                Payment document <span className="text-rose-500">*</span>
                                                 <input
-                                                    key={utrForm.file ? "selected-document" : "empty-document"}
+                                                    ref={utrFileInputRef}
                                                     type="file"
                                                     accept=".pdf,.jpg,.jpeg,.png,.webp"
-                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, file: event.target.files?.[0] || null }))}
-                                                    className="mt-1.5 block w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2 text-[12px] font-normal text-[#6B6258] file:mr-2 file:rounded-md file:border-0 file:bg-[#F3EBD9] file:px-2.5 file:py-1.5 file:text-[11px] file:font-semibold file:text-[#8B6914]"
+                                                    disabled={readingBankImage || utrSubmitting}
+                                                    onChange={(event) => void handleWalletFileChange(event)}
+                                                    className="mt-1.5 block w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2 text-[12px] font-normal text-[#6B6258] file:mr-2 file:rounded-md file:border-0 file:bg-[#F3EBD9] file:px-2.5 file:py-1.5 file:text-[11px] file:font-semibold file:text-[#8B6914] disabled:cursor-not-allowed disabled:opacity-60"
                                                 />
+                                                {utrForm.file && !readingBankImage && (
+                                                    <span className="mt-1 block truncate text-[11px] font-medium text-emerald-700">
+                                                        Attached: {utrForm.file.name}
+                                                    </span>
+                                                )}
                                             </label>
+                                            {readingBankImage && (
+                                                <div
+                                                    className="flex items-center gap-2 rounded-lg border border-[#E5D3A1] bg-[#FFF8E6] px-3 py-2.5 text-[12px] font-medium text-[#8B6914] sm:col-span-2"
+                                                    role="status"
+                                                    aria-live="polite"
+                                                >
+                                                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                                                    <span>Reading UTR, amount, and date from your payment image...</span>
+                                                </div>
+                                            )}
                                             <label className="text-[11px] font-semibold text-[#6B6258] sm:col-span-2">
                                                 Comments (optional)
                                                 <textarea
@@ -2601,7 +2731,7 @@ const ProfilePage: React.FC = () => {
                                             <div className="sm:col-span-2">
                                                 <button
                                                     type="submit"
-                                                    disabled={utrSubmitting}
+                                                    disabled={utrSubmitting || readingBankImage}
                                                     className="inline-flex items-center gap-2 rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60"
                                                 >
                                                     {utrSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
@@ -3958,6 +4088,43 @@ const ProfilePage: React.FC = () => {
                                 ) : (
                                     "Yes, Cancel Query"
                                 )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Bank Transfer Image Read Error Modal */}
+            {bankImageErrorModal && (
+                <div
+                    className="fixed inset-0 z-[9999] flex items-center justify-center px-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="bank-image-error-title"
+                    onClick={() => setBankImageErrorModal("")}
+                >
+                    <div
+                        className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-in fade-in zoom-in duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center gap-3 mb-3">
+                            <div className="h-10 w-10 rounded-full bg-rose-50 flex items-center justify-center shrink-0">
+                                <AlertTriangle className="h-5 w-5 text-rose-500" />
+                            </div>
+                            <h3 id="bank-image-error-title" className="text-[16px] font-semibold text-[#1A1A1A]">
+                                Unable to Read Payment Image
+                            </h3>
+                        </div>
+                        <p className="text-[13px] text-[#6B6B6B] mb-5 leading-relaxed">
+                            {bankImageErrorModal}
+                        </p>
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setBankImageErrorModal("")}
+                                className="px-4 py-2 rounded-lg bg-[#8B6914] text-white text-[13px] font-semibold hover:bg-[#76570F] transition"
+                            >
+                                Enter Manually
                             </button>
                         </div>
                     </div>

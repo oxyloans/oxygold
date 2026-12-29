@@ -807,6 +807,20 @@ export const uploadWalletDocument = async (userId: number, file: File) => {
   return data;
 };
 
+export const readBankTransferImage = async (file: File) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  const response = await authenticatedFetch(
+    `${BASE_URL}/wallet/readBankTransferImage`,
+    { method: "POST", body: formData },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success === false) {
+    throw new Error(data?.message || data?.error || "Failed to read bank transfer image");
+  }
+  return data;
+};
+
 export interface SaveWalletUtrDetailsPayload {
   userId: number;
   transactionAmount: number;
