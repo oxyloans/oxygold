@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Calendar, CheckCircle2, Clock, Crown, Gift, Lock, MapPin, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
 import { SafeImage } from "./CampaignHeroCard";
@@ -269,39 +269,42 @@ export function LiveDrawRevealModal({
   onClose: () => void;
 }) {
   const reduced = useReducedMotion();
+  const hasWinner = Boolean(winner);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [phase, setPhase] = useState<LiveDrawModalPhase>(() =>
-    winner ? (reduced ? "winner" : "countdown") : "waiting",
+    hasWinner ? (reduced ? "winner" : "countdown") : "waiting",
   );
   const [countLeft, setCountLeft] = useState(countdownSec);
   const [closeLeft, setCloseLeft] = useState(autoCloseSec);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
 
   // Seamlessly transition from honest "waiting" room -> timed draw reveal the moment admin draws a winner!
   useEffect(() => {
-    if (phase === "waiting" && winner) {
+    if (phase === "waiting" && hasWinner) {
       setCountLeft(countdownSec);
       setPhase(reduced ? "winner" : "countdown");
     }
-  }, [phase, winner, reduced, countdownSec]);
+  }, [phase, hasWinner, reduced, countdownSec]);
 
   useEffect(() => {
     if (phase === "waiting") return undefined;
 
-    if (reduced && winner) {
+    if (reduced && hasWinner) {
       setPhase("winner");
       if (isCurrentUserWinner) return undefined;
       const id = window.setInterval(() => {
         setCloseLeft((c) => {
           if (c <= 1) {
             window.clearInterval(id);
-            onClose();
+            onCloseRef.current();
             return 0;
           }
           return c - 1;
@@ -326,7 +329,7 @@ export function LiveDrawRevealModal({
     }
 
     if (phase === "preparing") {
-      if (!winner) {
+      if (!hasWinner) {
         setPhase("waiting");
         return undefined;
       }
@@ -355,7 +358,7 @@ export function LiveDrawRevealModal({
         setCloseLeft((c) => {
           if (c <= 1) {
             window.clearInterval(id);
-            onClose();
+            onCloseRef.current();
             return 0;
           }
           return c - 1;
@@ -364,7 +367,7 @@ export function LiveDrawRevealModal({
       return () => window.clearInterval(id);
     }
     return undefined;
-  }, [phase, winner, reduced, countdownSec, prepSec, spinDurationSec, autoCloseSec, isCurrentUserWinner, onClose]);
+  }, [phase, hasWinner, reduced, countdownSec, prepSec, spinDurationSec, autoCloseSec, isCurrentUserWinner]);
 
   const info = buildIdentifiedWinner(winner, undefined, rewards);
   const pct = countdownSec > 0 ? Math.max(0, Math.min(100, (countLeft / countdownSec) * 100)) : 0;
