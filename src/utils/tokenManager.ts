@@ -74,7 +74,7 @@ class TokenManager {
       });
     } catch (error) {
       console.error('[TokenManager] Error loading tokens:', error);
-      this.clearTokens();
+      this.clearTokens(true);
     }
   }
 
@@ -104,7 +104,7 @@ class TokenManager {
     }
 
     // Clear any existing tokens first to prevent data mixing
-    this.clearTokens();
+    this.clearTokens(true);
     
     this.accessToken = tokenData.accessToken;
     this.refreshToken = tokenData.refreshToken;
@@ -136,6 +136,7 @@ class TokenManager {
       }
     };
     localStorage.setItem('user', JSON.stringify(userData));
+    window.dispatchEvent(new Event('userLoggedIn'));
     
     console.log('[TokenManager] New user tokens stored:', {
       userId: this.userId,
@@ -217,7 +218,7 @@ class TokenManager {
       return tokenPayload.accessToken;
     } catch (error) {
       console.error('[TokenManager] Token refresh failed:', error);
-      this.clearTokens();
+      this.clearTokens(true);
       window.location.href = '/login';
       throw error;
     }
@@ -236,7 +237,7 @@ class TokenManager {
     return this.accessToken;
   }
 
-  public clearTokens(): void {
+  public clearTokens(silent = false): void {
     console.log('[TokenManager] Clearing tokens for user:', this.userId);
     this.accessToken = null;
     this.refreshToken = null;
@@ -244,8 +245,11 @@ class TokenManager {
     this.userId = null;
     localStorage.removeItem('user');
     sessionStorage.removeItem('paymentSuccessData');
-    // Clear any cached data that might be user-specific
-    sessionStorage.clear();
+    if (!silent) {
+      // Clear any cached data that might be user-specific on logout
+      sessionStorage.clear();
+      window.dispatchEvent(new Event('userLoggedOut'));
+    }
   }
 
   public isLoggedIn(): boolean {

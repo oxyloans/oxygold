@@ -2009,14 +2009,36 @@
   .og-hub-hero-compact .og-hero-chips { margin: 1px 0; }
   .og-hub-hero-compact .og-button.og-gold { min-height: 40px; padding: 9px 18px; }
 }
+@media (min-width: 769px) and (max-width: 1024px) {
+  .og-hub-hero-compact {
+    grid-template-columns: minmax(0, 1.2fr) minmax(240px, 1fr);
+    height: 268px !important;
+    min-height: 268px !important;
+    max-height: 268px !important;
+  }
+  .og-hub-hero-compact .og-artwork,
+  .og-hub-hero-compact .og-hero-count {
+    height: 268px !important;
+    min-height: 268px !important;
+    max-height: 268px !important;
+    padding: 14px 16px !important;
+  }
+}
 @media (max-width: 768px) {
+  .og-hub-hero-compact {
+    grid-template-columns: 1fr;
+  }
   .og-hub-hero-compact .og-artwork {
     width: 100%;
-    height: 220px !important;
-    min-height: 220px !important;
-    max-height: 220px !important;
+    height: 196px !important;
+    min-height: 196px !important;
+    max-height: 196px !important;
     aspect-ratio: auto !important;
     overflow: hidden;
+  }
+  .og-hub-hero-compact .og-hero-count {
+    padding: 14px 14px !important;
+    gap: 8px !important;
   }
   .og-hub-hero-compact .og-artwork > img.og-artwork-fg {
     width: auto !important;
@@ -2598,4 +2620,173 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .og-hub-prize-dot { animation: none !important; }
+}
+
+/* Campaign Terms & Conditions, FAQs, and Seller Details (top toolbar + drawer) */
+.og-campaigns-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.og-campaigns-toolbar .og-filters {
+  margin-bottom: 0;
+}
+.og-info-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.og-info-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(194, 155, 39, 0.4);
+  background: var(--og-surface);
+  color: var(--og-gold-dark);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+.og-info-btn:hover {
+  background: #fdf0d0;
+  border-color: var(--og-gold);
+}
+.og-info-btn.is-active {
+  background: var(--og-ink);
+  border-color: var(--og-ink);
+  color: #ffffff;
+}
+.og-info-drawer {
+  margin-top: 20px;
+}
+.og-info-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--og-line);
+  background: var(--og-surface);
+  color: var(--og-muted);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.og-info-close:hover {
+  color: var(--og-ink);
+  border-color: var(--og-gold);
+}
+.og-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.og-faq-item {
+  border: 1px solid var(--og-line);
+  border-radius: 12px;
+  background: var(--og-surface);
+  overflow: hidden;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+.og-faq-item.is-open {
+  border-color: rgba(194, 155, 39, 0.55);
+  background: #ffffff;
+}
+.og-faq-trigger {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 13px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--og-ink);
+}
+.og-faq-trigger svg {
+  color: var(--og-gold-dark);
+  flex: none;
+}
+.og-faq-answer {
+  padding: 0 16px 13px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--og-muted);
+}
+.og-terms-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+}
+.og-terms-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--og-muted);
+}
+.og-terms-item strong {
+  color: var(--og-ink);
+  font-weight: 600;
+}
+.og-terms-num {
+  color: var(--og-gold-dark);
+  font-weight: 700;
+  min-width: 22px;
+  flex: none;
+}
+.og-seller-inline {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--og-line);
+  background: var(--og-surface);
+}
+.og-seller-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.og-seller-head svg {
+  color: var(--og-gold-dark);
+  flex: none;
+}
+.og-seller-head h3 {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--og-ink);
+}
+.og-seller-inline p {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--og-muted);
+}
+.og-seller-inline strong {
+  color: var(--og-ink);
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .og-terms-list {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .og-faq-trigger {
+    padding: 12px 14px;
+    font-size: 13.5px;
+  }
+  .og-faq-answer {
+    padding: 0 14px 12px;
+  }
 }

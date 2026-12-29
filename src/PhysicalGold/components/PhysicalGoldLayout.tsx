@@ -5,6 +5,7 @@ import Footer from "./Footer";
 import { fetchMainCategories } from "../physicalGoldService";
 import { Category } from "../physicalGoldData";
 import LoadingSpinner from "./LoadingSpinner";
+import { isTestingCategoryName, isTestSessionEnabled } from "../../utils/testSession";
 
 const PhysicalGoldLayout: React.FC = () => {
     const [categories, setCategories] = useState<Category[]>([]);
@@ -14,9 +15,32 @@ const PhysicalGoldLayout: React.FC = () => {
     const location = useLocation();
 
     useEffect(() => {
-        fetchMainCategories()
-            .then((data) => { setCategories(data); setCategoriesLoaded(true); })
-            .catch((error) => { console.error("Failed to load layout categories:", error); setCategoriesLoaded(true); });
+        let active = true;
+        const loadCategories = () => {
+            const allowTesting = isTestSessionEnabled();
+            fetchMainCategories()
+                .then((data) => {
+                    if (!active) return;
+                    setCategories(
+                        allowTesting
+                            ? data
+                            : data.filter((c) => !isTestingCategoryName(c.name)),
+                    );
+                    setCategoriesLoaded(true);
+                })
+                .catch((error) => {
+                    console.error("Failed to load layout categories:", error);
+                    if (active) setCategoriesLoaded(true);
+                });
+        };
+        loadCategories();
+        window.addEventListener("loginTypeChanged", loadCategories);
+        window.addEventListener("userLoggedOut", loadCategories);
+        return () => {
+            active = false;
+            window.removeEventListener("loginTypeChanged", loadCategories);
+            window.removeEventListener("userLoggedOut", loadCategories);
+        };
     }, []);
 
     useEffect(() => {

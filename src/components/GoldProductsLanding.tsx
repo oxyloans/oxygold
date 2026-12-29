@@ -23,6 +23,12 @@ import {
   isEntityActive,
 } from '../PhysicalGold/physicalGoldService';
 import { API_BASE_URL } from '../Config';
+import { CampaignDashboardHero } from '../PhysicalGold/CampaignDashboardHero';
+import { useCampaignVisibility } from '../PhysicalGold/useCampaignVisibility';
+import {
+  isTestingCategoryName,
+  isTestSessionEnabled,
+} from '../utils/testSession';
 
 const INITIAL_VISIBLE_PRODUCTS =
   typeof window !== 'undefined' && window.innerWidth >= 1280 ? 5 : 4;
@@ -254,6 +260,21 @@ export default function GoldProductsLanding() {
   const [error, setError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
   const [promoBannerFailed, setPromoBannerFailed] = useState(false);
+  const [hasLiveCampaign, setHasLiveCampaign] = useState(false);
+  const [testSession, setTestSession] = useState(() => isTestSessionEnabled());
+  const { campaignsVisible } = useCampaignVisibility();
+
+  useEffect(() => {
+    const sync = () => setTestSession(isTestSessionEnabled());
+    window.addEventListener('loginTypeChanged', sync);
+    window.addEventListener('userLoggedOut', sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('loginTypeChanged', sync);
+      window.removeEventListener('userLoggedOut', sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
   const [showAllProducts, setShowAllProducts] = useState(false);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -381,22 +402,30 @@ export default function GoldProductsLanding() {
     };
   }, [retryKey]);
 
+  const visibleBaseProducts = useMemo(
+    () =>
+      testSession
+        ? products
+        : products.filter((product) => !isTestingCategoryName(product.categoryName)),
+    [products, testSession],
+  );
+
   const categories = useMemo(
     () => [
       'All',
       ...Array.from(
         new Set(
-          products.map((product) => product.categoryName).filter(Boolean),
+          visibleBaseProducts.map((product) => product.categoryName).filter(Boolean),
         ),
       ),
     ],
-    [products],
+    [visibleBaseProducts],
   );
 
   const filteredProducts = useMemo(() => {
     const search = query.trim().toLowerCase();
 
-    return products.filter((product) => {
+    return visibleBaseProducts.filter((product) => {
       const matchesCategory =
         category === 'All' || product.categoryName === category;
 
@@ -408,7 +437,7 @@ export default function GoldProductsLanding() {
 
       return matchesCategory && matchesSearch;
     });
-  }, [category, products, query]);
+  }, [category, visibleBaseProducts, query]);
 
   const shouldSliceInitial =
     !showAllProducts &&
@@ -681,24 +710,35 @@ export default function GoldProductsLanding() {
       <div className="pointer-events-none absolute inset-0 opacity-[0.05] [background-image:linear-gradient(rgba(255,255,255,.14)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.14)_1px,transparent_1px)] [background-size:52px_52px]" />
 
       <div className="relative mx-auto w-full max-w-8xl sm:px-4 px-2 pb-6 pt-4  sm:pb-10 sm:pt-8  lg:pb-8 lg:pt-6">
-        {!promoBannerFailed && (
+        {campaignsVisible && (
+          <div className="mx-auto w-full max-w-6xl">
+            <CampaignDashboardHero onlyRunning onHasLiveCampaign={setHasLiveCampaign} />
+          </div>
+        )}
+        {!hasLiveCampaign && !promoBannerFailed && (
           <div className="mx-auto mb-4 w-full max-w-6xl overflow-hidden rounded-xl border border-[#D4AF37]/30 shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-6 sm:rounded-2xl">
-            <picture className="block w-full">
-              <source
-                media="(min-width: 768px)"
-                srcSet="/promotion-1.webp"
-              />
+            <Link
+              to="/physical-gold/campaigns"
+              aria-label="View OxyGold Campaigns"
+              className="block w-full cursor-pointer transition-transform duration-200 hover:scale-[1.005]"
+            >
+              <picture className="block w-full">
+                <source
+                  media="(min-width: 768px)"
+                  srcSet="/promotion-1.webp"
+                />
 
-              <img
-                src="/comingsoon-mobile.webp"
-                alt="OXYGOLD.AI Jewellery Promotion Banner"
-                loading="eager"
-                decoding="sync"
-                {...({ fetchpriority: 'high' } as Record<string, string>)}
-                onError={() => setPromoBannerFailed(true)}
-                className="block h-auto w-full object-cover"
-              />
-            </picture>
+                <img
+                  src="/comingsoon-mobile.webp"
+                  alt="OXYGOLD.AI Jewellery Promotion Banner"
+                  loading="eager"
+                  decoding="sync"
+                  {...({ fetchpriority: 'high' } as Record<string, string>)}
+                  onError={() => setPromoBannerFailed(true)}
+                  className="block h-auto w-full object-cover"
+                />
+              </picture>
+            </Link>
           </div>
         )}
         <header className="mx-auto max-w-3xl text-center">

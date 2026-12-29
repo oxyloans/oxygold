@@ -6,6 +6,7 @@ import { useCart } from '../PhysicalGold/CartContext';
 import { useWishlist } from '../PhysicalGold/WishlistContext';
 
 import { clearRegistrationSource } from '../utils/registrationSource';
+import { saveTestLoginTypeFromSearch } from '../utils/testSession';
 const API = `${API_BASE_URL}/oxygold-api/auth/userLoginOrRegister`;
 
 const Login = () => {
@@ -73,12 +74,17 @@ const Login = () => {
   }, [resendTimer]);
 
   useEffect(() => {
+    saveTestLoginTypeFromSearch(location.search);
+  }, [location.search]);
+
+  useEffect(() => {
     if (!initiallyLoggedIn) return;
 
+    saveTestLoginTypeFromSearch(location.search);
     sessionStorage.removeItem('redirectAfterLogin');
     sessionStorage.removeItem('redirectAfterLoginState');
     navigate(redirectPath, { replace: true, state: redirectState });
-  }, [initiallyLoggedIn, navigate, redirectPath, redirectState]);
+  }, [initiallyLoggedIn, location.search, navigate, redirectPath, redirectState]);
 
   if (initiallyLoggedIn) {
     return null;
@@ -165,6 +171,7 @@ const Login = () => {
         }
       }
 
+      saveTestLoginTypeFromSearch(location.search);
       setShowSuccess(true);
 
       setTimeout(() => {

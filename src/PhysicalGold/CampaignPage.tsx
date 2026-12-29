@@ -73,10 +73,13 @@ import {
 } from "./physicalGoldService";
 import { watchCampaignAvailability, confirmCampaignAvailability } from "./campaignAvailability";
 import { useCampaignVisibility } from "./useCampaignVisibility";
-import { useCart } from "./CartContext";
+import { useCart, isPhysicalGoldUserLoggedIn } from "./CartContext";
+import { shouldIncludeTestCampaigns } from "../Config";
+import { isTestSessionEnabled } from "../utils/testSession";
 import { setCampaignCheckoutContext } from "./campaignCheckoutContext";
 import { firstProductImageUrl, resolveS3ImageUrl } from "./physicalGoldData";
 import Toast, { type ToastType } from "./components/Toast";
+import CampaignTermsAndFaq from "./CampaignTermsAndFaq";
 import { CAMPAIGN_FILTERS, STAGE_PRESENTATION, campaignCustomerStage, selectedDrawStage, countdownParts, publishedWinners, winnerDisplayName, createClaimIdempotencyKey, type CustomerStage } from "./campaignCustomerUi";
 import { formatEligibilityMode, formatEligibilityStatus, isQualificationComplete } from "../campaignQualification";
 import { CampaignArtwork, CampaignHeroCard, Countdown, SafeImage, StagePill, useServerClock } from "./CampaignHeroCard";
@@ -894,7 +897,18 @@ export default function CampaignPage() {
     setActiveTab(parseTab(searchParams.get("tab")));
   }, [searchParams]);
 
+  const redirectToLogin = useCallback(
+    (fromPath: string) => {
+      navigate("/login", { state: { from: fromPath } });
+    },
+    [navigate],
+  );
+
   const selectTab = (tab: "campaigns" | "entries" | "prizes") => {
+    if ((tab === "entries" || tab === "prizes") && !isPhysicalGoldUserLoggedIn()) {
+      redirectToLogin(`/physical-gold/campaigns?tab=${tab}`);
+      return;
+    }
     setActiveTab(tab);
     const next = new URLSearchParams(searchParams);
     if (tab === "campaigns") next.delete("tab");
@@ -982,16 +996,22 @@ export default function CampaignPage() {
     else { setListLoading(true); setCampaigns([]); }
     setListError("");
     try {
+      const includeTestCampaigns = shouldIncludeTestCampaigns(isTestUser);
       const sort = filter === "upcoming" ? ["purchaseStartsAt,asc"] : ["purchaseEndsAt,desc"];
       const res = await fetchCampaigns(
         pageToLoad,
         12,
         filter,
         sort,
-        isTestUser ? undefined : "live",
+        includeTestCampaigns ? undefined : "live",
       );
       if (request !== listRequest.current) return;
-      const items = res?.content ?? [];
+      const rawItems = res?.content ?? [];
+      const items = includeTestCampaigns
+        ? rawItems
+        : rawItems.filter(
+            (item) => !item.campaignMode || String(item.campaignMode).trim().toUpperCase() === "LIVE",
+          );
       setCampaigns(prev => append ? [...prev, ...items.filter(item => !prev.some(old => old.campaignId === item.campaignId))] : items);
       setCampaignPage(res?.number ?? pageToLoad);
       setCampaignsTotal(res?.totalElements ?? items.length);
@@ -1004,11 +1024,35 @@ export default function CampaignPage() {
   }, [filter, isTestUser]);
 
   useEffect(() => {
+    if (!isPhysicalGoldUserLoggedIn() && (parsedCampaignId || activeTab === "entries" || activeTab === "prizes")) {
+      redirectToLogin(`${window.location.pathname}${window.location.search}`);
+      return;
+    }
     if (!parsedCampaignId && activeTab === "campaigns" && !visibilityLoading) {
       void loadCampaignList(0, false);
     }
     return () => { listRequest.current += 1; };
-  }, [parsedCampaignId, activeTab, visibilityLoading, loadCampaignList]);
+  }, [parsedCampaignId, activeTab, visibilityLoading, loadCampaignList, redirectToLogin]);
+
+  useEffect(() => {
+    const handleAuthChange = () => {
+      listRequest.current += 1;
+      setCampaigns([]);
+      setEntries([]);
+      setPrizes([]);
+      setDetail(null);
+      setParticipation(null);
+      if (!isPhysicalGoldUserLoggedIn() && (activeTab === "entries" || activeTab === "prizes")) {
+        setActiveTab("campaigns");
+      }
+    };
+    window.addEventListener("userLoggedOut", handleAuthChange);
+    window.addEventListener("userLoggedIn", handleAuthChange);
+    return () => {
+      window.removeEventListener("userLoggedOut", handleAuthChange);
+      window.removeEventListener("userLoggedIn", handleAuthChange);
+    };
+  }, [activeTab]);
 
   // Load My Entries / My Prizes
   const loadMyEntries = useCallback(async (pageToLoad = 0, append = false) => {
@@ -1054,6 +1098,7 @@ export default function CampaignPage() {
   }, [loadMyEntries, loadMyPrizes]);
 
   useEffect(() => {
+    if (!isPhysicalGoldUserLoggedIn()) return;
     if (activeTab === "entries") {
       void loadMyEntries(0, false);
     } else if (activeTab === "prizes") {
@@ -1449,7 +1494,12 @@ export default function CampaignPage() {
   };
   const openCampaign = (c: CampaignSummary) => {
     const customerStage = campaignCustomerStage(c);
-    navigate(`/physical-gold/campaigns/${c.campaignId}?view=${customerStage === "ACTIVE" || customerStage === "UPCOMING" ? "details" : "draw"}`);
+    const targetUrl = `/physical-gold/campaigns/${c.campaignId}?view=${customerStage === "ACTIVE" || customerStage === "UPCOMING" ? "details" : "draw"}`;
+    if (!isPhysicalGoldUserLoggedIn()) {
+      redirectToLogin(targetUrl);
+      return;
+    }
+    navigate(targetUrl);
     window.scrollTo({ top: 0, behavior: "auto" });
   };
   const selectDraw = (drawId: number, view?: "details" | "draw") => {
@@ -1734,7 +1784,23 @@ export default function CampaignPage() {
           </div>
         ) : activeTab === "campaigns" ? (
           <>
-            <div className="og-filters" role="group" aria-label="Campaign filters">{CAMPAIGN_FILTERS.map(item => <button type="button" key={item.value} aria-pressed={filter === item.value} className={filter === item.value ? "selected" : ""} onClick={() => setFilter(item.value)}>{item.label}</button>)}</div>
+            <CampaignTermsAndFaq
+              leftSlot={
+                <div className="og-filters" role="group" aria-label="Campaign filters">
+                  {CAMPAIGN_FILTERS.map(item => (
+                    <button
+                      type="button"
+                      key={item.value}
+                      aria-pressed={filter === item.value}
+                      className={filter === item.value ? "selected" : ""}
+                      onClick={() => setFilter(item.value)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              }
+            >
             {listLoading ? <div className="og-card-grid" aria-label="Loading campaigns">{[1,2,3].map(i => <div key={i} className="og-skeleton"><div/><div/><div/></div>)}</div> :
               listError && campaigns.length === 0 ? <EmptyState text={listError} onRetry={() => void loadCampaignList(0, false)} /> :
               campaigns.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Trophy size={27}/></div><h2>No {CAMPAIGN_FILTERS.find(f => f.value === filter)?.label.toLowerCase()} campaigns</h2><p>Check another campaign status for available rewards.</p><button type="button" className="og-button og-outline" onClick={() => void loadCampaignList(0, false)}><RefreshCw size={16}/> Refresh</button></section> : <>
@@ -1774,6 +1840,7 @@ export default function CampaignPage() {
               {listError && <div className="og-notice"><AlertCircle size={17}/>{listError}</div>}
               {!campaignsLast && loadMore(() => void loadCampaignList(campaignPage + 1, true), loadingMoreCampaigns, "Load More Campaigns")}
             </>}
+            </CampaignTermsAndFaq>
           </>
         ) : activeTab === "entries" ? (
           entriesLoading ? <LoadingState text="Loading your draw entries..."/> : entriesError && entries.length === 0 ? <EmptyState text={entriesError} onRetry={() => void loadMyEntries(0, false)}/> : entries.length === 0 ? <section className="og-panel og-empty"><div className="og-empty-icon"><Ticket size={27}/></div><h2>No campaign entries yet</h2><p>Qualifying purchases and their verified entry codes will appear here.</p><button type="button" className="og-button og-gold" onClick={() => setActiveTab("campaigns")}>Explore Campaigns <ArrowRight size={16}/></button></section> : <>
@@ -1905,20 +1972,29 @@ function EligibleProductsSection({
   onBuy: (p: EligibleProduct) => void; onNavigate: (id: number) => void;
   onLoadMore: () => void; onRetry: () => void;
 }) {
+  const allowTestProducts = isTestSessionEnabled();
+  const visibleProducts = allowTestProducts
+    ? eligibleProducts
+    : eligibleProducts.filter(
+        (prod) => !(prod.productName ?? "").toLowerCase().includes("test"),
+      );
+  const hiddenCount = eligibleProducts.length - visibleProducts.length;
+  const displayTotal = Math.max(0, eligibleProductsTotal - hiddenCount);
+
   return (
     <section className="og-panel og-product-panel" id="qualifying-products">
       <div className="og-section-head">
         <h2><ShoppingBag size={18}/> Eligible Products</h2>
-        <span className="og-muted">{eligibleProductsTotal} products</span>
+        <span className="og-muted">{displayTotal} products</span>
       </div>
-      {eligibleProducts.length === 0 ? (
+      {visibleProducts.length === 0 ? (
         productsError
           ? <EmptyState text="We couldn't load the eligible items — please try again." onRetry={onRetry} />
           : <div className="og-empty-inline">No eligible products available for this campaign.</div>
       ) : (
         <>
           <div className="og-ep-grid">
-            {eligibleProducts.map(prod => {
+            {visibleProducts.map(prod => {
               const canBuy = isOpen && prod.purchasable && prod.campaignEligible !== false && prod.stockQuantity > 0;
               const image = resolveProductImageList(prod.imageUrls)[0] || productImageMap[prod.productId] || "";
               const failed = failedProductImages[prod.variantId] === image;
@@ -2387,6 +2463,12 @@ function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSel
   );
 }
 
+function parseServerTimestamp(iso?: string | null): number {
+  if (!iso) return NaN;
+  const normalized = iso.replace(/(\.\d{3})\d+(Z|[+-]\d{2}:\d{2})$/, "$1$2");
+  return Date.parse(normalized);
+}
+
 function DrawExperience({campaign, row, drawId, stage, now, rewards, results, participants, participantsTotal, loading, resultsError, onRefresh, onIdentifyWinner, onSelectDraw, onExploreCampaigns, onRevealChange}: {
   campaign: CampaignDetail; row?: DrawScheduleItem; drawId: number|null; stage: CustomerStage; now:number; rewards:RankReward[]; results:PublicLuckyDrawResults|null; participants:PublicParticipant[];participantsTotal:number;loading:boolean;resultsError:boolean;onRefresh:()=>void;onIdentifyWinner?:(info:IdentifiedWinnerInfo)=>void;onSelectDraw?:(drawId:number, view?:"details"|"draw")=>void;onExploreCampaigns?:()=>void;onRevealChange?:(revealed:boolean)=>void;
 }) {
@@ -2400,28 +2482,44 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
   const announcedModalSigRef = useRef("");
 
   // 10s spinning-wheel winner presentation begins ONLY after the results API returns published winners.
-  // Plays once per (campaignId, drawId, signature) per session; polling or revisiting won't re-spin.
+  // Plays once per (campaignId, drawId, signature) for live/recent reveals; revisiting or past date/time announcements show the winner immediately.
   useEffect(() => {
     if (!signature || signature === revealed) return;
     const seenKey = `oxygold:wheel-revealed:${campaign.campaignId}:${drawId}:${signature}`;
     let alreadySeen = false;
     try {
-      alreadySeen = sessionStorage.getItem(seenKey) === "1";
+      alreadySeen =
+        localStorage.getItem(seenKey) === "1" || sessionStorage.getItem(seenKey) === "1";
     } catch {
       // ignore storage errors
     }
-    if (alreadySeen) {
-      setRevealed(signature);
-      setRolling(false);
-      return;
-    }
+    const publishedAtMs = parseServerTimestamp(winners[0]?.publishedAt);
+    const serverNowMs = parseServerTimestamp(results?.serverTime);
+    const refNowMs = Number.isFinite(serverNowMs) ? serverNowMs : Date.now();
+    const scheduledDrawAtMs = parseServerTimestamp(
+      row?.scheduledDrawAt || campaign.currentScheduledDrawAt
+    );
+    const isCompleted = results?.luckyDrawStatus?.toUpperCase() === "COMPLETED";
+    const isOldAnnouncement = Number.isFinite(publishedAtMs)
+      ? refNowMs - publishedAtMs > 2 * 60 * 1000
+      : isCompleted &&
+        Number.isFinite(scheduledDrawAtMs) &&
+        refNowMs - scheduledDrawAtMs > 5 * 60 * 1000;
+
     const markSeen = () => {
       try {
+        localStorage.setItem(seenKey, "1");
         sessionStorage.setItem(seenKey, "1");
       } catch {
         // ignore storage errors
       }
     };
+    if (alreadySeen || isOldAnnouncement) {
+      markSeen();
+      setRevealed(signature);
+      setRolling(false);
+      return;
+    }
     setRolling(true);
     setRevealPhase("spin");
     if (reduced) {

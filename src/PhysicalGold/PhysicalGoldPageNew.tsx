@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { CampaignDashboardHero } from "./CampaignDashboardHero";
 import { useCampaignVisibility } from "./useCampaignVisibility";
+import {
+  fetchCategoriesWithProducts,
+  isTestingCategoryName,
+  isTestSessionEnabled,
+} from "../utils/testSession";
 import "./campaignCustomer.css";
 import { FaBagShopping } from "react-icons/fa6";
 import { useCart, isPhysicalGoldUserLoggedIn, ProfileIncompleteError } from "./CartContext";
@@ -1038,7 +1043,44 @@ const PhysicalGoldPageNew: React.FC = () => {
           data = {results: rows.slice(filters.page * filters.pageSize, (filters.page + 1) * filters.pageSize),
             total: rows.length, totalPages: Math.ceil(rows.length / filters.pageSize), facets: mergedFacets};
         }
-        const activeResults = (data.results || []).filter((p: any) => isEntityActive(p?.status));
+        let activeResults = (data.results || []).filter((p: any) => isEntityActive(p?.status));
+        if (isTestSessionEnabled()) {
+          const selectedCat = categories.find((c) => c.id === String(selectedCategoryId));
+          const shouldIncludeTesting = isAll || isTestingCategoryName(selectedCat?.name);
+          if (shouldIncludeTesting) {
+            try {
+              const catGroups = await fetchCategoriesWithProducts();
+              const testingCats = catGroups.filter(
+                (cat) => isEntityActive(cat.status) && isTestingCategoryName(cat.name),
+              );
+              const testingProducts = testingCats.flatMap((cat) =>
+                (cat.products ?? [])
+                  .filter((p) => isEntityActive(p.status))
+                  .map((p) => ({
+                    id: p.id,
+                    name: p.name,
+                    productName: p.name,
+                    description: p.description ?? "",
+                    image: p.image,
+                    price: p.price ?? 0,
+                    categoryId: cat.id,
+                    categoryName: cat.name,
+                    status: p.status ?? "ACTIVE",
+                  })),
+              );
+              if (testingProducts.length > 0) {
+                const existingIds = new Set(activeResults.map((p: any) => String(p.id)));
+                const merged = [
+                  ...activeResults,
+                  ...testingProducts.filter((p) => !existingIds.has(String(p.id))),
+                ];
+                activeResults = merged;
+              }
+            } catch {
+              // Ignore categories-with-products fallback failure
+            }
+          }
+        }
         const enriched = await Promise.all(activeResults.map(async (p: any) => {
           let imageCandidates = collectImageURLs(p);
           try {

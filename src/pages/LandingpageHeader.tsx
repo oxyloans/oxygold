@@ -12,6 +12,7 @@ type Props = {
 const NAV_LINKS: LinkItem[] = [
   { label: "About Us", targetId: "about-page" },
   { label: "Buy Gold and Silver Coins", targetId: "buy-gold" },
+  { label: "Campaigns", targetId: "campaigns" },
   { label: "Gold Insights", targetId: "gold-insights" },
 
   // { label: "Design Own Jewellery", targetId: "design-jewellery" },
@@ -85,6 +86,12 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
     
     if (targetId === "buy-silver" || targetId === "buy-gold") {
       navigate("/physical-gold");
+      return;
+    }
+
+    if (targetId === "campaigns") {
+      setSidebarOpen(false);
+      navigate("/physical-gold/campaigns");
       return;
     }
 
@@ -404,7 +411,30 @@ const LandingHeader: React.FC<Props> = ({ offsetPx = 106 }) => {
         }
         .og-header-brand { margin-right: 0; }
         .og-login-btn { display: flex !important; }
-        @media (max-width: 1023px) {
+        @media (min-width: 1181px) and (max-width: 1420px) {
+          .og-header-brand img {
+            width: 152px !important;
+            height: auto !important;
+          }
+          .og-desktop-nav {
+            gap: 4px !important;
+          }
+          .og-nav-btn {
+            padding: 7px 9px !important;
+            font-size: 12px !important;
+          }
+          .og-subscribe-desktop button {
+            padding: 8px 12px !important;
+            font-size: 12px !important;
+          }
+          .og-login-btn {
+            height: 38px !important;
+            min-height: 38px !important;
+            padding: 0 14px !important;
+            font-size: 13px !important;
+          }
+        }
+        @media (max-width: 1180px) {
           .og-header-row {
             gap: 8px;
             width: 100%;

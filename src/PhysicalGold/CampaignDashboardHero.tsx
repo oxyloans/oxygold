@@ -29,6 +29,7 @@ import {
   type RankReward,
 } from "./physicalGoldService";
 import { isPhysicalGoldUserLoggedIn } from "./CartContext";
+import { shouldIncludeTestCampaigns } from "../Config";
 import { watchCampaignAvailability } from "./campaignAvailability";
 import { useCampaignVisibility } from "./useCampaignVisibility";
 import {
@@ -93,7 +94,8 @@ function rankTierClass(rank: number): string {
 
 export const CampaignDashboardHero: React.FC<{
   onHasLiveCampaign?: (hasLive: boolean) => void;
-}> = ({ onHasLiveCampaign }) => {
+  onlyRunning?: boolean;
+}> = ({ onHasLiveCampaign, onlyRunning = false }) => {
   const navigate = useNavigate();
   const reduced = useReducedMotion();
   const { isTestUser, loading: visibilityLoading } = useCampaignVisibility();
@@ -126,30 +128,63 @@ export const CampaignDashboardHero: React.FC<{
   const hydratedDrawRef = useRef<string | null>(null);
   const autoOpenedDrawWindowRef = useRef<string | null>(null);
 
-  // Load logged-in user's own prizes once so we detect personal wins with 100% accuracy (no masked-name guessing!)
+  // Load logged-in user's own prizes and refresh on login/logout
   useEffect(() => {
-    if (!isPhysicalGoldUserLoggedIn()) return;
     let active = true;
-    fetchMyPrizes(0, 20)
-      .then((res) => {
-        if (active && Array.isArray(res?.content)) setMyPrizes(res.content);
-      })
-      .catch(() => {
-        // silent fallback if session expired or guest
-      });
+    const syncPrizes = () => {
+      if (!isPhysicalGoldUserLoggedIn()) {
+        if (active) setMyPrizes([]);
+        return;
+      }
+      fetchMyPrizes(0, 20)
+        .then((res) => {
+          if (active && Array.isArray(res?.content)) setMyPrizes(res.content);
+        })
+        .catch(() => {
+          // silent fallback if session expired or guest
+        });
+    };
+    const handleAuthReset = () => {
+      setCampaigns([]);
+      setDetail(null);
+      setResults(null);
+      setParticipants([]);
+      setParticipantsTotal(0);
+      setMyPrizes([]);
+      hydratedDrawRef.current = null;
+      syncPrizes();
+    };
+    syncPrizes();
+    window.addEventListener("userLoggedIn", handleAuthReset);
+    window.addEventListener("userLoggedOut", handleAuthReset);
     return () => {
       active = false;
+      window.removeEventListener("userLoggedIn", handleAuthReset);
+      window.removeEventListener("userLoggedOut", handleAuthReset);
     };
   }, []);
 
-  // Load campaigns list once on storefront mount
+  // Load campaigns list on storefront mount and whenever user type changes
   useEffect(() => {
     if (visibilityLoading) return;
     let active = true;
-    fetchCampaigns(0, 20, undefined, undefined, isTestUser ? undefined : "live")
+    const includeTestCampaigns = shouldIncludeTestCampaigns(isTestUser);
+    setCampaigns([]);
+    fetchCampaigns(0, 20, undefined, undefined, includeTestCampaigns ? undefined : "live")
       .then((res) => {
         if (!active) return;
-        const list = res?.content || [];
+        const rawList = res?.content || [];
+        const visibleList = includeTestCampaigns
+          ? rawList
+          : rawList.filter(
+              (c) => !c.campaignMode || String(c.campaignMode).trim().toUpperCase() === "LIVE",
+            );
+        const list = onlyRunning
+          ? visibleList.filter((c) => {
+              const t = classifyCampaign(c);
+              return t === "live" || t === "active";
+            })
+          : visibleList;
         setCampaigns(list);
         const hasLive = list.some((c) => {
           const t = classifyCampaign(c);
@@ -158,12 +193,12 @@ export const CampaignDashboardHero: React.FC<{
         onHasLiveCampaign?.(hasLive);
       })
       .catch(() => {
-        onHasLiveCampaign?.(false);
+        if (active) onHasLiveCampaign?.(false);
       });
     return () => {
       active = false;
     };
-  }, [onHasLiveCampaign, isTestUser, visibilityLoading]);
+  }, [onHasLiveCampaign, isTestUser, visibilityLoading, onlyRunning]);
 
   const grouped = useMemo(() => {
     const map: Record<HubTab, CampaignSummary[]> = {
@@ -221,7 +256,7 @@ export const CampaignDashboardHero: React.FC<{
     setSpotlightIndex(0);
     setOpenDrawer("none");
     hydratedDrawRef.current = null;
-    if (!activeCampaignId) return;
+    if (!activeCampaignId || !isPhysicalGoldUserLoggedIn()) return;
 
     let active = true;
     const watcher = watchCampaignAvailability(activeCampaignId, fetchCampaignDetail, (d) => {
@@ -258,7 +293,7 @@ export const CampaignDashboardHero: React.FC<{
 
   // Poll draw results & participants; auto-open 12s->2s->Wheel modal ONLY when a brand-new live winner arrives
   useEffect(() => {
-    if (!activeCampaignId || !currentDrawId) return;
+    if (!activeCampaignId || !currentDrawId || !isPhysicalGoldUserLoggedIn()) return;
     let active = true;
     let timer: number | undefined;
     let controller: AbortController | null = null;
@@ -533,21 +568,33 @@ export const CampaignDashboardHero: React.FC<{
           ? "View Winners"
           : "View Draw Status";
 
+  const navigateProtected = (targetUrl: string) => {
+    if (!isPhysicalGoldUserLoggedIn()) {
+      navigate("/login", { state: { from: targetUrl } });
+      return;
+    }
+    navigate(targetUrl);
+  };
+
   const handlePrimaryCta = () => {
     if (stage === "ACTIVE" || stage === "UPCOMING") {
-      navigate(detailsUrl);
+      navigateProtected(detailsUrl);
       return;
     }
     if (isFinishedWinnersView) {
       if (myWin) {
-        navigate("/physical-gold/campaigns?tab=prizes");
+        navigateProtected("/physical-gold/campaigns?tab=prizes");
       } else if (winners.length > 1) {
         setOpenDrawer("winners");
       } else if (winners.length === 1) {
         setModalWinnerInfo(buildIdentifiedWinner(winners[0], undefined, rewards));
       } else {
-        navigate(detailsUrl);
+        navigateProtected(detailsUrl);
       }
+      return;
+    }
+    if (!isPhysicalGoldUserLoggedIn()) {
+      navigateProtected(detailsUrl);
       return;
     }
     // Keep user on dashboard: open honest Live Waiting modal (or winning spin) in place!
@@ -702,14 +749,14 @@ export const CampaignDashboardHero: React.FC<{
           <button
             type="button"
             className="og-hub-link"
-            onClick={() => navigate("/physical-gold/campaigns?tab=entries")}
+            onClick={() => navigateProtected("/physical-gold/campaigns?tab=entries")}
           >
             <Ticket size={14} /> My Participations
           </button>
           <button
             type="button"
             className="og-hub-link relative"
-            onClick={() => navigate("/physical-gold/campaigns?tab=prizes")}
+            onClick={() => navigateProtected("/physical-gold/campaigns?tab=prizes")}
           >
             <Gift size={14} /> My Prizes
             {hasUnclaimedPrize && <i className="og-hub-prize-dot" aria-label="Unclaimed prize" />}

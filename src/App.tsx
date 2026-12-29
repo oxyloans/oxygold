@@ -362,6 +362,7 @@ function AppContent() {
               <Route path="/physical-gold/cancellation-policy" element={<CancellationPolicy />} />
               <Route path="/physical-gold/account-deletion" element={<AccountDeletionRequest />} />
               <Route path="/physical-gold/account-delet" element={<AccountDeletionRequest />} />
+              <Route path="/physical-gold/campaigns" element={<CampaignRouteGuard><CampaignPage /></CampaignRouteGuard>} />
             </Route>
 
             {/* Physical Gold protected actions */}
@@ -380,7 +381,6 @@ function AppContent() {
               <Route path="/physical-gold/profile" element={<ProfilePage />} />
               <Route path="/physical-gold/wishlist" element={<WishlistPage />} />
               <Route path="/physical-gold/payment-status" element={<PaymentStatusPage />} />
-              <Route path="/physical-gold/campaigns" element={<CampaignRouteGuard><CampaignPage /></CampaignRouteGuard>} />
               <Route path="/physical-gold/campaigns/:campaignId" element={<CampaignRouteGuard><CampaignPage /></CampaignRouteGuard>} />
             </Route>
 

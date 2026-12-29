@@ -15,3 +15,10 @@ export const getCashfreeMode = (isTestUser = false) => {
 export const CAMPAIGN_VISIBILITY = 'both';
 
 export const canViewCampaigns = (_isTestUser = false) => true;
+
+// Set to true to show TEST campaigns to all users (guests + normal users) for now;
+// change to false to stop showing TEST campaigns to non-test users (LIVE only).
+export const SHOW_TEST_CAMPAIGNS_TO_ALL = false;
+
+export const shouldIncludeTestCampaigns = (isTestUser = false) =>
+  Boolean(isTestUser) || SHOW_TEST_CAMPAIGNS_TO_ALL;

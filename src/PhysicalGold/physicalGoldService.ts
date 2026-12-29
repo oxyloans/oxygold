@@ -32,6 +32,13 @@ export const hiddenLogin = async (mobileNumber: string, password: string) => {
   return result;
 };
 
+const sanitizeToken = (value: unknown): string => {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "null" || trimmed === "undefined") return "";
+  return trimmed;
+};
+
 /**
  * Get current access token from localStorage
  */
@@ -40,7 +47,7 @@ const getAuthToken = (): string => {
     const stored = localStorage.getItem("user");
     if (!stored) return "";
     const userData = JSON.parse(stored);
-    return userData?.data?.accessToken || userData?.accessToken || "";
+    return sanitizeToken(userData?.data?.accessToken ?? userData?.accessToken);
   } catch {
     return "";
   }
@@ -54,7 +61,7 @@ const getRefreshToken = (): string => {
     const stored = localStorage.getItem("user");
     if (!stored) return "";
     const userData = JSON.parse(stored);
-    return userData?.data?.refreshToken || userData?.refreshToken || "";
+    return sanitizeToken(userData?.data?.refreshToken ?? userData?.refreshToken);
   } catch {
     return "";
   }
@@ -92,6 +99,7 @@ let refreshPromise: Promise<string> | null = null;
  */
 const clearStoredAuth = () => {
   try {
+    clearCampaignListCache();
     localStorage.removeItem("user");
     sessionStorage.removeItem("paymentSuccessData");
     window.dispatchEvent(new Event("storage"));
@@ -1770,21 +1778,103 @@ export interface EligibleProduct {
 
 export type CampaignPageResult<T> = { content: T[]; totalElements: number; totalPages: number; number: number; last: boolean };
 
+const CAMPAIGN_CACHE_TTL_MS = 30_000;
+const campaignListCache = new Map<
+  string,
+  { expiresAt: number; data: CampaignPageResult<CampaignSummary> }
+>();
+
+export const clearCampaignListCache = () => {
+  campaignListCache.clear();
+};
+
+if (typeof window !== "undefined") {
+  window.addEventListener("userLoggedIn", clearCampaignListCache);
+  window.addEventListener("userLoggedOut", clearCampaignListCache);
+  window.addEventListener("storage", clearCampaignListCache);
+}
+
+const getCampaignCacheUserScope = (normalizedMode?: "test" | "live"): string => {
+  const token = getAuthToken();
+  if (!token) return "guest";
+  try {
+    const raw = localStorage.getItem("user");
+    if (!raw) return "guest";
+    const parsed = JSON.parse(raw);
+    const data = parsed?.data ?? parsed;
+    const uid = data?.userId ?? data?.id ?? parsed?.userId ?? parsed?.id ?? "auth";
+    const userType = normalizedMode === "live" ? "normal" : "test_or_all";
+    return `user:${uid}:${userType}`;
+  } catch {
+    return "auth";
+  }
+};
+
+/**
+ * Public-capable fetch for /campaigns:
+ * - Guest users: no Authorization header and no X-API-KEY.
+ * - Logged-in users: sends Bearer JWT; on 401 refresh failure retries as guest without headers.
+ */
+const fetchPublicCampaignsEndpoint = async (url: string): Promise<Response> => {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  const authToken = getAuthToken();
+  if (authToken) {
+    headers.set("Authorization", `Bearer ${authToken}`);
+  }
+
+  let response = await fetch(url, { headers });
+  if (response.status === 401 && authToken) {
+    try {
+      const newToken = await refreshAccessToken(authToken);
+      const validNewToken = sanitizeToken(newToken);
+      if (validNewToken) {
+        headers.set("Authorization", `Bearer ${validNewToken}`);
+        response = await fetch(url, { headers });
+      } else {
+        headers.delete("Authorization");
+        response = await fetch(url, { headers });
+      }
+    } catch {
+      headers.delete("Authorization");
+      headers.delete("X-API-KEY");
+      response = await fetch(url, { headers });
+    }
+  }
+  return response;
+};
+
 export const fetchCampaigns = async (
   page = 0,
   size = 20,
   filter?: CampaignFilter,
   sort?: string[],
-  campaignMode?: "test" | "live",
+  campaignMode?: string,
 ) => {
+  const modeLower = campaignMode?.trim().toLowerCase();
+  const normalizedMode: "test" | "live" | undefined =
+    modeLower === "live" ? "live" : modeLower === "test" ? "test" : undefined;
+
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   if (filter) params.set("filter", filter);
-  if (campaignMode) params.set("campaignMode", campaignMode);
+  if (normalizedMode) params.set("campaignMode", normalizedMode);
   // Spring pageable sort parameters: sort=field,direction (repeat for multiple fields).
   sort?.forEach(value => params.append("sort", value));
-  return readApiResponse<CampaignPageResult<CampaignSummary>>(
-    await authenticatedFetch(`${BASE_URL}/campaigns?${params.toString()}`),
+
+  const userScope = getCampaignCacheUserScope(normalizedMode);
+  const cacheKey = `${userScope}:${normalizedMode ?? "all"}:${params.toString()}`;
+  const cached = campaignListCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+
+  const data = await readApiResponse<CampaignPageResult<CampaignSummary>>(
+    await fetchPublicCampaignsEndpoint(`${BASE_URL}/campaigns?${params.toString()}`),
   );
+  campaignListCache.set(cacheKey, {
+    expiresAt: Date.now() + CAMPAIGN_CACHE_TTL_MS,
+    data,
+  });
+  return data;
 };
 
 export const fetchCampaignDetail = async (campaignId: number) =>
