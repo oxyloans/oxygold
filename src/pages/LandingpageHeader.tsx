@@ -12,7 +12,7 @@ type Props = {
 const NAV_LINKS: LinkItem[] = [
   { label: "About Us", targetId: "about-page" },
   { label: "Buy Gold and Silver Coins", targetId: "buy-gold" },
-  { label: "Campaigns", targetId: "campaigns" },
+  // { label: "Campaigns", targetId: "campaigns" },
   { label: "Gold Insights", targetId: "gold-insights" },
 
   // { label: "Design Own Jewellery", targetId: "design-jewellery" },

@@ -47,12 +47,12 @@ import {
 } from "./WinnerIdentifiedModal";
 import "./campaignCustomer.css";
 
-type HubTab = "live" | "active" | "upcoming" | "winners";
+type HubTab = "upcoming" | "live" | "active" |  "winners";
 
 const TAB_LABELS: Record<HubTab, string> = {
+  upcoming: "Upcoming",
   live: "Live Draw",
   active: "Active",
-  upcoming: "Upcoming",
   winners: "Winners",
 };
 
@@ -182,13 +182,13 @@ export const CampaignDashboardHero: React.FC<{
         const list = onlyRunning
           ? visibleList.filter((c) => {
               const t = classifyCampaign(c);
-              return t === "live" || t === "active";
+              return t === "upcoming" || t === "live" || t === "active";
             })
           : visibleList;
         setCampaigns(list);
         const hasLive = list.some((c) => {
           const t = classifyCampaign(c);
-          return t === "live" || t === "active";
+          return t === "upcoming" || t === "live" || t === "active";
         });
         onHasLiveCampaign?.(hasLive);
       })
@@ -214,11 +214,11 @@ export const CampaignDashboardHero: React.FC<{
   }, [campaigns]);
 
   const availableTabs = useMemo(
-    () => (["active", "live", "winners", "upcoming"] as HubTab[]).filter((t) => grouped[t].length > 0),
+    () => (["upcoming", "active", "live", "winners"] as HubTab[]).filter((t) => grouped[t].length > 0),
     [grouped],
   );
 
-  // Keep the customer dashboard focused on purchase-ready campaigns first.
+  // Show upcoming campaigns first when available, then active, live, and winners.
   useEffect(() => {
     if (availableTabs.length === 0) return;
     if (!activeTab || !availableTabs.includes(activeTab)) {
