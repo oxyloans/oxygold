@@ -336,8 +336,6 @@ export const CampaignDashboardHero: React.FC<{
                   if (active && Array.isArray(pRes?.content)) setMyPrizes(pRes.content);
                 })
                 .catch(() => {});
-            }
-            if (activeTab === "live") {
               setLiveModalState({
                 open: true,
                 winner: newlyPublished,
@@ -408,17 +406,20 @@ export const CampaignDashboardHero: React.FC<{
     scheduledDrawMs - now <= 10_000 &&
     currentStage !== "COMPLETED" &&
     winners.length === 0;
+  const drawStatusNow = (results?.luckyDrawStatus || currentDraw?.drawStatus || "").toUpperCase();
+  const isDrawingStatus = ["DRAWING", "DRAW_PENDING", "FINALIZING", "FROZEN"].includes(drawStatusNow);
   const isDrawPostWindow =
-    Number.isFinite(scheduledDrawMs) &&
-    now - scheduledDrawMs >= 0 &&
-    now - scheduledDrawMs <= 10_000 &&
     currentStage !== "COMPLETED" &&
-    winners.length === 0;
+    winners.length === 0 &&
+    (isDrawingStatus ||
+      (Number.isFinite(scheduledDrawMs) &&
+        now - scheduledDrawMs >= 0 &&
+        now - scheduledDrawMs <= 60_000));
   const isDrawCriticalWindow = isDrawPreWindow || isDrawPostWindow;
 
-  // Auto-open the Draw in Progress modal once when entering the 10s pre/post draw window
+  // Auto-open the Draw in Progress modal once when entering the draw window (logged-in users)
   useEffect(() => {
-    if (!activeCampaignId || !currentDrawId || !isDrawCriticalWindow) return;
+    if (!activeCampaignId || !currentDrawId || !isDrawCriticalWindow || !isPhysicalGoldUserLoggedIn()) return;
     const drawKey = `${activeCampaignId}:${currentDrawId}`;
     if (autoOpenedDrawWindowRef.current === drawKey) return;
     autoOpenedDrawWindowRef.current = drawKey;
@@ -554,7 +555,7 @@ export const CampaignDashboardHero: React.FC<{
 
   const detailsUrl = `/physical-gold/campaigns/${activeSummary.campaignId}?view=${
     stage === "ACTIVE" || stage === "UPCOMING" ? "details" : "draw"
-  }`;
+  }${stage === "ACTIVE" ? "#qualifying-products" : ""}`;
 
   const isFinishedWinnersView =
     stage === "COMPLETED" || activeTab === "winners";

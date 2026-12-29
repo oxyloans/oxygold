@@ -1129,7 +1129,7 @@ export default function CampaignPage() {
       try {
         const [d, ep] = await Promise.all([
           fetchCampaignDetail(id),
-          fetchCampaignEligibleProducts(id, 0, 24).catch(() => null),
+          fetchCampaignEligibleProducts(id, 0, 50).catch(() => null),
         ]);
         if (active) {
           if (ep) {
@@ -1197,6 +1197,26 @@ export default function CampaignPage() {
   }, [parsedCampaignId, detailRetry]);
 
   useEffect(() => {
+    if (!parsedCampaignId || !Number.isFinite(parsedCampaignId) || !selectedDrawId) return;
+    let active = true;
+    fetchCampaignEligibleProducts(parsedCampaignId, 0, 50)
+      .then(ep => {
+        if (!active || !ep) return;
+        setProductsError(false);
+        setEligibleProducts(ep.content ?? []);
+        setEligibleProductsPage(ep.number ?? 0);
+        setEligibleProductsLast(ep.last ?? true);
+        setEligibleProductsTotal(ep.totalElements ?? ep.content?.length ?? 0);
+      })
+      .catch(() => {
+        // existing eligibleProducts remain usable if refresh fails
+      });
+    return () => {
+      active = false;
+    };
+  }, [parsedCampaignId, selectedDrawId]);
+
+  useEffect(() => {
     setMyPurchases([]);
     setMyPurchasesError("");
     if (!parsedCampaignId || !Number.isFinite(parsedCampaignId) || !selectedDrawId) {
@@ -1227,7 +1247,7 @@ export default function CampaignPage() {
     setLoadingMoreProducts(true);
     try {
       const nextPage = eligibleProductsPage + 1;
-      const ep = await fetchCampaignEligibleProducts(parsedCampaignId, nextPage, 24);
+      const ep = await fetchCampaignEligibleProducts(parsedCampaignId, nextPage, 50);
       if (campaignRef.current !== parsedCampaignId) return;
       const items = ep?.content ?? [];
       setEligibleProducts(prev => [...prev, ...items.filter(item => !prev.some(row => row.variantId === item.variantId))]);
@@ -1485,6 +1505,14 @@ export default function CampaignPage() {
   const safeResults = drawResults?.luckyDrawId === selectedDrawId && drawResults?.campaignId === parsedCampaignId ? drawResults : null;
   const rewards = detail && (detail.rewardDrawId == null || detail.rewardDrawId === selectedDrawId) ? detail.rankRewards ?? [] : [];
   const banners = useMemo(() => detail?.banners?.length ? [...detail.banners].sort((a, b) => a.displayOrder - b.displayOrder) : detail?.primaryBanner ? [detail.primaryBanner] : [], [detail]);
+  useEffect(() => {
+    if (window.location.hash !== "#qualifying-products" || !detail || isDrawView) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById("qualifying-products")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [detail, isDrawView, eligibleProducts.length]);
+
   const changeView = (view: "details" | "draw") => {
     const next = new URLSearchParams(searchParams);
     next.set("view", view);
@@ -1595,11 +1623,14 @@ export default function CampaignPage() {
   const drawSelector = detail && detail.luckyDrawSchedule?.length > 1 && (
     <div className="og-panel og-draw-selector">
       <div className="og-section-head"><h2><Calendar size={18}/> Draw Schedule</h2><span className="og-muted">Select a draw</span></div>
-      <div className="og-draw-tabs">{detail.luckyDrawSchedule.map(row => (
-        <button type="button" key={row.drawId} aria-pressed={row.drawId === selectedDrawId} className={`og-draw-tab ${row.drawId === selectedDrawId ? "selected" : ""}`} onClick={() => selectDraw(row.drawId)}>
-          <span>Draw {row.sequenceNumber} - {fmtDateTime(row.scheduledDrawAt)}</span><StagePill stage={selectedDrawStage(detail, row, now)} />
-        </button>
-      ))}</div>
+      <div className="og-draw-tabs">{detail.luckyDrawSchedule.map(row => {
+        const rowStage = selectedDrawStage(detail, row, now);
+        return (
+          <button type="button" key={row.drawId} aria-pressed={row.drawId === selectedDrawId} className={`og-draw-tab ${row.drawId === selectedDrawId ? "selected" : ""}`} onClick={() => selectDraw(row.drawId, rowStage === "ACTIVE" || rowStage === "UPCOMING" ? "details" : "draw")}>
+            <span>Draw {row.sequenceNumber} - {fmtDateTime(row.scheduledDrawAt)}</span><StagePill stage={rowStage} />
+          </button>
+        );
+      })}</div>
     </div>
   );
 
@@ -1749,6 +1780,7 @@ export default function CampaignPage() {
                   productsError={productsError}
                   loadingMoreProducts={loadingMoreProducts}
                   isOpen={isOpen}
+                  allowTestProducts={isTestSessionEnabled() || isTestUser}
                   buyingVariantId={buyingVariantId}
                   productImageMap={productImageMap}
                   failedProductImages={failedProductImages}
@@ -1960,11 +1992,11 @@ function Fact({icon, label, children}: {icon: ReactNode; label: string; children
 }
 function EligibleProductsSection({
   eligibleProducts, eligibleProductsTotal, eligibleProductsLast, productsError,
-  loadingMoreProducts, isOpen, buyingVariantId, productImageMap, failedProductImages,
+  loadingMoreProducts, isOpen, allowTestProducts = false, buyingVariantId, productImageMap, failedProductImages,
   setFailedProductImages, setProductImageMap, onBuy, onNavigate, onLoadMore, onRetry
 }: {
   eligibleProducts: EligibleProduct[]; eligibleProductsTotal: number; eligibleProductsLast: boolean;
-  productsError: boolean; loadingMoreProducts: boolean; isOpen: boolean;
+  productsError: boolean; loadingMoreProducts: boolean; isOpen: boolean; allowTestProducts?: boolean;
   buyingVariantId: number | null; productImageMap: Record<number, string>;
   failedProductImages: Record<number, string>;
   setFailedProductImages: Dispatch<SetStateAction<Record<number, string>>>;
@@ -1972,7 +2004,6 @@ function EligibleProductsSection({
   onBuy: (p: EligibleProduct) => void; onNavigate: (id: number) => void;
   onLoadMore: () => void; onRetry: () => void;
 }) {
-  const allowTestProducts = isTestSessionEnabled();
   const visibleProducts = allowTestProducts
     ? eligibleProducts
     : eligibleProducts.filter(
