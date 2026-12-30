@@ -1,17 +1,17 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Building2, ChevronDown, ChevronUp, HelpCircle, ShieldCheck, X } from "lucide-react";
 
-interface CampaignTerm {
+export interface CampaignTerm {
   title: string;
   body: string;
 }
 
-interface CampaignFaq {
+export interface CampaignFaq {
   question: string;
   answer: string;
 }
 
-const CAMPAIGN_TERMS: CampaignTerm[] = [
+export const CAMPAIGN_TERMS: CampaignTerm[] = [
   {
     title: "Who can enter.",
     body: "Registered OXYGOLD customers aged 18+. Entrants outside India may enter only if they take delivery within India and hold a valid Indian identity document (PAN or Aadhaar). Payment in INR only.",
@@ -70,7 +70,7 @@ const CAMPAIGN_TERMS: CampaignTerm[] = [
   },
 ];
 
-const CAMPAIGN_FAQS: CampaignFaq[] = [
+export const CAMPAIGN_FAQS: CampaignFaq[] = [
   {
     question: "How do I enter?",
     answer:

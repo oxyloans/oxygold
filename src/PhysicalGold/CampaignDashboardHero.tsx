@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Crown,
   Gift,
+  HelpCircle,
   Search,
   Ticket,
   Trophy,
@@ -45,6 +46,7 @@ import {
   WinnerIdentifiedModal,
   type IdentifiedWinnerInfo,
 } from "./WinnerIdentifiedModal";
+import HowToParticipateModal from "./HowToParticipateModal";
 import "./campaignCustomer.css";
 
 type HubTab = "upcoming" | "live" | "active" |  "winners";
@@ -109,6 +111,8 @@ export const CampaignDashboardHero: React.FC<{
   const [myPrizes, setMyPrizes] = useState<MyPrize[]>([]);
   const [rankSearch, setRankSearch] = useState("");
   const [openDrawer, setOpenDrawer] = useState<"none" | "prizes" | "winners">("none");
+  const [showHowToModal, setShowHowToModal] = useState(false);
+  const [pendingTargetUrl, setPendingTargetUrl] = useState<string | null>(null);
   const [heroInView, setHeroInView] = useState(true);
   const [heroPaused, setHeroPaused] = useState(false);
   const [miniTickerDismissed, setMiniTickerDismissed] = useState(false);
@@ -458,6 +462,7 @@ export const CampaignDashboardHero: React.FC<{
       heroPaused ||
       isDrawCriticalWindow ||
       openDrawer !== "none" ||
+      showHowToModal ||
       liveModalState.open ||
       Boolean(modalWinnerInfo)
     ) {
@@ -468,7 +473,7 @@ export const CampaignDashboardHero: React.FC<{
       setSelectedIndex((prev) => (prev + 1) % currentList.length);
     }, 4500);
     return () => window.clearInterval(id);
-  }, [currentList.length, heroPaused, isDrawCriticalWindow, openDrawer, liveModalState.open, modalWinnerInfo]);
+  }, [currentList.length, heroPaused, isDrawCriticalWindow, openDrawer, showHowToModal, liveModalState.open, modalWinnerInfo]);
 
   // Cycle the slim single-line winner badge inside the footer bar (zero vertical push!)
   useEffect(() => {
@@ -564,13 +569,18 @@ export const CampaignDashboardHero: React.FC<{
     stage === "ACTIVE"
       ? "Shop Eligible Products"
       : stage === "UPCOMING"
-        ? "Preview Details"
+        ? "View Lucky Draw"
         : isFinishedWinnersView
           ? "View Winners"
           : "View Draw Status";
 
   const navigateProtected = (targetUrl: string) => {
     if (!isPhysicalGoldUserLoggedIn()) {
+      if (onlyRunning) {
+        setPendingTargetUrl(targetUrl);
+        setShowHowToModal(true);
+        return;
+      }
       navigate("/login", { state: { from: targetUrl } });
       return;
     }
@@ -898,6 +908,18 @@ export const CampaignDashboardHero: React.FC<{
             <span className="og-hub-meta-count">
               <Users size={13} /> {participantsTotal}
             </span>
+            <button
+              type="button"
+              className={`og-hub-toggle-chip is-howto ${showHowToModal ? "is-open" : ""}`}
+              aria-expanded={showHowToModal}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPendingTargetUrl(null);
+                setShowHowToModal(true);
+              }}
+            >
+              <HelpCircle size={13} /> How to Participate
+            </button>
           </div>
         </div>
       </div>
@@ -1190,6 +1212,14 @@ export const CampaignDashboardHero: React.FC<{
           </button>
         </div>
       )}
+      <HowToParticipateModal
+        open={showHowToModal}
+        redirectTo={pendingTargetUrl}
+        onClose={() => {
+          setShowHowToModal(false);
+          setPendingTargetUrl(null);
+        }}
+      />
     </section>
   );
 };

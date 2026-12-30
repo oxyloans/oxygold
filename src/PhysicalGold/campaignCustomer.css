@@ -1942,12 +1942,68 @@
 @media (max-width: 640px) {
   .og-hub-wrap { padding: 10px; border-radius: 18px; }
 }
+@keyframes ogHubCardEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ogGoldSheenSweep {
+  0%, 62% { transform: translateX(-140%) skewX(-20deg); opacity: 0; }
+  72% { opacity: 0.45; }
+  100% { transform: translateX(240%) skewX(-20deg); opacity: 0; }
+}
+@keyframes ogHowToGlowPulse {
+  0%, 100% {
+    box-shadow: 0 4px 14px rgba(38, 18, 74, 0.24), 0 0 0 0 rgba(212, 175, 55, 0.45);
+  }
+  50% {
+    box-shadow: 0 6px 18px rgba(38, 18, 74, 0.34), 0 0 0 5px rgba(212, 175, 55, 0);
+  }
+}
+@keyframes ogCountdownGlow {
+  0%, 100% { border-color: rgba(194, 155, 39, 0.32); }
+  50% { border-color: rgba(212, 175, 55, 0.72); }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .og-hub-await-dot { animation: none !important; }
+  .og-hub-await-dot,
+  .og-hub-wrap,
+  .og-hub-toggle-chip.is-howto,
+  .og-hub-hero-compact .og-countdown > div,
+  .og-hub-hero-compact .og-button.og-gold::after {
+    animation: none !important;
+  }
 }
 
 /* Compact single-bar footer & toggle chips so dashboard products stay above the fold */
-.og-hub-wrap { padding: 10px 12px !important; gap: 8px !important; border-radius: 18px !important; }
+.og-hub-wrap {
+  padding: 10px 12px !important;
+  gap: 8px !important;
+  border-radius: 18px !important;
+  animation: ogHubCardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.og-hub-hero-compact .og-countdown > div {
+  animation: ogCountdownGlow 3s ease-in-out infinite;
+}
+.og-hub-hero-compact .og-button.og-gold {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+.og-hub-hero-compact .og-button.og-gold::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  pointer-events: none;
+  animation: ogGoldSheenSweep 4.2s ease-in-out infinite;
+}
+.og-hub-hero-compact .og-button.og-gold:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(180, 128, 12, 0.36);
+}
 .og-hub-hero-compact { border-radius: 14px !important; }
 @media (min-width: 769px) {
   .og-hub-hero-compact {
@@ -2086,6 +2142,90 @@
   background: #fef8e6;
   color: #7c5809;
 }
+.og-hub-toggle-chip.is-howto {
+  border-color: #d4af37;
+  background: linear-gradient(135deg, #26124a 0%, #43207c 100%);
+  color: #fde047;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 4px 14px rgba(38, 18, 74, 0.24), 0 0 12px rgba(212, 175, 55, 0.28);
+  animation: ogHowToGlowPulse 2.4s ease-in-out infinite;
+}
+.og-hub-toggle-chip.is-howto:hover {
+  color: #fff6b3;
+  border-color: #f5d36c;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(38, 18, 74, 0.32), 0 0 16px rgba(212, 175, 55, 0.42);
+}
+@keyframes ogFinalTenCardPulse {
+  0%, 100% {
+    border-color: rgba(217, 119, 6, 0.72);
+    box-shadow: 0 2px 10px rgba(217, 119, 6, 0.22);
+  }
+  50% {
+    border-color: #d97706;
+    box-shadow: 0 4px 16px rgba(217, 119, 6, 0.42);
+  }
+}
+@keyframes ogSecondPop {
+  0% { transform: scale(1.24); color: #b45309; }
+  100% { transform: scale(1); }
+}
+@keyframes ogUrgentPillBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+.og-countdown-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.og-countdown.is-final-ten > div {
+  animation: ogFinalTenCardPulse 1s ease-in-out infinite !important;
+}
+.og-countdown.is-final-ten > div:last-child {
+  background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%) !important;
+  border-color: #d97706 !important;
+}
+.og-countdown.is-final-ten > div:last-child strong {
+  color: #b45309 !important;
+  display: inline-block;
+  animation: ogSecondPop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.og-countdown-urgent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(217, 119, 6, 0.55);
+  background: linear-gradient(135deg, #fffbeb 0%, #fde68a 100%);
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  box-shadow: 0 3px 10px rgba(217, 119, 6, 0.22);
+  animation: ogUrgentPillBounce 1.1s ease-in-out infinite;
+}
+.og-countdown-urgent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.22);
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .og-countdown.is-final-ten > div,
+  .og-countdown.is-final-ten > div:last-child strong,
+  .og-countdown-urgent-pill {
+    animation: none !important;
+  }
+}
+
 .og-hub-toggle-chip.is-open {
   background: #1a1200;
   border-color: #1a1200;
