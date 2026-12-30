@@ -38,11 +38,13 @@ import {
   Clock,
   Calendar,
   Layers,
+  Package,
   ShoppingCart,
   Heart,
 } from "lucide-react";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
+import { NaturalFireworks } from "./NaturalFireworks";
 import { load } from "@cashfreepayments/cashfree-js";
 import {
   analyzeCampaignCart,
@@ -106,7 +108,14 @@ interface PageState {
   walletBalance: number | null;
   loadingAddresses: boolean;
   loadingCheckout: boolean;
-  orderSuccess: { orderNumber: string } | null;
+  orderSuccess: {
+    orderNumber: string;
+    paymentMethod?: string;
+    campaignEligibility?: {
+      campaignName?: string;
+      drawId?: number | string;
+    } | null;
+  } | null;
   incrementingId: string | null;
   decrementingId: string | null;
   cartError: string;
@@ -174,7 +183,13 @@ interface ConfirmModalProps {
 interface SuccessModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onContinueShopping: () => void;
   orderNumber: string;
+  paymentMethod?: string;
+  campaignEligibility?: {
+    campaignName?: string;
+    drawId?: number | string;
+  } | null;
 }
 
 const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -239,36 +254,107 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
 };
 
 const SuccessModal: React.FC<SuccessModalProps> = (props) => {
+  const reducedMotion = useReducedMotion();
   if (!props.isOpen) return null;
+  const campaignName = props.campaignEligibility?.campaignName?.trim();
+  const headline = campaignName
+    ? /lucky\s*draw/i.test(campaignName)
+      ? `You're in the ${campaignName}!`
+      : `You're in the ${campaignName} lucky draw!`
+    : null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-black/30" />
-      <div className="relative w-full max-w-sm rounded-xl border border-[#E8E0D5] bg-white shadow-2xl overflow-hidden">
-        <div className="px-5 py-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Shield className="h-4 w-4" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="wallet-order-success-title"
+    >
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-xs" />
+      {!reducedMotion && <NaturalFireworks variant="screen" />}
+      <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border border-[#E8E0D5] bg-white p-6 sm:p-8 shadow-[0_20px_50px_rgba(139,105,20,0.18)] text-center">
+        <div className="pointer-events-none absolute -top-20 -right-20 h-40 w-40 rounded-full bg-[#F5EDD6]/40 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-[#8B6914]/10 blur-3xl" />
+
+        <div className="relative space-y-5">
+          <div className="mx-auto relative h-20 w-20">
+            <div className="absolute inset-0 rounded-full bg-emerald-500/15 animate-ping duration-[2000ms]" />
+            <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl bg-emerald-50 border border-emerald-500/20 shadow-sm">
+              <CheckCircle2 className="h-10 w-10 text-emerald-500" strokeWidth={1.6} />
             </div>
-            <h3 className="text-[14px] font-semibold text-[#1A1A1A] leading-snug pt-1">
-              Order Confirmed
+          </div>
+
+          <div className="space-y-2">
+            <h3
+              id="wallet-order-success-title"
+              className="text-2xl font-bold tracking-tight text-[#1A1A1A]"
+            >
+              Payment Successful
             </h3>
+            <p className="text-[14px] text-[#6B6B6B] leading-relaxed">
+              Your order{" "}
+              {props.orderNumber ? (
+                <span className="font-semibold text-[#8B6914]">
+                  #{props.orderNumber}
+                </span>
+              ) : null}{" "}
+              has been successfully placed and is being processed.
+            </p>
           </div>
-          <div className="mb-5 pl-12 text-[13px] text-[#6B6B6B] leading-relaxed">
-            Your order{" "}
-            {props.orderNumber ? (
-              <span className="font-semibold text-[#1A1A1A]">
-                #{props.orderNumber}
-              </span>
-            ) : null}{" "}
-            has been confirmed successfully.
+
+          <div className="rounded-2xl border border-[#F5EDD6] bg-[#FDFCFB] p-4 space-y-2 text-left">
+            <p className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A8A8A]">
+              Transaction Details
+            </p>
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="text-[#8A8A8A]">Status</span>
+              <span className="font-semibold text-emerald-600">Paid</span>
+            </div>
+            {props.paymentMethod && (
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#8A8A8A]">Payment Method</span>
+                <span className="font-semibold text-[#1A1A1A]">{props.paymentMethod}</span>
+              </div>
+            )}
           </div>
-          <div className="flex gap-2">
+
+          {headline && (
+            <div className="relative overflow-hidden rounded-2xl border-2 border-[#D4AF37]/85 bg-gradient-to-br from-[#0F0B03] via-[#1C1507] to-[#08241C] px-4 py-4 text-left text-white shadow-[0_12px_28px_rgba(140,95,12,0.28)]">
+              {!reducedMotion && <NaturalFireworks variant="card" />}
+              <div className="relative z-10 flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FDE047] via-[#F59E0B] to-[#D97706] text-[#1A1200]">
+                  <PartyPopper className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-bold leading-snug text-[#FFFBEB] break-words">
+                    {headline}
+                  </p>
+                  {props.campaignEligibility?.drawId != null && (
+                    <p className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#86EFAC]">
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                      Your entry is confirmed for Draw ID {props.campaignEligibility.drawId}.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="pt-1 space-y-2.5">
             <button
               type="button"
               onClick={props.onClose}
-              className="cursor-pointer flex-1 rounded-lg bg-[#8B6914] px-4 py-2 text-[12px] font-medium text-white transition hover:bg-[#7A5C10]"
+              className="cursor-pointer w-full flex items-center justify-center gap-2 rounded-2xl bg-[#1A1200] px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-black/10 transition hover:bg-[#2A1E00] active:scale-[0.98]"
             >
-              View Order History
+              <Package className="h-4 w-4" />
+              Track Your Order
+            </button>
+            <button
+              type="button"
+              onClick={props.onContinueShopping}
+              className="cursor-pointer w-full flex items-center justify-center gap-2 rounded-2xl border border-[#E8E0D5] bg-white px-5 py-3.5 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#FDFCFB] hover:border-[#8B6914]/30"
+            >
+              <ShoppingBag className="h-4 w-4 text-[#8B6914]" />
+              Continue Shopping
             </button>
           </div>
         </div>
@@ -1079,7 +1165,11 @@ const CartPage: React.FC = () => {
           patch({
             loadingCheckout: false,
             successModalOpen: true,
-            orderSuccess: { orderNumber },
+            orderSuccess: {
+              orderNumber,
+              paymentMethod: "OXYGOLD.AI Wallet",
+              campaignEligibility: res.data.campaignEligibility ?? null,
+            },
           });
         } else if (s.paymentMode === "CASHFREE") {
           patch({
@@ -1094,7 +1184,11 @@ const CartPage: React.FC = () => {
           patch({
             loadingCheckout: false,
             successModalOpen: true,
-            orderSuccess: { orderNumber },
+            orderSuccess: {
+              orderNumber,
+              paymentMethod: "OXYGOLD.AI Wallet",
+              campaignEligibility: res.data.campaignEligibility ?? null,
+            },
           });
         }
       }
@@ -1316,10 +1410,17 @@ const CartPage: React.FC = () => {
       <SuccessModal
         isOpen={s.successModalOpen}
         orderNumber={s.orderSuccess?.orderNumber ?? ""}
+        paymentMethod={s.orderSuccess?.paymentMethod}
+        campaignEligibility={s.orderSuccess?.campaignEligibility}
         onClose={() => {
           clearCart();
           patch({ successModalOpen: false });
           navigate(`/physical-gold/profile?tab=orders`);
+        }}
+        onContinueShopping={() => {
+          clearCart();
+          patch({ successModalOpen: false });
+          navigate("/physical-gold");
         }}
       />
       <ConfirmModal
