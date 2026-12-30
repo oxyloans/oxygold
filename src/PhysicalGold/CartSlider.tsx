@@ -24,6 +24,7 @@ import {
   ShoppingBag,
   Sparkles,
   Trash2,
+  Trophy,
   Wallet,
   X,
   ArrowLeft,
@@ -111,7 +112,9 @@ interface PageState {
   orderSuccess: {
     orderNumber: string;
     paymentMethod?: string;
+    entryCode?: string | null;
     campaignEligibility?: {
+      campaignId?: number;
       campaignName?: string;
       drawId?: number | string;
     } | null;
@@ -184,9 +187,12 @@ interface SuccessModalProps {
   isOpen: boolean;
   onClose: () => void;
   onContinueShopping: () => void;
+  onViewLuckyDraw?: (campaignId: number, drawId?: number | string | null) => void;
   orderNumber: string;
   paymentMethod?: string;
+  entryCode?: string | null;
   campaignEligibility?: {
+    campaignId?: number;
     campaignName?: string;
     drawId?: number | string;
   } | null;
@@ -331,7 +337,8 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
                   {props.campaignEligibility?.drawId != null && (
                     <p className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#86EFAC]">
                       <Sparkles className="h-3 w-3 shrink-0" />
-                      Your entry is confirmed for Draw ID {props.campaignEligibility.drawId}.
+                      Your entry is confirmed for Draw ID {props.campaignEligibility.drawId}
+                      {props.entryCode ? ` · Code: ${props.entryCode}` : "."}
                     </p>
                   )}
                 </div>
@@ -340,6 +347,21 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
           )}
 
           <div className="pt-1 space-y-2.5">
+            {props.campaignEligibility?.campaignId && props.onViewLuckyDraw && (
+              <button
+                type="button"
+                onClick={() =>
+                  props.onViewLuckyDraw!(
+                    props.campaignEligibility!.campaignId!,
+                    props.campaignEligibility!.drawId,
+                  )
+                }
+                className="cursor-pointer w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#8B6914] to-[#B8860B] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#8B6914]/25 transition hover:brightness-110 active:scale-[0.98]"
+              >
+                <Trophy className="h-4 w-4" />
+                View Lucky Draw
+              </button>
+            )}
             <button
               type="button"
               onClick={props.onClose}
@@ -1157,10 +1179,20 @@ const CartPage: React.FC = () => {
 
         if (effectivePaymentMode === "WALLET") {
           // The order response precedes the wallet post-commit eligibility update.
+          let confirmedEntry: Awaited<ReturnType<typeof confirmedCampaign>> | null = null;
           if (campaignsVisible && orderId && res.data.campaignEligibility) {
-            const entry = await confirmedCampaign(orderId, viewOrder);
-            showCampaignEntry(orderId, entry);
+            confirmedEntry = await confirmedCampaign(orderId, viewOrder);
           }
+          const eligibility = res.data.campaignEligibility
+            ? {
+                ...res.data.campaignEligibility,
+                campaignId:
+                  res.data.campaignEligibility.campaignId ?? confirmedEntry?.campaignId,
+                campaignName:
+                  res.data.campaignEligibility.campaignName ?? confirmedEntry?.campaignName,
+                drawId: res.data.campaignEligibility.drawId ?? confirmedEntry?.drawId,
+              }
+            : null;
           clearCart();
           patch({
             loadingCheckout: false,
@@ -1168,7 +1200,8 @@ const CartPage: React.FC = () => {
             orderSuccess: {
               orderNumber,
               paymentMethod: "OXYGOLD.AI Wallet",
-              campaignEligibility: res.data.campaignEligibility ?? null,
+              entryCode: confirmedEntry?.entryCode ?? null,
+              campaignEligibility: eligibility,
             },
           });
         } else if (s.paymentMode === "CASHFREE") {
@@ -1411,7 +1444,15 @@ const CartPage: React.FC = () => {
         isOpen={s.successModalOpen}
         orderNumber={s.orderSuccess?.orderNumber ?? ""}
         paymentMethod={s.orderSuccess?.paymentMethod}
+        entryCode={s.orderSuccess?.entryCode}
         campaignEligibility={s.orderSuccess?.campaignEligibility}
+        onViewLuckyDraw={(cid, drawId) => {
+          clearCart();
+          patch({ successModalOpen: false });
+          navigate(
+            `/physical-gold/campaigns/${cid}?view=draw${drawId ? `&drawId=${drawId}` : ""}`,
+          );
+        }}
         onClose={() => {
           clearCart();
           patch({ successModalOpen: false });
