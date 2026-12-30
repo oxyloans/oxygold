@@ -782,7 +782,11 @@ const ProfilePage: React.FC = () => {
             const hasUtr = Boolean(parsedUtr);
 
             if (!hasAmount || !hasUtr) {
-                throw new Error("Unable to read amount or UTR number from the image");
+                const missingFields = [
+                    !hasAmount ? "amount" : null,
+                    !hasUtr ? "UTR number" : null,
+                ].filter(Boolean);
+                throw new Error(`Unable to read ${missingFields.join(" and ")} from the image`);
             }
 
             setUtrForm((prev) => ({
