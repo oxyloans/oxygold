@@ -1,5 +1,6 @@
-﻿import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { analytics } from "../analytics";
 import { 
   ChevronLeft,
   ChevronRight, 
@@ -998,6 +999,9 @@ const PhysicalGoldPageNew: React.FC = () => {
           return response.data || response;
         };
         let data: any;
+        if (filters.q && filters.q.trim()) {
+          analytics.trackSearch(filters.q.trim(), selectedCategoryId);
+        }
         if (selectedSubCategoryId || (!subCategories.length && !isAll)) {
           data = await query(selectedSubCategoryId || selectedCategoryId, filters.page);
         } else {
@@ -1231,6 +1235,7 @@ const PhysicalGoldPageNew: React.FC = () => {
                             bannerSwipedRef.current = false;
                             return;
                           }
+                          analytics.trackBannerClick(`banner_${idx + 1}`, banner.alt, 'physical_gold_hero');
                           navigate(banner.targetPath!);
                         }}
                         aria-label={banner.alt}

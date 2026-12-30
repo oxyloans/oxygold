@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../Config";
+import { analytics } from "../analytics";
 let BASE_URL = API_BASE_URL+"/oxygold-api";
 
 interface TokenData {
@@ -246,6 +247,7 @@ class TokenManager {
     localStorage.removeItem('user');
     sessionStorage.removeItem('paymentSuccessData');
     if (!silent) {
+      analytics.trackLogout('user');
       // Clear any cached data that might be user-specific on logout
       sessionStorage.clear();
       window.dispatchEvent(new Event('userLoggedOut'));

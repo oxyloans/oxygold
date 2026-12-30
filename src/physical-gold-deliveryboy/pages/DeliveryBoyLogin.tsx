@@ -3,6 +3,7 @@ import { AlertCircle, Eye, EyeOff, LoaderCircle, LockKeyhole, Truck } from 'luci
 import { useNavigate } from 'react-router-dom';
 import adminGoldBg from '../../assets/admin_gold_bg.webp';
 import { deliveryBoyLogin, saveDeliveryBoySession } from '../services/deliveryBoyService';
+import { analytics } from '../../analytics';
 
 const DeliveryBoyLogin: React.FC = () => {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ const DeliveryBoyLogin: React.FC = () => {
     event?.preventDefault();
     setError('');
     if (!email.trim() || !password) {
+      analytics.trackFormValidationError('delivery_boy_login', 'credentials', 'missing_email_or_password');
       setError('Enter your registered email and password.');
       return;
     }
@@ -23,8 +25,10 @@ const DeliveryBoyLogin: React.FC = () => {
     try {
       const result = await deliveryBoyLogin(email.trim(), password);
       saveDeliveryBoySession(email.trim(), result);
+      analytics.trackLoginSuccess('password', 'delivery_boy', result?.data?.userId ?? result?.data?.id ?? null);
       navigate('/delivery-boy/dashboard', { replace: true });
     } catch (err: any) {
+      analytics.trackLoginFailure('password', err.message || 'login_failed', 'delivery_boy');
       setError(err.message || 'Sign in failed. Check your credentials and try again.');
     } finally {
       setLoading(false);

@@ -2,6 +2,7 @@ import React, { FormEvent, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { writeQuery } from "./physicalGoldService";
+import { analytics } from "../analytics";
 
 const getStoredUser = () => {
   try {
@@ -36,10 +37,12 @@ const AccountDeletionRequest: React.FC = () => {
       return;
     }
     if (!reason.trim()) {
+      analytics.trackFormValidationError("account_deletion", "reason", "missing_reason");
       setError("Please tell us why you want to close your account.");
       return;
     }
     if (!confirmed) {
+      analytics.trackFormValidationError("account_deletion", "confirmed", "not_confirmed");
       setError("Please confirm that you want to raise an account deletion request.");
       return;
     }
@@ -51,8 +54,10 @@ const AccountDeletionRequest: React.FC = () => {
         email,
         query: `Account Deletion Request\n\nReason: ${reason.trim()}`,
       });
+      analytics.trackFormSubmit("account_deletion", "success");
       setTicketId(response.randomTicketId || String(response.ticketId));
     } catch (requestError) {
+      analytics.trackFormSubmit("account_deletion", "failure");
       setError(requestError instanceof Error ? requestError.message : "Unable to submit your request. Please try again.");
     } finally {
       setIsSubmitting(false);

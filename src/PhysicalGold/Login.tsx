@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loginOrRegister } from './physicalGoldService';
 import adminGoldBg from '../assets/admin_gold_bg.webp';
+import { analytics } from '../analytics';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -23,7 +24,12 @@ const Login = () => {
 
   const handleSendOtp = async () => {
     setError('');
-    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) { setError('Enter a valid 10-digit mobile number'); return; }
+    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
+      analytics.trackFormValidationError('physical_gold_login', 'phone', 'invalid_mobile_number');
+      setError('Enter a valid 10-digit mobile number');
+      return;
+    }
+    analytics.trackOtpRequested('login', 'user');
     setLoading(true);
     try {
       const data = await loginOrRegister({
@@ -38,6 +44,7 @@ const Login = () => {
       setResendTimer(30);
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
     } catch (err: any) {
+      analytics.trackLoginFailure('otp', err.message || 'otp_send_failed', 'user');
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
@@ -62,11 +69,14 @@ const Login = () => {
       });
 
       localStorage.setItem('user', JSON.stringify({ phone, isLoggedIn: true, ...data }));
+      const uid = data?.data?.userId ?? data?.data?.id ?? data?.userId ?? null;
+      analytics.trackLoginSuccess('otp', 'user', uid);
       setSuccess(true);
       setTimeout(() => {
         navigate('/physical-gold');
       }, 1000);
     } catch (err: any) {
+      analytics.trackLoginFailure('otp', err.message || 'otp_verify_failed', 'user');
       setError(err.message || 'OTP verification failed. Please try again.');
     } finally {
       setLoading(false);

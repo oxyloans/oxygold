@@ -43,30 +43,7 @@
       })();
     </script>
 
-    <!-- Google tag (gtag.js) - deferred until user interaction or post-load idle -->
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
-      gtag('config', 'G-2XHEP551PX', { send_page_view: false });
-      (function () {
-        var loaded = false;
-        function loadGtag() {
-          if (loaded) return;
-          loaded = true;
-          var s = document.createElement('script');
-          s.async = true;
-          s.src = 'https://www.googletagmanager.com/gtag/js?id=G-2XHEP551PX';
-          document.head.appendChild(s);
-        }
-        ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(function (ev) {
-          window.addEventListener(ev, loadGtag, { once: true, passive: true });
-        });
-        window.addEventListener('load', function () {
-          setTimeout(loadGtag, 7500);
-        });
-      })();
-    </script>
+    <!-- Google Analytics 4 is initialized dynamically in production via src/analytics/ga4.ts -->
   </head>
   <body>
     <div id="root">

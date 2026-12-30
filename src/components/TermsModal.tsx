@@ -1,4 +1,5 @@
 import '../styles/TermsModal.css';
+import { useModalTracking } from '../analytics';
 
 interface TermsModalProps {
   isOpen: boolean;
@@ -7,6 +8,7 @@ interface TermsModalProps {
 }
 
 const TermsModal = ({ isOpen, onClose, flowType }: TermsModalProps) => {
+  useModalTracking(`terms_modal_${flowType}`, isOpen);
   if (!isOpen) return null;
 
   return (

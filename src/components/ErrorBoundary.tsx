@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import oxygoldLogo from '../assets/oxygoldlogo-wk.webp';
+import { analytics } from '../analytics';
 
 interface Props {
   children: ReactNode;
@@ -22,6 +23,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
+    analytics.trackError(error?.message || 'React ErrorBoundary error', true, 'ErrorBoundary');
 
     // If dynamic chunk loading failed (e.g. new deployment or stale tab), auto-reload once
     const isChunkError =

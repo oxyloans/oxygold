@@ -2,6 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { apiCall } from '../utils/tokenManager';
 import { API_BASE_URL } from '../Config';
+import { analytics } from '../analytics';
 
 const WEBHOOK_API = `${API_BASE_URL}/oxygold-api/digital-gold/payments/webhook`;
 
@@ -102,6 +103,18 @@ const PaymentSuccess = ({ transactionData: propData }: { transactionData?: any }
 
         if (status === 'SUCCESS') {
           setPaymentStatus('success');
+          analytics.trackPurchase({
+            transactionId: String(id),
+            value: totalAmount || subtotal || 0,
+            items: [{
+              item_id: 'digital_gold_24k',
+              item_name: '24K Digital Gold',
+              item_category: 'Digital Gold',
+              price: totalAmount || subtotal || 0,
+              quantity: 1,
+            }],
+            flowType: 'digital_gold',
+          });
           // Don't remove sessionStorage here - keep it for payment details page
           // sessionStorage.removeItem('paymentSuccessData');
           setIsLoading(false);
@@ -109,6 +122,7 @@ const PaymentSuccess = ({ transactionData: propData }: { transactionData?: any }
         }
         if (status === 'FAILED' || status === 'FAILURE' || status === 'CANCELLED') {
           setPaymentStatus('failure');
+          analytics.trackPaymentFailure(String(id), totalAmount || subtotal || 0, status, 'digital_gold');
           setIsLoading(false);
           return;
         }

@@ -560,6 +560,7 @@
 
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { analytics } from '../analytics';
 import { useGoldPrice } from '../context/GoldPriceContext';
 import { usePurchasePrice } from '../context/PurchaseContext';
 import { apiCall } from '../utils/tokenManager';
@@ -817,6 +818,11 @@ const BuyGold = ({ onDataPass, portfolioData }: BuyGoldProps) => {
       });
       if (!res.success) throw new Error(res.message || 'Preview failed');
       setPurchasePrice(lockedPrice);
+      analytics.trackDigitalGoldAction('buy_initiated', {
+        metal: 'gold',
+        grams: Number(recalculatedValues.grams || 0),
+        amount: Number(recalculatedValues.total || 0),
+      });
       navigate('/review-order', {
         state: {
           preview: res.data, buyMode, userId,

@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as partnerService from '../services/partnerService';
+import { analytics } from '../../analytics';
 
 const PartnerLogin = () => {
   const navigate = useNavigate();
@@ -21,7 +22,12 @@ const PartnerLogin = () => {
 
   const handleSendOtp = async () => {
     setError('');
-    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) { setError('Enter a valid 10-digit mobile number'); return; }
+    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
+      analytics.trackFormValidationError('partner_login', 'phone', 'invalid_mobile_number');
+      setError('Enter a valid 10-digit mobile number');
+      return;
+    }
+    analytics.trackOtpRequested('login', 'partner');
     setLoading(true);
     try {
       const data = await partnerService.loginOrRegister({
@@ -59,8 +65,10 @@ const PartnerLogin = () => {
       });
 
       localStorage.setItem('partner', JSON.stringify({ phone, isLoggedIn: true, ...data }));
+      analytics.trackLoginSuccess('otp', 'partner', data?.data?.userId ?? data?.userId ?? null);
       navigate('/partner/dashboard');
     } catch (err: any) {
+      analytics.trackLoginFailure('otp', err.message || 'otp_verify_failed', 'partner');
       setError(err.message || 'OTP verification failed. Please try again.');
     } finally {
       setLoading(false);

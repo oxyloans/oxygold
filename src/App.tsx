@@ -9,12 +9,7 @@ import { useCampaignVisibility } from './PhysicalGold/useCampaignVisibility';
 import oxygoldLogo from './assets/oxygoldlogo-wk.webp';
 import ErrorBoundary from './components/ErrorBoundary';
 import FloatingSocialLinks from './components/FloatingSocialLinks';
-
-declare global {
-  interface Window {
-    gtag?: (command: string, eventName: string, parameters?: Record<string, unknown>) => void;
-  }
-}
+import { AnalyticsProvider } from './analytics';
 
 // Robust lazy loading with automatic retry on chunk failure / new session
 const lazy = (importFn: () => Promise<any>) =>
@@ -204,17 +199,7 @@ function PageLoader() {
   );
 }
 
-function GoogleAnalyticsTracker() {
-  const location = useLocation();
-
-  useEffect(() => {
-    window.gtag?.('event', 'page_view', {
-      page_path: `${location.pathname}${location.search}${location.hash}`,
-    });
-  }, [location]);
-
-  return null;
-}
+// AnalyticsProvider handles GA4 initialization, SPA page_view, scroll, engagement & error tracking
 
 function AppContent() {
   const [transactionData, setTransactionData] = useState<any>(null);
@@ -447,7 +432,7 @@ function App() {
           <BrowserRouter>
             <CartProvider>
               <WishlistProvider>
-                <GoogleAnalyticsTracker />
+                <AnalyticsProvider />
                 <AppContent />
               </WishlistProvider>
             </CartProvider>

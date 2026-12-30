@@ -9,6 +9,7 @@ import React, {
   type ImgHTMLAttributes,
 } from "react";
 import axios from "axios";
+import { analytics } from "../analytics";
 import { notification } from "antd";
 import {
   Image,
@@ -365,6 +366,7 @@ const ImageCreation: React.FC = () => {
     prompt: string,
     messageHistory: { role: string; content: string; isImage?: boolean }[],
   ) => {
+    analytics.trackAiFeatureUsage("image_creation", "generate_image");
     const response = await axios.post(
       `${API_BASE_URL}/student-service/user/chat1`,
       messageHistory,

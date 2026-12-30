@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { analytics } from '../analytics';
 import { useGoldPrice } from '../context/GoldPriceContext';
 import { usePurchasePrice } from '../context/PurchaseContext';
 import { apiCall } from '../utils/tokenManager';
@@ -155,7 +156,11 @@ const SellGold = ({ onDataPass }: SellGoldProps) => {
       const finalGrams = previewData.grams;
       const finalSellingPrice = previewData.pergramSellingPrice;
       const gst = previewData.gst || 0;
-      
+      analytics.trackDigitalGoldAction('sell_initiated', {
+        metal: 'gold',
+        grams: Number(finalGrams || 0),
+        amount: Number(finalAmount || 0),
+      });
       navigate('/sell-summary', {
         state: {
           amount: finalAmount, 

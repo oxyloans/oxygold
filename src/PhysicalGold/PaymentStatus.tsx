@@ -1,6 +1,7 @@
 import { claimEntryNotice, confirmedCampaign } from "./campaignEntryNotice";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { analytics } from "../analytics";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, XCircle, Clock, Package, ShoppingBag, ArrowLeft, PartyPopper, Sparkles } from "lucide-react";
 import {
@@ -67,6 +68,12 @@ const PaymentStatusPage: React.FC = () => {
                     setCampaignEligibility(null);
                     clearCampaignCheckoutContext();
                     setStatus("SUCCESS");
+                    analytics.trackPurchase({
+                        transactionId: String(urlOrderNumber || generationId),
+                        value: 0,
+                        items: [{ item_id: String(generationId), item_name: "Physical Gold Order" }],
+                        flowType: "physical_gold",
+                    });
 
                     if (!campaignsVisible) return;
                     const entry = await confirmedCampaign(generationId, viewOrder, undefined, () => cancelled);
@@ -90,10 +97,12 @@ const PaymentStatusPage: React.FC = () => {
                     clearCampaignCheckoutContext();
                     clearLastCampaignOrder();
                     setStatus("FAILED");
+                    analytics.trackPaymentFailure(String(orderId), 0, paymentStatus || "payment_failed", "physical_gold");
                 }
             } catch (err) {
                 console.error("Payment verification failed:", err);
                 setStatus("FAILED");
+                analytics.trackPaymentFailure(String(orderId), 0, "verification_error", "physical_gold");
             }
         };
 
@@ -106,6 +115,7 @@ const PaymentStatusPage: React.FC = () => {
         try {
             const res = await getInvoicePdfUrl(orderNumber);
             await downloadInvoiceFromResponse(res);
+            analytics.trackFileDownload(`invoice_${orderNumber}.pdf`, 'pdf', 'payment_status');
         } catch (err) {
             console.error(err);
         }

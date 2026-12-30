@@ -9,6 +9,7 @@ import { confirmedCampaign } from "./campaignEntryNotice";
 import { showCampaignEntry } from "./showCampaignEntry";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { analytics } from "../analytics";
 import { getCashfreeMode, canViewCampaigns } from "../Config";
 import { useCampaignVisibility } from "./useCampaignVisibility";
 import {
@@ -1024,6 +1025,17 @@ const CartPage: React.FC = () => {
       if (campaignCtx) {
         await confirmCampaignAvailability(campaignCtx.campaignId, fetchCampaignDetail);
       }
+
+      const gaItems = cartItems.map((ci) => ({
+        item_id: String(ci.product.id),
+        item_name: ci.product.productName,
+        item_category: ci.product.categoryName,
+        item_variant: `${ci.variant.purity || ""} ${ci.variant.weight || ""}g`.trim(),
+        price: Number(ci.variant.price || 0),
+        quantity: ci.quantity,
+      }));
+      analytics.trackBeginCheckout(totalPayableAmount, gaItems, appliedCoupon?.couponCode, "physical_gold");
+      analytics.trackAddPaymentInfo(totalPayableAmount, String(effectivePaymentMode), gaItems, "physical_gold");
 
       const res = await createOrder({
         userId,

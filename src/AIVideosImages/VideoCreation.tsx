@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import axios from "axios";
+import { analytics } from "../analytics";
 import { notification } from "antd";
 import {
   Video,
@@ -70,6 +71,7 @@ const VideoCreationPage: React.FC = () => {
     }
 
     try {
+      analytics.trackAiFeatureUsage("video_creation", "generate_video");
       const response = await axios.post(
         `${BASE_URL}/ai-service/agent/createVideo`,
         { prompt },

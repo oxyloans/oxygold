@@ -7,6 +7,7 @@ import React, {
   useRef,
 } from "react";
 import { useLocation } from "react-router-dom";
+import { analytics } from "../analytics";
 import {
   PhysicalGoldProduct,
   ProductVariant,
@@ -376,6 +377,14 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         });
         const refreshed = await refreshCart();
         if (refreshed) {
+          analytics.trackAddToCart({
+            item_id: String(product.id),
+            item_name: product.productName,
+            item_category: product.categoryName,
+            item_variant: `${variant.purity || ''} ${variant.weight || ''}g`.trim(),
+            price: Number(variant.price || 0),
+            quantity: 1,
+          });
           setCartNotification({
             message:
               response?.message ||
@@ -506,6 +515,15 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       const item = cartItems.find((i) => i.variant.id === variantId);
       if (!item) return;
 
+      analytics.trackRemoveFromCart({
+        item_id: String(item.product.id),
+        item_name: item.product.productName,
+        item_category: item.product.categoryName,
+        item_variant: `${item.variant.purity || ''} ${item.variant.weight || ''}g`.trim(),
+        price: Number(item.variant.price || 0),
+        quantity: item.quantity,
+      });
+
       const newItems = cartItems.filter((i) => i.variant.id !== variantId);
       applyOptimisticCart(newItems);
 
@@ -570,6 +588,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       const result = await applyCouponApi(code);
       setAppliedCoupon(result);
       setCouponDiscountAmount(Number(result.discountAmount || 0));
+      analytics.trackButtonClick('apply_coupon', 'cart', { coupon_code: result.couponCode, discount_amount: Number(result.discountAmount || 0) });
       setCartNotification({
         message:
           result.message ||
@@ -583,6 +602,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const removeAppliedCoupon = useCallback(() => {
+    analytics.trackButtonClick('remove_coupon', 'cart');
     setAppliedCoupon(null);
     setCouponDiscountAmount(0);
     setCartNotification({ message: "Coupon removed.", type: "success" });

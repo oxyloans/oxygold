@@ -2018,6 +2018,7 @@ export const exportOrdersPDF = async (filters?: {
 
 export type ApplyTo = "ALL" | "CATEGORY";
 export type DiscountType = "PERCENTAGE" | "FIXED";
+export type CouponVisibility = "PUBLIC" | "HIDDEN";
 
 export interface CouponPayload {
   code: string;
@@ -2034,6 +2035,7 @@ export interface CouponPayload {
   usageLimit: number;
   usageLimitPerUser: number;
   active: boolean;
+  visibility?: CouponVisibility;
 }
 
 export interface CouponData extends CouponPayload {

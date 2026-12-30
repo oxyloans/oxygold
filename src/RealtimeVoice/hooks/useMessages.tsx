@@ -2,6 +2,7 @@ import { useCallback, useState, useEffect } from "react";
 // import BASE_URL from "../../Config";
 import { Message } from "../types/types";
 import axios from "axios";
+import { analytics } from "../../analytics";
 import { LanguageConfig, ChatMessage } from "../types/types";
 import { useLocation, useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../../Config";
@@ -280,7 +281,7 @@ export const useMessages = ({
 
       formData.append("prompt", userPrompt);
       if (threadId) formData.append("threadId", threadId);
-
+      analytics.trackAiFeatureUsage("voice_assistant", "send_message");
       const response = await axios.post(
         `${BASE_URL}/student-service/user/chat-with-files`,
         formData,

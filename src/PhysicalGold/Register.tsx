@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loginOrRegister, createRole } from './physicalGoldService';
+import { analytics } from '../analytics';
 
 const Register = () => {
   const navigate = useNavigate();
@@ -24,7 +25,12 @@ const Register = () => {
 
   const handleSendOtp = async () => {
     setError('');
-    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) { setError('Enter a valid 10-digit mobile number'); return; }
+    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
+      analytics.trackFormValidationError('physical_gold_register', 'phone', 'invalid_mobile_number');
+      setError('Enter a valid 10-digit mobile number');
+      return;
+    }
+    analytics.trackOtpRequested('register', 'user');
     setLoading(true);
     try {
       const data = await loginOrRegister({
@@ -43,6 +49,7 @@ const Register = () => {
       setResendTimer(30);
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
     } catch (err: any) {
+      analytics.trackSignUpFailure('otp', err.message || 'otp_send_failed', 'user');
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
@@ -82,11 +89,14 @@ const Register = () => {
         // We might still proceed if user is already registered or role exists
       }
 
+      const uid = data?.data?.userId ?? data?.data?.id ?? data?.userId ?? null;
+      analytics.trackSignUpSuccess('otp', 'user', uid);
       setSuccess(true);
       setTimeout(() => {
         navigate('/physical-gold');
       }, 1000);
     } catch (err: any) {
+      analytics.trackSignUpFailure('otp', err.message || 'otp_verify_failed', 'user');
       setError(err.message || 'Verification failed. Please try again.');
     } finally {
       setLoading(false);

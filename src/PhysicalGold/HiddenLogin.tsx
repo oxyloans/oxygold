@@ -3,6 +3,7 @@ import { AlertCircle, ArrowRight, Eye, EyeOff, LoaderCircle, ShieldCheck, Smartp
 import { useNavigate } from 'react-router-dom';
 import { hiddenLogin } from './physicalGoldService';
 import adminGoldBg from '../assets/admin_gold_bg.webp';
+import { analytics } from '../analytics';
 
 type FieldErrors = { mobileNumber?: string; password?: string };
 
@@ -24,10 +25,12 @@ const HiddenLogin = () => {
         setFieldErrors({});
 
         if (!/^[6-9]\d{9}$/.test(normalizedNumber) || /^(\d)\1{9}$/.test(normalizedNumber)) {
+            analytics.trackFormValidationError('hidden_login', 'mobileNumber', 'invalid_mobile_number');
             setFieldErrors({ mobileNumber: 'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.' });
             return;
         }
         if (!password) {
+            analytics.trackFormValidationError('hidden_login', 'password', 'missing_password');
             setFieldErrors({ password: 'Enter the admin access password.' });
             return;
         }
@@ -44,8 +47,11 @@ const HiddenLogin = () => {
                     phone: normalizedNumber,
                 }),
             );
+            const userId = result?.data?.userId ?? result?.data?.id ?? null;
+            analytics.trackLoginSuccess('hidden_login', 'user', userId);
             navigate('/physical-gold', { replace: true });
         } catch (err: any) {
+            analytics.trackLoginFailure('hidden_login', err.message || 'login_failed', 'user');
             setError(err.message || 'Unable to sign in. Please try again.');
         } finally {
             setLoading(false);

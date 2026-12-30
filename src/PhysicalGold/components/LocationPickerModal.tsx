@@ -3,6 +3,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { ArrowLeft, Search, X, MapPin, Loader2, Crosshair, Navigation, Plus, Minus, ArrowRight } from "lucide-react";
 import { FaLocationCrosshairs } from "react-icons/fa6";
+import { useModalTracking } from "../../analytics";
 
 // Fix for Leaflet default marker icons in bundlers
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -48,6 +49,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
     initialAddress,
     googleApiKey = GOOGLE_API_KEY_DEFAULT,
 }) => {
+    useModalTracking("location_picker_modal", isOpen);
     const mapContainerRef = useRef<HTMLDivElement | null>(null);
     const mapInstanceRef = useRef<L.Map | null>(null);
 

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../Config';
 
 import { registrationSource, clearRegistrationSource } from '../utils/registrationSource';
+import { analytics } from '../analytics';
 const API_AUTH = `${API_BASE_URL}/oxygold-api/auth/userLoginOrRegister`;
 const API_ROLE = `${API_BASE_URL}/oxygold-api/auth/createRole`;
 
@@ -28,7 +29,12 @@ const Register = () => {
 
   const handleSendOtp = async () => {
     setError('');
-    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) { setError('Enter a valid 10-digit mobile number'); return; }
+    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
+      analytics.trackFormValidationError('register', 'phone', 'invalid_mobile_number');
+      setError('Enter a valid 10-digit mobile number');
+      return;
+    }
+    analytics.trackOtpRequested('register', 'user');
     setLoading(true);
     try {
       const res = await fetch(API_AUTH, {
@@ -55,6 +61,7 @@ const Register = () => {
       setResendTimer(30);
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
     } catch (err: any) {
+      analytics.trackSignUpFailure('otp', err.message || 'otp_send_failed', 'user');
       setError(err.message);
     } finally {
       setLoading(false);
@@ -65,7 +72,11 @@ const Register = () => {
     if (loading || showSuccess) return;
     setError('');
     const otpValue = typeof customOtp === 'string' ? customOtp : otp.join('');
-    if (otpValue.length < 6) { setError('Enter the 6-digit OTP'); return; }
+    if (otpValue.length < 6) {
+      analytics.trackFormValidationError('register', 'otp', 'incomplete_otp');
+      setError('Enter the 6-digit OTP');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(API_AUTH, {
@@ -88,9 +99,12 @@ const Register = () => {
         data?.token || data?.data?.token || data?.result?.token ||
         data?.accessToken || data?.data?.accessToken || '';
       localStorage.setItem('user', JSON.stringify({ phone, isLoggedIn: true, token, role: selectedRole }));
+      const regUserId = data?.userId ?? data?.data?.userId ?? data?.id ?? data?.data?.id ?? null;
+      analytics.trackSignUpSuccess('otp', 'user', regUserId);
       setShowSuccess(true);
       setTimeout(() => { navigate('/login'); }, 3000);
     } catch (err: any) {
+      analytics.trackSignUpFailure('otp', err.message || 'otp_verify_failed', 'user');
       setError(err.message || 'Verification failed. Please try again.');
     } finally {
       setLoading(false);

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, LockKeyhole, Mail, Megaphone, ShieldCheck } from 'lucide-react';
 import * as adminService from '../services/adminService';
+import { analytics } from '../../analytics';
 import adminGoldBg from '../../assets/admin_gold_bg.webp';
 import oxygoldLogoWk from '../../assets/oxygoldlogo-wk.webp';
 import oxygoldLogoBk from '../../assets/oxygoldlogo-bk.webp';
@@ -24,6 +25,7 @@ const AdminLogin = () => {
     setError('');
 
     if (!email.trim() || !password) {
+      analytics.trackFormValidationError('admin_login', 'credentials', 'missing_email_or_password');
       setError('Please enter both email and password.');
       return;
     }
@@ -63,10 +65,12 @@ const AdminLogin = () => {
           role: resolvedRole,
         }),
       );
+      analytics.trackLoginSuccess('password', 'admin', data?.data?.userId ?? data?.data?.id ?? null);
       navigate(loginRole === 'ADMIN' ? '/admin/dashboard' : '/campaign-admin/dashboard', {
         replace: true,
       });
     } catch (err) {
+      analytics.trackLoginFailure('password', err instanceof Error ? err.message : 'login_failed', 'admin');
       setError(err instanceof Error ? err.message : 'Login failed. Please try again.');
     } finally {
       setLoading(false);

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { X, Download, RefreshCw, AlertCircle, Loader2, Upload } from "lucide-react";
+import { useModalTracking } from "../../analytics";
 
 interface VirtualTryOnModalProps {
   isOpen: boolean;
@@ -22,6 +23,7 @@ const VirtualTryOnModal: React.FC<VirtualTryOnModalProps> = ({
   productImage,
   userImage,
 }) => {
+  useModalTracking("virtual_try_on_modal", isOpen);
   // Prevent background scrolling when modal is open
   useEffect(() => {
     if (isOpen) {

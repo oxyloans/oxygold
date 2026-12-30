@@ -1,3 +1,5 @@
+import { analytics } from '../analytics';
+
 // Authentication utility functions
 export const requireAuth = () => {
   const userData = localStorage.getItem('user');
@@ -48,6 +50,7 @@ export const isUserLoggedIn = () => {
 };
 
 export const logout = () => {
+  analytics.trackLogout('user');
   localStorage.removeItem('user');
   window.location.href = '/login';
 };

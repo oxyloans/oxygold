@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { analytics } from "../analytics";
 import {
   Heart,
   ShoppingCart,
@@ -408,6 +409,14 @@ const ProductDetailsPage: React.FC = () => {
         setSelectedPurity(activeVariants[0].purity);
         setSelectedWeight(activeVariants[0].weight.toString());
         setSelectedSize(activeVariants[0].size || "");
+        analytics.trackViewItem({
+          item_id: String(p.id),
+          item_name: p.productName,
+          item_category: p.categoryName,
+          item_variant: `${activeVariants[0].purity || ""} ${activeVariants[0].weight || ""}g`.trim(),
+          price: Number(activeVariants[0].price || 0),
+          quantity: 1,
+        });
 
         loadReviews(0);
 

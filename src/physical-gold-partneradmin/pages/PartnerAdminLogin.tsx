@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { partnerAdminLogin } from "../services/partnerAdminService";
+import { analytics } from "../../analytics";
 import { Lock, Mail, Eye, EyeOff, ShieldCheck, ArrowRight, Loader2, AlertCircle } from "lucide-react";
 import oxygoldLogo from "../../assets/oxygoldlogo-bk.webp";
 
@@ -42,12 +43,15 @@ export const PartnerAdminLogin: React.FC = () => {
       const res = await partnerAdminLogin(trimmedEmail, password, "PARTNER");
 
       if (res.success && res.data?.accessToken) {
+        analytics.trackLoginSuccess("password", "partner_admin", res.data?.userId ?? res.data?.id ?? null);
         navigate("/partner-admin/products", { replace: true });
       } else {
+        analytics.trackLoginFailure("password", res.message || "invalid_credentials", "partner_admin");
         setErrorMsg(res.message || "Invalid credentials or unauthorized partner login.");
       }
     } catch (err: any) {
       console.error("[PartnerAdminLogin] Login submission error:", err);
+      analytics.trackLoginFailure("password", err?.message || "network_error", "partner_admin");
       setErrorMsg("Failed to log in. Please check your network connection and try again.");
     } finally {
       setLoading(false);

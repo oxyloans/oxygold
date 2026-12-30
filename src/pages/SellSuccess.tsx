@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getCurrentUser } from '../utils/userUtils';
+import { analytics } from '../analytics';
 
 const SellSuccess = () => {
   const navigate = useNavigate();
@@ -14,6 +16,26 @@ const SellSuccess = () => {
   const { transactionId, amount, grams, sellRate, paymentStatus, pergramSellingPrice } = sellData;
   const finalSellRate = pergramSellingPrice || sellRate;
   const isPaymentFailed = paymentStatus === 'FAILED' || paymentStatus === 'UNKNOWN';
+
+  useEffect(() => {
+    if (!sellData) return;
+    if (isPaymentFailed) {
+      analytics.trackDigitalGoldAction('sell_failure', {
+        metal: 'gold',
+        grams: Number(grams || 0),
+        amount: Number(amount || 0),
+        transactionId: String(transactionId || ''),
+        reason: String(paymentStatus || 'FAILED'),
+      });
+    } else {
+      analytics.trackDigitalGoldAction('sell_success', {
+        metal: 'gold',
+        grams: Number(grams || 0),
+        amount: Number(amount || 0),
+        transactionId: String(transactionId || ''),
+      });
+    }
+  }, [sellData, isPaymentFailed, grams, amount, transactionId, paymentStatus]);
   const timestamp = new Date().toLocaleString('en-IN', {
     day: '2-digit', month: 'short', year: 'numeric',
     hour: '2-digit', minute: '2-digit', hour12: true

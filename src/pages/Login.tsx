@@ -7,6 +7,7 @@ import { useWishlist } from '../PhysicalGold/WishlistContext';
 
 import { clearRegistrationSource } from '../utils/registrationSource';
 import { saveTestLoginTypeFromSearch } from '../utils/testSession';
+import { analytics } from '../analytics';
 const API = `${API_BASE_URL}/oxygold-api/auth/userLoginOrRegister`;
 
 const Login = () => {
@@ -93,9 +94,11 @@ const Login = () => {
   const handleSendOtp = async () => {
     setError('');
     if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
+      analytics.trackFormValidationError('login', 'phone', 'invalid_mobile_number');
       setError('Enter a valid 10-digit mobile number');
       return;
     }
+    analytics.trackOtpRequested('login', 'user');
     setLoading(true);
     try {
       const res = await fetch(API, {
@@ -118,6 +121,7 @@ const Login = () => {
       setResendTimer(30);
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
     } catch (err: any) {
+      analytics.trackLoginFailure('otp', err.message || 'otp_send_failed', 'user');
       setError(err.message || 'Something went wrong. Please try again.');
     } finally {
       setLoading(false);
@@ -129,7 +133,11 @@ const Login = () => {
 
     setError('');
     const otpValue = typeof customOtp === 'string' ? customOtp : otp.join('');
-    if (otpValue.length < 6) { setError('Enter the 6-digit OTP'); return; }
+    if (otpValue.length < 6) {
+      analytics.trackFormValidationError('login', 'otp', 'incomplete_otp');
+      setError('Enter the 6-digit OTP');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(API, {
@@ -175,6 +183,7 @@ const Login = () => {
       }
 
       saveTestLoginTypeFromSearch(location.search);
+      analytics.trackLoginSuccess('otp', 'user', userId);
       setShowSuccess(true);
 
       setTimeout(() => {
@@ -189,6 +198,7 @@ const Login = () => {
       // delay or block navigation after successful OTP verification.
       void Promise.allSettled([refreshCart(), refreshWishlist()]);
     } catch (err: any) {
+      analytics.trackLoginFailure('otp', err.message || 'otp_verify_failed', 'user');
       setError(err.message || 'OTP verification failed. Please try again.');
     } finally {
       setLoading(false);
