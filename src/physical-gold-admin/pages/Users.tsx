@@ -9,13 +9,22 @@ import {
   Users as UsersIcon,
   ShieldCheck,
   FlaskConical,
+  Pencil,
+  AlertCircle,
 } from 'lucide-react';
 import Table from '../components/ui/Table';
 import Pagination from '../components/ui/Pagination';
 import Modal from '../components/ui/Modal';
 import Button from '../components/ui/Button';
 import Toast from '../../PhysicalGold/components/Toast';
-import { fetchUtmSources, fetchUsersByUtmSource, viewAllUsers, updateTestUserStatus } from '../services/adminService';
+import {
+  fetchUtmSources,
+  fetchUsersByUtmSource,
+  viewAllUsers,
+  updateTestUserStatus,
+  updateAdminUserDetails,
+  type UpdateAdminUserDetailsPayload,
+} from '../services/adminService';
 
 interface UserData {
   userId: number;
@@ -24,12 +33,28 @@ interface UserData {
   email: string | null;
   phoneNumber: string;
   alternativeNumber: string | null;
+  alternateNumber?: string | null;
   whatsappNumber: string | null;
+  whatsAppNumber?: string | null;
+  pancard?: string | null;
+  panNumber?: string | null;
+  status?: string | null;
+  mobileNumberVerified?: boolean | null;
   gender: string | null;
   dob: string | null;
   createdAt: string | null;
   profileImageUrl: string | null;
   testUser?: boolean;
+}
+
+interface EditUserFormState {
+  status: 'ACTIVE' | 'INACTIVE';
+  email: string;
+  pancard: string;
+  phoneNumber: string;
+  whatsAppNumber: string;
+  alternateNumber: string;
+  mobileNumberVerified: boolean;
 }
 
 const Users: React.FC = () => {
@@ -52,6 +77,30 @@ const Users: React.FC = () => {
       open: false,
       user: null,
     });
+    const [usersRefreshKey, setUsersRefreshKey] = useState(0);
+
+    // Edit Customer Details modal states
+    const [editModal, setEditModal] = useState<{
+      open: boolean;
+      user: UserData | null;
+      initial: EditUserFormState | null;
+      form: EditUserFormState;
+    }>({
+      open: false,
+      user: null,
+      initial: null,
+      form: {
+        status: 'ACTIVE',
+        email: '',
+        pancard: '',
+        phoneNumber: '',
+        whatsAppNumber: '',
+        alternateNumber: '',
+        mobileNumberVerified: false,
+      },
+    });
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [editError, setEditError] = useState('');
     const [toast, setToast] = useState<{
       message: string;
       type: 'success' | 'error' | 'warning' | 'info';
@@ -97,7 +146,7 @@ const Users: React.FC = () => {
             if (active) setLoading(false);
         });
         return () => { active = false; };
-    }, [source, serverPage, serverName, serverPhone]);
+    }, [source, serverPage, serverName, serverPhone, usersRefreshKey]);
 
     const matches = React.useMemo(() => {
         if (!source || !query) return rows;
@@ -126,6 +175,85 @@ const Users: React.FC = () => {
         if (!value) {
             setCurrentPage(0);
             setQuery('');
+        }
+    };
+
+    const openEditModal = (user: UserData) => {
+        const initial: EditUserFormState = {
+            status: String(user.status ?? '').trim().toUpperCase() === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+            email: (user.email ?? '').trim(),
+            pancard: (user.pancard ?? user.panNumber ?? '').trim().toUpperCase(),
+            phoneNumber: (user.phoneNumber ?? '').trim(),
+            whatsAppNumber: (user.whatsAppNumber ?? user.whatsappNumber ?? '').trim(),
+            alternateNumber: (user.alternateNumber ?? user.alternativeNumber ?? '').trim(),
+            mobileNumberVerified: Boolean(user.mobileNumberVerified),
+        };
+        setEditError('');
+        setEditModal({
+            open: true,
+            user,
+            initial,
+            form: { ...initial },
+        });
+    };
+
+    const handleSaveCustomerDetails = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!editModal.user || !editModal.initial) return;
+        setEditError('');
+
+        const { form, initial } = editModal;
+        const payload: UpdateAdminUserDetailsPayload = {};
+
+        if (form.status !== initial.status) {
+            payload.status = form.status;
+        }
+        const trimmedEmail = form.email.trim();
+        if (trimmedEmail !== initial.email) {
+            payload.email = trimmedEmail;
+        }
+        const normalizedPan = form.pancard.trim().toUpperCase();
+        if (normalizedPan !== initial.pancard) {
+            payload.pancard = normalizedPan;
+        }
+        const trimmedPhone = form.phoneNumber.trim();
+        if (trimmedPhone !== initial.phoneNumber) {
+            payload.phoneNumber = trimmedPhone;
+        }
+        const trimmedWhatsapp = form.whatsAppNumber.trim();
+        if (trimmedWhatsapp !== initial.whatsAppNumber) {
+            payload.whatsAppNumber = trimmedWhatsapp;
+        }
+        const trimmedAlternate = form.alternateNumber.trim();
+        if (trimmedAlternate !== initial.alternateNumber) {
+            payload.alternateNumber = trimmedAlternate;
+        }
+        if (
+            form.mobileNumberVerified !== initial.mobileNumberVerified &&
+            !(initial.mobileNumberVerified === false && form.mobileNumberVerified === true)
+        ) {
+            payload.mobileNumberVerified = form.mobileNumberVerified;
+        }
+
+        if (Object.keys(payload).length === 0) {
+            setEditError('No changes detected to update.');
+            return;
+        }
+
+        setSavingEdit(true);
+        try {
+            const res = await updateAdminUserDetails(editModal.user.userId, payload);
+            setToast({
+                message: res?.message || 'User details updated successfully',
+                type: 'success',
+            });
+            setEditModal((prev) => ({ ...prev, open: false, user: null, initial: null }));
+            setUsersRefreshKey((k) => k + 1);
+        } catch (err: any) {
+            const msg = err?.message || 'Failed to update customer details';
+            setEditError(msg);
+        } finally {
+            setSavingEdit(false);
         }
     };
 
@@ -300,14 +428,22 @@ const Users: React.FC = () => {
       {
         header: "Action",
         key: "action",
-        width: "160px",
+        width: "240px",
         align: "center",
         render: (_: any, item: UserData) => {
           const isTest = Boolean(item.testUser);
           const isUpdating = updatingUserId === item.userId;
 
           return (
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => openEditModal(item)}
+                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-all cursor-pointer"
+              >
+                <Pencil size={11} className="text-slate-500 shrink-0" />
+                <span>Edit Details</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setConfirmModal({ open: true, user: item })}
@@ -707,6 +843,182 @@ const Users: React.FC = () => {
                 </div>
               )}
             </div>
+          </Modal>
+        )}
+
+        {/* Edit Customer Details Modal */}
+        {editModal.open && editModal.user && (
+          <Modal
+            isOpen={editModal.open}
+            onClose={() => !savingEdit && setEditModal((prev) => ({ ...prev, open: false, user: null, initial: null }))}
+            title={`Edit Customer Details (#${editModal.user.userId})`}
+            size="md"
+            footer={
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={savingEdit}
+                  onClick={() => setEditModal((prev) => ({ ...prev, open: false, user: null, initial: null }))}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isLoading={savingEdit}
+                  onClick={handleSaveCustomerDetails}
+                >
+                  Save Changes
+                </Button>
+              </div>
+            }
+          >
+            <form onSubmit={handleSaveCustomerDetails} className="space-y-3.5 text-slate-700">
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-100 text-xs flex items-center justify-between">
+                <div>
+                  <span className="font-semibold text-slate-500">Customer:</span>{' '}
+                  <span className="font-bold text-slate-800">
+                    {editModal.user.firstName || ''} {editModal.user.lastName || ''}
+                    {!editModal.user.firstName && !editModal.user.lastName && 'No Name'}
+                  </span>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500">Only modified fields are sent</span>
+              </div>
+
+              {editError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-start gap-2" role="alert">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-rose-600" />
+                  <span>{editError}</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block text-xs font-semibold text-slate-600">
+                  Status
+                  <select
+                    value={editModal.form.status}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, status: e.target.value as 'ACTIVE' | 'INACTIVE' },
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
+                  >
+                    <option value="ACTIVE">ACTIVE</option>
+                    <option value="INACTIVE">INACTIVE</option>
+                  </select>
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  Email
+                  <input
+                    type="email"
+                    value={editModal.form.email}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, email: e.target.value },
+                      }))
+                    }
+                    placeholder="customer@example.com"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  PAN Card
+                  <input
+                    type="text"
+                    maxLength={10}
+                    value={editModal.form.pancard}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, pancard: e.target.value.toUpperCase() },
+                      }))
+                    }
+                    placeholder="ABCDE1234F"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 uppercase outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  Phone Number
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={editModal.form.phoneNumber}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, phoneNumber: e.target.value.replace(/\D/g, '') },
+                      }))
+                    }
+                    placeholder="9876543210"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  WhatsApp Number
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={editModal.form.whatsAppNumber}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, whatsAppNumber: e.target.value.replace(/\D/g, '') },
+                      }))
+                    }
+                    placeholder="9876543210"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label className="block text-xs font-semibold text-slate-600">
+                  Alternate Number
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={editModal.form.alternateNumber}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, alternateNumber: e.target.value.replace(/\D/g, '') },
+                      }))
+                    }
+                    placeholder="9123456780"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-emerald-500"
+                  />
+                </label>
+              </div>
+
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editModal.form.mobileNumberVerified}
+                    disabled={editModal.initial?.mobileNumberVerified === false}
+                    onChange={(e) =>
+                      setEditModal((prev) => ({
+                        ...prev,
+                        form: { ...prev.form, mobileNumberVerified: e.target.checked },
+                      }))
+                    }
+                    className="rounded border-slate-300 text-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                  />
+                  <span>Mobile Number Verified</span>
+                </label>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  {editModal.initial?.mobileNumberVerified === false
+                    ? 'Mobile verification cannot be manually enabled here without an authorized verification process.'
+                    : 'Changing mobile number, WhatsApp number, or PAN resets its corresponding verification status.'}
+                </p>
+              </div>
+            </form>
           </Modal>
         )}
 

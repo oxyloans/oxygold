@@ -92,7 +92,10 @@ const Login = () => {
 
   const handleSendOtp = async () => {
     setError('');
-    if (!/^[6-9]\d{9}$/.test(phone)) { setError('Enter a valid 10-digit mobile number'); return; }
+    if (!/^[6-9]\d{9}$/.test(phone) || /^(\d)\1{9}$/.test(phone)) {
+      setError('Enter a valid 10-digit mobile number');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(API, {

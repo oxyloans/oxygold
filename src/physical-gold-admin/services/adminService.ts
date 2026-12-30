@@ -1805,6 +1805,38 @@ export const updateTestUserStatus = async (
   return response.json();
 };
 
+export interface UpdateAdminUserDetailsPayload {
+  status?: "ACTIVE" | "INACTIVE";
+  email?: string;
+  pancard?: string;
+  phoneNumber?: string;
+  whatsAppNumber?: string;
+  alternateNumber?: string;
+  mobileNumberVerified?: boolean;
+}
+
+export const updateAdminUserDetails = async (
+  userId: number,
+  payload: UpdateAdminUserDetailsPayload,
+) => {
+  const response = await adminAuthenticatedFetch(
+    `${BASE_URL}/auth/admin/users/${userId}/details`,
+    {
+      method: "PATCH",
+      headers: {
+        accept: "*/*",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success === false) {
+    throw new Error(data?.message || data?.error || "Failed to update customer details");
+  }
+  return data;
+};
+
 // -- Helpdesk API --
 
 export interface UserPendingQuery {

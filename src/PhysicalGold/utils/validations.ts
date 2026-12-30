@@ -10,9 +10,8 @@ export const validateEmail = (email: string): boolean => {
 
 export const validateMobileNumber = (mobile: string): boolean => {
   if (!mobile) return false;
-  // Indian mobile number: 10 digits starting with 6-9
-  const mobileRegex = /^[6-9]\d{9}$/;
-  return mobileRegex.test(mobile);
+  // Indian mobile number: 10 digits starting with 6-9, not all 10 digits identical
+  return /^[6-9]\d{9}$/.test(mobile) && !/^(\d)\1{9}$/.test(mobile);
 };
 
 export const isDigitsOnly = (value: string): boolean => {

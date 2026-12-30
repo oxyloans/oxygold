@@ -265,9 +265,12 @@ export interface PickupGiftView {
   giftSkuSnapshot?: string;
 }
 
+export type DeliveryCoverage = "ALL_INDIA" | "SPECIFIC_LOCATIONS";
+
 export interface DeliveryConfigurationView {
   configId: number;
   homeDeliveryEnabled: boolean;
+  deliveryCoverage?: DeliveryCoverage | null;
   nomineeCollectionEnabled: boolean;
   selfPickupEnabled: boolean;
   freeDeliveryEnabled: boolean;
@@ -559,6 +562,7 @@ export interface BannerSelectionWrite {
 
 export interface DeliveryConfigUpsert {
   homeDeliveryEnabled: boolean;
+  deliveryCoverage?: DeliveryCoverage;
   nomineeCollectionEnabled: boolean;
   selfPickupEnabled: boolean;
   freeDeliveryEnabled: boolean;

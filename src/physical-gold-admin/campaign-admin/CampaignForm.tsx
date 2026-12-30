@@ -51,6 +51,7 @@ import type {
   CampaignType,
   CampaignVisibility,
   CreateCampaignRequest,
+  DeliveryCoverage,
   DeliveryLocationView,
   EligibilityMode,
   GiftPolicy,
@@ -118,6 +119,7 @@ interface FormState {
   announcementIntervalSeconds: string;
   termsAndConditions: string;
   homeDeliveryEnabled: boolean;
+  deliveryCoverage: DeliveryCoverage;
   nomineeCollectionEnabled: boolean;
   selfPickupEnabled: boolean;
   freeDeliveryEnabled: boolean;
@@ -268,6 +270,7 @@ function emptyForm(): FormState {
     announcementIntervalSeconds: '10',
     termsAndConditions: '',
     homeDeliveryEnabled: true,
+    deliveryCoverage: 'SPECIFIC_LOCATIONS',
     nomineeCollectionEnabled: false,
     selfPickupEnabled: false,
     freeDeliveryEnabled: true,
@@ -360,6 +363,8 @@ function formFromDetails(details: CampaignDetails): FormState {
       c.announcementIntervalSeconds != null ? String(c.announcementIntervalSeconds) : '10',
     termsAndConditions: c.termsAndConditions ?? '',
     homeDeliveryEnabled: hasAnyCollection ? Boolean(dc?.homeDeliveryEnabled) : true,
+    deliveryCoverage:
+      dc?.deliveryCoverage === 'ALL_INDIA' ? 'ALL_INDIA' : 'SPECIFIC_LOCATIONS',
     nomineeCollectionEnabled: Boolean(dc?.nomineeCollectionEnabled),
     selfPickupEnabled: Boolean(dc?.selfPickupEnabled),
     freeDeliveryEnabled: hasAnyFeeMode ? Boolean(dc?.freeDeliveryEnabled) : true,
@@ -694,7 +699,9 @@ export function CampaignForm({
   ]);
 
   const deliveryLocations = form.deliveryLocations.filter(l => l.city || l.state || l.postalCode);
-  const missingHomeDelivery = form.homeDeliveryEnabled &&
+  const missingHomeDelivery =
+    form.homeDeliveryEnabled &&
+    form.deliveryCoverage === 'SPECIFIC_LOCATIONS' &&
     !deliveryLocations.some(l => l.active !== false && /^[1-9][0-9]{5}$/.test(l.postalCode ?? ''));
   const deliveryHint = 'Home delivery requires at least one active location with a valid 6-digit PIN code.';
 
@@ -875,6 +882,7 @@ export function CampaignForm({
     return {
       config: {
         homeDeliveryEnabled: form.homeDeliveryEnabled,
+        ...(form.homeDeliveryEnabled ? { deliveryCoverage: form.deliveryCoverage } : {}),
         nomineeCollectionEnabled: form.nomineeCollectionEnabled,
         selfPickupEnabled: form.selfPickupEnabled,
         freeDeliveryEnabled: form.freeDeliveryEnabled,
@@ -884,7 +892,10 @@ export function CampaignForm({
         claimDeadlineAt: form.claimDeadlineAt ? toOffsetIso(form.claimDeadlineAt) ?? null : null,
         prizeDeliveryInstructions: form.prizeDeliveryInstructions.trim() || null,
       },
-      deliveryLocations,
+      deliveryLocations:
+        form.homeDeliveryEnabled && form.deliveryCoverage === 'ALL_INDIA'
+          ? []
+          : deliveryLocations,
       pickupLocations: form.pickupLocations.filter(
         l => l.locationName.trim() && l.addressLine.trim(),
       ),
@@ -2096,7 +2107,38 @@ export function CampaignForm({
             </label>
           </div>
 
-          {(form.homeDeliveryEnabled || form.nomineeCollectionEnabled) && (
+          {form.homeDeliveryEnabled && (
+            <div className="ca-subcard" style={{ padding: '12px 14px', marginBottom: 12 }}>
+              <div style={{ marginBottom: 8 }}>
+                <strong style={{ fontSize: 13 }}>Delivery Coverage</strong>
+              </div>
+              <div className="ca-checks" style={{ margin: 0 }}>
+                <label className="ca-checkbox">
+                  <input
+                    type="radio"
+                    name="deliveryCoverage"
+                    value="ALL_INDIA"
+                    checked={form.deliveryCoverage === 'ALL_INDIA'}
+                    onChange={() => updateField('deliveryCoverage', 'ALL_INDIA')}
+                  />
+                  All India (ALL_INDIA)
+                </label>
+                <label className="ca-checkbox">
+                  <input
+                    type="radio"
+                    name="deliveryCoverage"
+                    value="SPECIFIC_LOCATIONS"
+                    checked={form.deliveryCoverage === 'SPECIFIC_LOCATIONS'}
+                    onChange={() => updateField('deliveryCoverage', 'SPECIFIC_LOCATIONS')}
+                  />
+                  Specific Locations (SPECIFIC_LOCATIONS)
+                </label>
+              </div>
+            </div>
+          )}
+
+          {(form.homeDeliveryEnabled || form.nomineeCollectionEnabled) &&
+            (!form.homeDeliveryEnabled || form.deliveryCoverage === 'SPECIFIC_LOCATIONS') && (
             <div className="ca-subcard">
               {missingHomeDelivery && (
                 <p role="status" className="px-4 pt-3 text-sm text-amber-800">{deliveryHint}</p>

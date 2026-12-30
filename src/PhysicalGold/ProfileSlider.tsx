@@ -446,7 +446,6 @@ const ProfilePage: React.FC = () => {
     const [utrSubmitting, setUtrSubmitting] = useState(false);
     const [readingBankImage, setReadingBankImage] = useState(false);
     const [bankImageErrorModal, setBankImageErrorModal] = useState("");
-    const [autoFilledFields, setAutoFilledFields] = useState({ amount: false, utr: false });
     const utrFileInputRef = useRef<HTMLInputElement | null>(null);
     const [utrError, setUtrError] = useState("");
     const [utrSuccess, setUtrSuccess] = useState("");
@@ -756,8 +755,13 @@ const ProfilePage: React.FC = () => {
 
     const handleWalletFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const selectedFile = event.target.files?.[0] || null;
-        setUtrForm((prev) => ({ ...prev, file: selectedFile }));
-        setAutoFilledFields({ amount: false, utr: false });
+        setUtrForm((prev) => ({
+            ...prev,
+            file: selectedFile,
+            transactionAmount: "",
+            transactionDate: "",
+            utrNumber: "",
+        }));
         setUtrError("");
         setUtrSuccess("");
         if (!selectedFile) return;
@@ -777,15 +781,28 @@ const ProfilePage: React.FC = () => {
             const parsedUtr = typeof rawUtr === "string" || typeof rawUtr === "number" ? String(rawUtr).trim() : "";
             const hasUtr = Boolean(parsedUtr);
 
+            if (!hasAmount || !hasUtr) {
+                throw new Error("Unable to read amount or UTR number from the image");
+            }
+
             setUtrForm((prev) => ({
                 ...prev,
-                transactionAmount: hasAmount ? String(parsedAmount) : prev.transactionAmount,
-                transactionDate: parsedDate || prev.transactionDate,
-                utrNumber: hasUtr ? parsedUtr : prev.utrNumber,
+                transactionAmount: String(parsedAmount),
+                transactionDate: parsedDate || "",
+                utrNumber: parsedUtr,
             }));
-            setAutoFilledFields({ amount: hasAmount, utr: hasUtr });
         } catch (err) {
             const message = getApiErrorMessage(err, "Unable to read UTR or transaction ID from the image");
+            setUtrForm((prev) => ({
+                ...prev,
+                file: null,
+                transactionAmount: "",
+                transactionDate: "",
+                utrNumber: "",
+            }));
+            if (utrFileInputRef.current) {
+                utrFileInputRef.current.value = "";
+            }
             setBankImageErrorModal(message);
         } finally {
             setReadingBankImage(false);
@@ -807,15 +824,19 @@ const ProfilePage: React.FC = () => {
             return;
         }
         if (!utrForm.file) {
-            setUtrError("Please upload the payment document.");
+            setUtrError("Please upload a valid payment document.");
             return;
         }
         if (!Number.isFinite(amount) || amount <= 0) {
-            setUtrError("Enter a valid transaction amount.");
+            setUtrError("Transaction amount could not be read from the image. Please upload a clear payment screenshot.");
             return;
         }
-        if (!utrForm.transactionDate || !utrForm.utrNumber.trim()) {
-            setUtrError("Enter the transaction date and UTR number.");
+        if (!utrForm.utrNumber.trim()) {
+            setUtrError("UTR number could not be read from the image. Please upload a clear payment screenshot.");
+            return;
+        }
+        if (!utrForm.transactionDate) {
+            setUtrError("Please select the transaction date.");
             return;
         }
 
@@ -845,7 +866,6 @@ const ProfilePage: React.FC = () => {
             });
 
             setUtrForm({ transactionAmount: "", transactionDate: "", utrNumber: "", comments: "", file: null });
-            setAutoFilledFields({ amount: false, utr: false });
             if (utrFileInputRef.current) {
                 utrFileInputRef.current.value = "";
             }
@@ -1000,8 +1020,11 @@ const ProfilePage: React.FC = () => {
             errors.gender = "Please select a valid gender";
         }
 
-        // Optional PAN validation
-        if (profileForm.panNumber.trim() && !validatePan(profileForm.panNumber.toUpperCase())) {
+        // Required PAN validation
+        const normalizedPanInput = profileForm.panNumber.trim().toUpperCase();
+        if (!normalizedPanInput) {
+            errors.panNumber = "PAN number is required";
+        } else if (!validatePan(normalizedPanInput)) {
             errors.panNumber = "Invalid PAN format (e.g., ABCDE1234F)";
         }
 
@@ -2095,7 +2118,7 @@ const ProfilePage: React.FC = () => {
                                         {s.profileErrors.whatsappNumber && <p className="text-[11px] text-rose-500 mt-1">{s.profileErrors.whatsappNumber}</p>}
                                     </div>
                                     <div>
-                                        <label className={labelCls}>PAN Number</label>
+                                        <label className={labelCls}>PAN Number<span className="text-rose-500 ml-1">*</span></label>
                                         <input
                                             type="text"
                                             value={s.profileForm.panNumber}
@@ -2103,12 +2126,19 @@ const ProfilePage: React.FC = () => {
                                                 const formatted = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
                                                 if (formatted.length <= 10) {
                                                     patchProfile({ panNumber: formatted });
-                                                    if (s.profileErrors.panNumber) {
-                                                        if (!formatted.trim() || validatePan(formatted)) {
-                                                            patch({ profileErrors: removeErrorKey(s.profileErrors, "panNumber") });
-                                                        }
+                                                    if (s.profileErrors.panNumber && formatted.trim() && validatePan(formatted)) {
+                                                        patch({ profileErrors: removeErrorKey(s.profileErrors, "panNumber") });
                                                     }
                                                 }
+                                            }}
+                                            onBlur={(e) => {
+                                                const formatted = e.target.value.trim().toUpperCase();
+                                                const err = !formatted
+                                                    ? "PAN number is required"
+                                                    : !validatePan(formatted)
+                                                        ? "Invalid PAN format (e.g., ABCDE1234F)"
+                                                        : "";
+                                                if (err) patch({ profileErrors: { ...s.profileErrors, panNumber: err } });
                                             }}
                                             placeholder="ABCDE1234F"
                                             maxLength={10}
@@ -2653,31 +2683,35 @@ const ProfilePage: React.FC = () => {
                                                     type="number"
                                                     min="0.01"
                                                     step="0.01"
-                                                    disabled={readingBankImage || utrSubmitting || autoFilledFields.amount}
+                                                    disabled
+                                                    readOnly
                                                     value={utrForm.transactionAmount}
-                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, transactionAmount: event.target.value }))}
-                                                    placeholder="Enter amount"
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7] disabled:text-[#6B6258]"
+                                                    placeholder="Auto-filled from payment image"
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-[#F3EFE7] px-3 py-2.5 text-[13px] font-normal text-[#6B6258] outline-none cursor-not-allowed"
                                                 />
                                             </label>
                                             <label className="text-[11px] font-semibold text-[#6B6258]">
-                                                Transaction date
+                                                Transaction date <span className="text-rose-500">*</span>
                                                 <input
                                                     type="date"
+                                                    disabled={readingBankImage || utrSubmitting}
                                                     value={utrForm.transactionDate}
-                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, transactionDate: event.target.value }))}
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                    onChange={(event) => {
+                                                        setUtrForm((prev) => ({ ...prev, transactionDate: event.target.value }));
+                                                        if (utrError) setUtrError("");
+                                                    }}
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7]"
                                                 />
                                             </label>
                                             <label className="text-[11px] font-semibold text-[#6B6258]">
                                                 UTR number
                                                 <input
                                                     type="text"
-                                                    disabled={readingBankImage || utrSubmitting || autoFilledFields.utr}
+                                                    disabled
+                                                    readOnly
                                                     value={utrForm.utrNumber}
-                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, utrNumber: event.target.value }))}
-                                                    placeholder="Enter UTR number"
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7] disabled:text-[#6B6258]"
+                                                    placeholder="Auto-filled from payment image"
+                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-[#F3EFE7] px-3 py-2.5 text-[13px] font-normal text-[#6B6258] outline-none cursor-not-allowed"
                                                 />
                                             </label>
                                             <label className="text-[11px] font-semibold text-[#6B6258]">
@@ -4124,7 +4158,7 @@ const ProfilePage: React.FC = () => {
                                 onClick={() => setBankImageErrorModal("")}
                                 className="px-4 py-2 rounded-lg bg-[#8B6914] text-white text-[13px] font-semibold hover:bg-[#76570F] transition"
                             >
-                                Enter Manually
+                                Close
                             </button>
                         </div>
                     </div>
