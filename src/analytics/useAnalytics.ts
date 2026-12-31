@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { trackEvent, type AnalyticsParams } from './ga4';
-import { analytics } from './events';
+import { analytics } from './appEvents';
 
 /**
  * Reusable hook for tracking custom events, modals, forms, tabs, and dropdowns

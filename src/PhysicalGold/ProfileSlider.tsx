@@ -34,6 +34,7 @@ import {
     Gift,
     HelpCircle,
     QrCode,
+    Upload,
 } from "lucide-react";
 import {
     addAddress,
@@ -439,6 +440,7 @@ const ProfilePage: React.FC = () => {
     const [previewAttachment, setPreviewAttachment] = useState<{ src: string; alt: string } | null>(null);
     const { campaignsVisible } = useCampaignVisibility();
     const [utrHistory, setUtrHistory] = useState<any[]>([]);
+    const [walletHistoryTab, setWalletHistoryTab] = useState<"PENDING" | "CREDIT" | "DEBIT" | "ALL">("PENDING");
     const [walletHowItWorksOpen, setWalletHowItWorksOpen] = useState(false);
     const [walletQrOpen, setWalletQrOpen] = useState(false);
     const [utrHistoryLoading, setUtrHistoryLoading] = useState(false);
@@ -2559,11 +2561,45 @@ const ProfilePage: React.FC = () => {
                                         </div>
                                     )}
 
+                                    {/* 3-Step Wallet Top-Up Stepper */}
+                                    {(() => {
+                                        const hasPendingReview = utrHistory.some((entry) => {
+                                            const st = String(entry.walletStatus ?? entry.status ?? "").trim().toUpperCase();
+                                            return st === "UPLOADED" || st === "PENDING";
+                                        });
+                                        const proofExtracted = Boolean(
+                                            utrForm.file && utrForm.utrNumber && utrForm.transactionAmount && !readingBankImage,
+                                        );
+                                        const activeStep = proofExtracted ? 2 : 1;
+                                        return (
+                                            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] px-3.5 py-2.5 text-[12px]">
+                                                <div className="flex items-center gap-2 font-semibold text-[#1A1A1A]">
+                                                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#8B6914] text-[11px] font-bold text-white">1</span>
+                                                    <span>Transfer to OXYGOLD.AI</span>
+                                                </div>
+                                                <span className="text-[#B8A98E] hidden sm:inline">→</span>
+                                                <div className={`flex items-center gap-2 font-semibold ${activeStep >= 2 ? "text-[#1A1A1A]" : "text-[#8A8A8A]"}`}>
+                                                    <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${activeStep >= 2 ? "bg-[#8B6914] text-white" : "bg-[#E8E0D5] text-[#6B6258]"}`}>2</span>
+                                                    <span>Upload payment proof</span>
+                                                </div>
+                                                <span className="text-[#B8A98E] hidden sm:inline">→</span>
+                                                <div className={`flex items-center gap-2 font-semibold ${hasPendingReview ? "text-[#8B6914]" : "text-[#8A8A8A]"}`}>
+                                                    <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${hasPendingReview ? "bg-amber-100 text-[#8B6914] border border-amber-300" : "bg-[#E8E0D5] text-[#6B6258]"}`}>3</span>
+                                                    <span>Verified, wallet credited</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })()}
+
+                                    {/* Step 1: Transfer the amount to given bank details or QR code */}
                                     <section className="mb-5 rounded-xl border border-[#E8E0D5] bg-white p-4 sm:p-5">
                                         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                                             <div className="min-w-0 flex-1">
-                                                <h4 className="text-[15px] font-semibold text-[#1A1A1A]">Bank transfer &amp; UPI QR details</h4>
-                                                <p className="mt-1 text-[12px] text-[#8A8A8A]">Transfer via bank or scan the UPI QR code, then submit your UTR below.</p>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#8B6914] text-[11px] font-bold text-white">1</span>
+                                                    <h4 className="text-[15px] font-semibold text-[#1A1A1A]">Transfer the amount to bank details or QR code</h4>
+                                                </div>
+                                                <p className="mt-1 text-[12px] text-[#8A8A8A]">Send your amount via NEFT, RTGS, IMPS, or scan the UPI QR code.</p>
                                                 <dl className="mt-3.5 grid gap-3 text-[12px] sm:grid-cols-2">
                                                     <div className="min-w-0">
                                                         <dt className="text-[#8A8A8A]">Account name</dt>
@@ -2671,88 +2707,105 @@ const ProfilePage: React.FC = () => {
                                         </div>
                                     )}
 
+                                    {/* Step 2: Upload proof so we can credit your wallet */}
                                     <section className="mb-6 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-4 sm:p-5">
-                                        <div className="mb-4">
-                                            <h4 className="text-[16px] font-semibold text-[#1A1A1A]">Add money by bank transfer</h4>
-                                            <p className="mt-1 text-[12px] text-[#8A8A8A]">Upload your payment proof and submit the UTR number for verification.</p>
+                                        <div className="mb-4 flex items-start gap-2.5">
+                                            <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#8B6914] text-[11px] font-bold text-white">2</span>
+                                            <div>
+                                                <h4 className="text-[16px] font-semibold text-[#1A1A1A]">Upload proof so we can credit your wallet</h4>
+                                                <p className="mt-0.5 text-[12px] text-[#8A8A8A]">Upload your payment document or slip first — we&apos;ll extract your UTR and amount automatically.</p>
+                                            </div>
                                         </div>
-                                        <form onSubmit={handleUtrSubmit} className="grid gap-3 sm:grid-cols-2">
-                                            <label className="text-[11px] font-semibold text-[#6B6258]">
-                                                Transaction amount
-                                                <input
-                                                    type="number"
-                                                    min="0.01"
-                                                    step="0.01"
-                                                    disabled
-                                                    readOnly
-                                                    value={utrForm.transactionAmount}
-                                                    placeholder="Auto-filled from payment image"
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-[#F3EFE7] px-3 py-2.5 text-[13px] font-normal text-[#6B6258] outline-none cursor-not-allowed"
-                                                />
-                                            </label>
-                                            <label className="text-[11px] font-semibold text-[#6B6258]">
-                                                Transaction date <span className="text-rose-500">*</span>
-                                                <input
-                                                    type="date"
-                                                    disabled={readingBankImage || utrSubmitting}
-                                                    value={utrForm.transactionDate}
-                                                    onChange={(event) => {
-                                                        setUtrForm((prev) => ({ ...prev, transactionDate: event.target.value }));
-                                                        if (utrError) setUtrError("");
-                                                    }}
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7]"
-                                                />
-                                            </label>
-                                            <label className="text-[11px] font-semibold text-[#6B6258]">
-                                                UTR number
-                                                <input
-                                                    type="text"
-                                                    disabled
-                                                    readOnly
-                                                    value={utrForm.utrNumber}
-                                                    placeholder="Auto-filled from payment image"
-                                                    className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-[#F3EFE7] px-3 py-2.5 text-[13px] font-normal text-[#6B6258] outline-none cursor-not-allowed"
-                                                />
-                                            </label>
-                                            <label className="text-[11px] font-semibold text-[#6B6258]">
-                                                Payment document <span className="text-rose-500">*</span>
+                                        <form onSubmit={handleUtrSubmit} className="space-y-4">
+                                            <label className="group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D8C8A5] bg-white px-4 py-5 text-center transition hover:border-[#8B6914] hover:bg-[#FFFDF8]">
                                                 <input
                                                     ref={utrFileInputRef}
                                                     type="file"
                                                     accept=".pdf,.jpg,.jpeg,.png,.webp"
                                                     disabled={readingBankImage || utrSubmitting}
                                                     onChange={(event) => void handleWalletFileChange(event)}
-                                                    className="mt-1.5 block w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2 text-[12px] font-normal text-[#6B6258] file:mr-2 file:rounded-md file:border-0 file:bg-[#F3EBD9] file:px-2.5 file:py-1.5 file:text-[11px] file:font-semibold file:text-[#8B6914] disabled:cursor-not-allowed disabled:opacity-60"
+                                                    className="sr-only"
                                                 />
-                                                {utrForm.file && !readingBankImage && (
-                                                    <span className="mt-1 block truncate text-[11px] font-medium text-emerald-700">
-                                                        Attached: {utrForm.file.name}
-                                                    </span>
-                                                )}
+                                                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F5EDD6] text-[#8B6914] transition group-hover:scale-105">
+                                                    {readingBankImage ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+                                                </div>
+                                                <p className="mt-2.5 text-[13px] font-semibold text-[#1A1A1A]">
+                                                    {readingBankImage
+                                                        ? "Reading UTR, amount, and date from your payment image..."
+                                                        : utrForm.file
+                                                            ? `Uploaded: ${utrForm.file.name}`
+                                                            : "Upload payment screenshot or slip"}
+                                                </p>
+                                                <p className="mt-0.5 text-[11.5px] text-[#8A8A8A]">
+                                                    {utrForm.file
+                                                        ? "Click here to replace the payment document"
+                                                        : "We read the UTR and amount for you (JPG, PNG, WEBP, PDF)"}
+                                                </p>
                                             </label>
-                                            {readingBankImage && (
-                                                <div
-                                                    className="flex items-center gap-2 rounded-lg border border-[#E5D3A1] bg-[#FFF8E6] px-3 py-2.5 text-[12px] font-medium text-[#8B6914] sm:col-span-2"
-                                                    role="status"
-                                                    aria-live="polite"
-                                                >
-                                                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                                                    <span>Reading UTR, amount, and date from your payment image...</span>
+
+                                            {utrForm.file && utrForm.utrNumber && utrForm.transactionAmount && !readingBankImage && (
+                                                <div className="grid gap-3 pt-1 sm:grid-cols-2">
+                                                    <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                        UTR number
+                                                        <input
+                                                            type="text"
+                                                            disabled
+                                                            readOnly
+                                                            value={utrForm.utrNumber}
+                                                            className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-[#F3EFE7] px-3 py-2.5 text-[13px] font-semibold text-[#1A1A1A] outline-none cursor-not-allowed"
+                                                        />
+                                                    </label>
+                                                    <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                        Transaction amount
+                                                        <input
+                                                            type="number"
+                                                            min="0.01"
+                                                            step="0.01"
+                                                            disabled
+                                                            readOnly
+                                                            value={utrForm.transactionAmount}
+                                                            className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-[#F3EFE7] px-3 py-2.5 text-[13px] font-semibold text-[#1A1A1A] outline-none cursor-not-allowed"
+                                                        />
+                                                    </label>
+                                                    <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                        Transaction date <span className="text-rose-500">*</span>
+                                                        <input
+                                                            type="date"
+                                                            disabled={readingBankImage || utrSubmitting}
+                                                            value={utrForm.transactionDate}
+                                                            onChange={(event) => {
+                                                                setUtrForm((prev) => ({ ...prev, transactionDate: event.target.value }));
+                                                                if (utrError) setUtrError("");
+                                                            }}
+                                                            className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914] disabled:cursor-not-allowed disabled:bg-[#F3EFE7]"
+                                                        />
+                                                    </label>
+                                                    <label className="text-[11px] font-semibold text-[#6B6258]">
+                                                        Comments (optional)
+                                                        <input
+                                                            type="text"
+                                                            value={utrForm.comments}
+                                                            onChange={(event) => setUtrForm((prev) => ({ ...prev, comments: event.target.value }))}
+                                                            placeholder="Add a note for verification"
+                                                            className="mt-1.5 w-full rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
+                                                        />
+                                                    </label>
+                                                    <div className="sm:col-span-2">
+                                                        <button
+                                                            type="submit"
+                                                            disabled={utrSubmitting || readingBankImage}
+                                                            className="inline-flex items-center gap-2 rounded-lg bg-[#8B6914] px-5 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+                                                        >
+                                                            {utrSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                                            {utrSubmitting ? "Uploading and submitting..." : "Submit for verification"}
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             )}
-                                            <label className="text-[11px] font-semibold text-[#6B6258] sm:col-span-2">
-                                                Comments (optional)
-                                                <textarea
-                                                    rows={2}
-                                                    value={utrForm.comments}
-                                                    onChange={(event) => setUtrForm((prev) => ({ ...prev, comments: event.target.value }))}
-                                                    placeholder="Add a note for the verification team"
-                                                    className="mt-1.5 w-full resize-y rounded-lg border border-[#E0D7CA] bg-white px-3 py-2.5 text-[13px] font-normal text-[#1A1A1A] outline-none focus:border-[#8B6914]"
-                                                />
-                                            </label>
+
                                             {(utrError || utrSuccess) && (
                                                 <div
-                                                    className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12px] font-medium sm:col-span-2 ${utrError
+                                                    className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-[12px] font-medium ${utrError
                                                         ? "border-rose-200 bg-rose-50 text-rose-700"
                                                         : "border-emerald-200 bg-emerald-50 text-emerald-700"
                                                         }`}
@@ -2762,22 +2815,12 @@ const ProfilePage: React.FC = () => {
                                                     <span>{utrError || utrSuccess}</span>
                                                 </div>
                                             )}
-                                            <div className="sm:col-span-2">
-                                                <button
-                                                    type="submit"
-                                                    disabled={utrSubmitting || readingBankImage}
-                                                    className="inline-flex items-center gap-2 rounded-lg bg-[#8B6914] px-4 py-2.5 text-[12px] font-semibold text-white transition hover:bg-[#76570F] disabled:cursor-not-allowed disabled:opacity-60"
-                                                >
-                                                    {utrSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                                                    {utrSubmitting ? "Uploading and submitting..." : "Submit for verification"}
-                                                </button>
-                                            </div>
                                         </form>
                                     </section>
 
                                     <section className="mb-6">
-                                        <div className="mb-3 flex items-center justify-between gap-3">
-                                            <h4 className="text-[16px] font-semibold text-[#1A1A1A]">Bank transfer verification history</h4>
+                                        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                            <h4 className="text-[16px] font-semibold text-[#1A1A1A]">Wallet transaction history</h4>
                                             {utrHistoryLoading && <Loader2 className="h-4 w-4 animate-spin text-[#8A7A50]" />}
                                         </div>
                                         {utrHistoryError ? (
@@ -2786,44 +2829,132 @@ const ProfilePage: React.FC = () => {
                                                 <button type="button" onClick={() => void fetchWalletInfo()} className="font-semibold underline underline-offset-2 hover:no-underline">Try again</button>
                                             </div>
                                         ) : utrHistory.length === 0 ? (
-                                            <p className="rounded-lg border border-[#E8E0D5] bg-white px-3 py-4 text-[12px] text-[#8A8A8A]">No bank transfer submissions yet.</p>
-                                        ) : (
-                                            <div className="space-y-2.5">
-                                                {utrHistory.map((entry, index) => {
-                                                    const rawStatus = String(entry.walletStatus ?? entry.status ?? entry.approvalStatus ?? entry.utrStatus ?? entry.verificationStatus ?? "").trim().toUpperCase();
-                                                    const status = rawStatus === "UPLOADED" ? "PENDING" : rawStatus;
-                                                    const statusUpper = status.toUpperCase();
-                                                    const statusTone = ["APPROVED", "SUCCESS", "CONFIRMED"].includes(statusUpper)
-                                                        ? "bg-emerald-50 text-emerald-700"
-                                                        : ["REJECTED", "FAILED", "DECLINED"].includes(statusUpper)
-                                                            ? "bg-rose-50 text-rose-700"
-                                                            : "bg-amber-50 text-amber-700";
-                                                    const amount = entry.transactionAmount ?? entry.amount;
-                                                    const transactionDate = entry.transactionDate ?? entry.createdAt;
-                                                    const slipUrl = resolveS3ImageUrl(entry.transactionSlipUrl ?? entry.documentUrl ?? entry.documentPath);
-                                                    return (
-                                                        <div key={entry.id ?? entry.utrId ?? entry.documentId ?? index} className="rounded-xl border border-[#E8E0D5] bg-white px-4 py-3">
-                                                            <div className="flex flex-wrap items-start justify-between gap-2">
-                                                                <div>
-                                                                    <p className="text-[13px] font-semibold text-[#1A1A1A]">UTR: {entry.utrNumber ?? entry.utr ?? "—"}</p>
-                                                                    <p className="mt-1 text-[11px] text-[#8A8A8A]">{transactionDate ? formatDateOnly(transactionDate) : "—"}</p>
-                                                                </div>
-                                                                <div className="text-right">
-                                                                    {amount != null && <p className="text-[13px] font-semibold text-[#1A1A1A]">{DISPLAY_INR(Number(amount))}</p>}
-                                                                    <span className={`mt-1 inline-flex rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-wide ${statusTone}`}>
-                                                                        {status || "Status unavailable"}
-                                                                    </span>
-                                                                </div>
-                                                            </div>
-                                                            {(entry.comments || entry.comment || slipUrl) && <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#F0EBE1] pt-2 text-[11px] text-[#6B6258]">
-                                                                {(entry.comments || entry.comment) && <span>{entry.comments ?? entry.comment}</span>}
-                                                                {slipUrl && <a href={slipUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#8B6914] hover:underline">View payment slip</a>}
-                                                            </div>}
+                                            <p className="rounded-lg border border-[#E8E0D5] bg-white px-3 py-4 text-[12px] text-[#8A8A8A]">No wallet transactions yet.</p>
+                                        ) : (() => {
+                                            const normalizeEntryStatus = (entry: any) => {
+                                                const raw = String(entry.walletStatus ?? entry.status ?? entry.approvalStatus ?? entry.utrStatus ?? entry.verificationStatus ?? "").trim().toUpperCase();
+                                                return raw === "UPLOADED" ? "PENDING" : raw;
+                                            };
+                                            const normalizeEntryType = (entry: any) =>
+                                                String(entry.transactionType ?? "").trim().toLowerCase();
+
+                                            const pendingCount = utrHistory.filter((e) => normalizeEntryStatus(e) === "PENDING").length;
+                                            const creditCount = utrHistory.filter((e) => normalizeEntryType(e) === "credit").length;
+                                            const debitCount = utrHistory.filter((e) => normalizeEntryType(e) === "debit").length;
+
+                                            const tabOptions: Array<{ id: "PENDING" | "CREDIT" | "DEBIT" | "ALL"; label: string; count: number }> = [
+                                                { id: "PENDING", label: "Pending", count: pendingCount },
+                                                { id: "CREDIT", label: "Credits", count: creditCount },
+                                                { id: "DEBIT", label: "Debits", count: debitCount },
+                                                { id: "ALL", label: "All", count: utrHistory.length },
+                                            ];
+
+                                            const filteredHistory = utrHistory
+                                                .filter((entry) => {
+                                                    if (walletHistoryTab === "PENDING") return normalizeEntryStatus(entry) === "PENDING";
+                                                    if (walletHistoryTab === "CREDIT") return normalizeEntryType(entry) === "credit";
+                                                    if (walletHistoryTab === "DEBIT") return normalizeEntryType(entry) === "debit";
+                                                    return true;
+                                                })
+                                                .sort((a, b) => {
+                                                    const ap = normalizeEntryStatus(a) === "PENDING" ? 0 : 1;
+                                                    const bp = normalizeEntryStatus(b) === "PENDING" ? 0 : 1;
+                                                    return ap - bp;
+                                                });
+
+                                            return (
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center gap-1.5 overflow-x-auto rounded-lg border border-[#E8E0D5] bg-[#FAF7F0] p-1" role="tablist" aria-label="Wallet transaction filters">
+                                                        {tabOptions.map((tab) => (
+                                                            <button
+                                                                key={tab.id}
+                                                                type="button"
+                                                                role="tab"
+                                                                aria-selected={walletHistoryTab === tab.id}
+                                                                onClick={() => setWalletHistoryTab(tab.id)}
+                                                                className={`cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-[11.5px] font-semibold transition ${
+                                                                    walletHistoryTab === tab.id
+                                                                        ? "bg-[#8B6914] text-white shadow-xs"
+                                                                        : "text-[#6B6258] hover:bg-white/80 hover:text-[#1A1A1A]"
+                                                                }`}
+                                                            >
+                                                                {tab.label} ({tab.count})
+                                                            </button>
+                                                        ))}
+                                                    </div>
+                                                    {filteredHistory.length === 0 ? (
+                                                        <p className="rounded-lg border border-[#E8E0D5] bg-white px-3 py-4 text-[12px] text-[#8A8A8A]">
+                                                            No {walletHistoryTab === "ALL" ? "" : `${walletHistoryTab.toLowerCase()} `}transactions found.
+                                                        </p>
+                                                    ) : (
+                                                        <div className="space-y-2.5">
+                                                            {filteredHistory.map((entry, index) => {
+                                                                const status = normalizeEntryStatus(entry);
+                                                                const statusUpper = status.toUpperCase();
+                                                                const statusTone = ["APPROVED", "SUCCESS", "CONFIRMED"].includes(statusUpper)
+                                                                    ? "bg-emerald-50 text-emerald-700"
+                                                                    : ["REJECTED", "FAILED", "DECLINED"].includes(statusUpper)
+                                                                        ? "bg-rose-50 text-rose-700"
+                                                                        : "bg-amber-50 text-amber-700";
+                                                                const txType = normalizeEntryType(entry);
+                                                                const isDebit = txType === "debit";
+                                                                const isCredit = txType === "credit";
+                                                                const amount = entry.transactionAmount ?? entry.amount;
+                                                                const transactionDate = entry.transactionDate ?? entry.createdAt;
+                                                                const slipUrl = resolveS3ImageUrl(entry.transactionSlipUrl ?? entry.documentUrl ?? entry.documentPath);
+                                                                const utr = entry.utrNumber ?? entry.utr;
+                                                                const commentText = typeof (entry.comments ?? entry.comment) === "string"
+                                                                    ? String(entry.comments ?? entry.comment).trim()
+                                                                    : "";
+                                                                const title = isDebit
+                                                                    ? "Order Payment"
+                                                                    : utr
+                                                                        ? `UTR: ${utr}`
+                                                                        : "Bank Transfer";
+                                                                return (
+                                                                    <div key={entry.id ?? entry.utrId ?? entry.documentId ?? index} className="rounded-xl border border-[#E8E0D5] bg-white px-4 py-3">
+                                                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                                                            <div className="min-w-0">
+                                                                                <div className="flex flex-wrap items-center gap-2">
+                                                                                    <p className="text-[13px] font-semibold text-[#1A1A1A]">{title}</p>
+                                                                                    {isCredit && (
+                                                                                        <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                                                                                            Credit
+                                                                                        </span>
+                                                                                    )}
+                                                                                    {isDebit && (
+                                                                                        <span className="inline-flex rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700">
+                                                                                            Debit
+                                                                                        </span>
+                                                                                    )}
+                                                                                </div>
+                                                                                <p className="mt-1 text-[11px] text-[#8A8A8A]">{transactionDate ? formatDateOnly(transactionDate) : "—"}</p>
+                                                                            </div>
+                                                                            <div className="text-right shrink-0">
+                                                                                {amount != null && (
+                                                                                    <p className={`text-[13.5px] font-bold ${isDebit ? "text-rose-600" : isCredit ? "text-emerald-700" : "text-[#1A1A1A]"}`}>
+                                                                                        {isDebit ? `- ${DISPLAY_INR(Number(amount))}` : isCredit ? `+ ${DISPLAY_INR(Number(amount))}` : DISPLAY_INR(Number(amount))}
+                                                                                    </p>
+                                                                                )}
+                                                                                <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${statusTone}`}>
+                                                                                    {status || "Status unavailable"}
+                                                                                </span>
+                                                                            </div>
+                                                                        </div>
+                                                                        {(commentText || slipUrl) && (
+                                                                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[#F0EBE1] pt-2 text-[11px] text-[#6B6258]">
+                                                                                {commentText && <span>{commentText}</span>}
+                                                                                {slipUrl && <a href={slipUrl} target="_blank" rel="noreferrer" className="font-semibold text-[#8B6914] hover:underline">View payment slip</a>}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                );
+                                                            })}
                                                         </div>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
                                     </section>
                                 </>
                             )}

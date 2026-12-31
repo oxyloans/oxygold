@@ -1829,29 +1829,29 @@ const getCampaignCacheUserScope = (normalizedMode?: "test" | "live"): string => 
  * - Guest users: no Authorization header and no X-API-KEY.
  * - Logged-in users: sends Bearer JWT; on 401 refresh failure retries as guest without headers.
  */
-const fetchPublicCampaignsEndpoint = async (url: string): Promise<Response> => {
+const fetchPublicCampaignsEndpoint = async (url: string, init?: RequestInit): Promise<Response> => {
   const headers = new Headers({ "Content-Type": "application/json" });
   const authToken = getAuthToken();
   if (authToken) {
     headers.set("Authorization", `Bearer ${authToken}`);
   }
 
-  let response = await fetch(url, { headers });
+  let response = await fetch(url, { ...init, headers });
   if (response.status === 401 && authToken) {
     try {
       const newToken = await refreshAccessToken(authToken);
       const validNewToken = sanitizeToken(newToken);
       if (validNewToken) {
         headers.set("Authorization", `Bearer ${validNewToken}`);
-        response = await fetch(url, { headers });
+        response = await fetch(url, { ...init, headers });
       } else {
         headers.delete("Authorization");
-        response = await fetch(url, { headers });
+        response = await fetch(url, { ...init, headers });
       }
     } catch {
       headers.delete("Authorization");
       headers.delete("X-API-KEY");
-      response = await fetch(url, { headers });
+      response = await fetch(url, { ...init, headers });
     }
   }
   return response;
@@ -1892,7 +1892,7 @@ export const fetchCampaigns = async (
 };
 
 export const fetchCampaignDetail = async (campaignId: number) =>
-  readApiResponse<CampaignDetail>(await authenticatedFetch(`${BASE_URL}/campaigns/${campaignId}`, { cache: "no-store" }));
+  readApiResponse<CampaignDetail>(await fetchPublicCampaignsEndpoint(`${BASE_URL}/campaigns/${campaignId}`, { cache: "no-store" }));
 
 export const fetchMyParticipation = async (campaignId: number, luckyDrawId?: number) =>
   readApiResponse<MyParticipation>(
@@ -1936,7 +1936,7 @@ export const fetchLuckyDrawResults = async (
   signal?: AbortSignal,
 ) =>
   readApiResponse<PublicLuckyDrawResults>(
-    await authenticatedFetch(
+    await fetchPublicCampaignsEndpoint(
       `${BASE_URL}/campaigns/${campaignId}/lucky-draws/${luckyDrawId}/results`,
       { cache: "no-store", signal },
     ),

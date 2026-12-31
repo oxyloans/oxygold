@@ -22,8 +22,9 @@ import {
   GoldSilverRateBreakdown,
   isEntityActive,
 } from '../PhysicalGold/physicalGoldService';
-import { API_BASE_URL } from '../Config';
+import { API_BASE_URL, SHOW_NEW_YEAR_WISHES } from '../Config';
 import { CampaignDashboardHero } from '../PhysicalGold/CampaignDashboardHero';
+import NewYearWishesModal from './NewYearWishesModal';
 import { useCampaignVisibility } from '../PhysicalGold/useCampaignVisibility';
 import {
   isTestingCategoryName,
@@ -261,8 +262,20 @@ export default function GoldProductsLanding() {
   const [retryKey, setRetryKey] = useState(0);
   const [promoBannerFailed, setPromoBannerFailed] = useState(false);
   const [hasLiveCampaign, setHasLiveCampaign] = useState(false);
+  const [newYearModalOpen, setNewYearModalOpen] = useState(false);
   const [testSession, setTestSession] = useState(() => isTestSessionEnabled());
   const { campaignsVisible } = useCampaignVisibility();
+
+  useEffect(() => {
+    if (!SHOW_NEW_YEAR_WISHES || !campaignsVisible || !hasLiveCampaign) return;
+    try {
+      if (sessionStorage.getItem('oxygold_ny2027_modal_shown') === '1') return;
+      sessionStorage.setItem('oxygold_ny2027_modal_shown', '1');
+    } catch {
+      // ignore storage errors
+    }
+    setNewYearModalOpen(true);
+  }, [campaignsVisible, hasLiveCampaign]);
 
   useEffect(() => {
     const sync = () => setTestSession(isTestSessionEnabled());
@@ -715,6 +728,10 @@ export default function GoldProductsLanding() {
             <CampaignDashboardHero onlyRunning onHasLiveCampaign={setHasLiveCampaign} />
           </div>
         )}
+        <NewYearWishesModal
+          isOpen={newYearModalOpen}
+          onClose={() => setNewYearModalOpen(false)}
+        />
         {!hasLiveCampaign && !promoBannerFailed && (
           <div className="mx-auto mb-4 w-full max-w-6xl overflow-hidden rounded-xl border border-[#D4AF37]/30 shadow-[0_8px_28px_rgba(8,2,24,0.28)] sm:mb-6 sm:rounded-2xl">
             <Link

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { initGA4, trackEvent, trackPageView, sanitizePath, captureUtmParams } from './ga4';
 import { installApiTracker, installAxiosTracker } from './apiTracker';
-import { analytics } from './events';
+import { analytics } from './appEvents';
 
 const ROUTE_NAME_MAP: Array<{ match: RegExp; name: string }> = [
   { match: /^\/$/, name: 'OxyGold AI Home' },

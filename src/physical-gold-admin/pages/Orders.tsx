@@ -368,33 +368,44 @@ const Orders: React.FC = () => {
         const canReassign =
           assigned && getDeliveryStatus(item).toUpperCase() === "ASSIGNED";
 
+        const isDelivery =
+          String(item.deliveryDetails?.collectionType ?? "").trim().toUpperCase() === "DELIVERY";
+
         return (
           <div className="flex items-center justify-center gap-1.5">
-            <button
-              disabled={assigned}
-              onClick={(event) => {
-                event.stopPropagation();
-                openDeliveryAction(item);
-              }}
-              title={assigned ? "Delivery already assigned" : "Assign delivery partner"}
-              aria-label="Assign delivery"
-              className="h-8 min-w-8 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
-            >
-              Assign
-            </button>
-            {canReassign && (
-              <button
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openDeliveryAction(item);
-                }}
-                title="Reassign delivery partner"
-                aria-label="Reassign delivery"
-                className="h-8 min-w-8 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[11px] font-bold text-amber-700 hover:bg-amber-100 transition-colors"
-              >
-                <RotateCcw size={12} className="inline mr-1" />
-                Re
-              </button>
+            {isDelivery ? (
+              <>
+                <button
+                  disabled={assigned}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openDeliveryAction(item);
+                  }}
+                  title={assigned ? "Delivery already assigned" : "Assign delivery partner"}
+                  aria-label="Assign delivery"
+                  className="h-8 min-w-8 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 transition-colors"
+                >
+                  Assign
+                </button>
+                {canReassign && (
+                  <button
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      openDeliveryAction(item);
+                    }}
+                    title="Reassign delivery partner"
+                    aria-label="Reassign delivery"
+                    className="h-8 min-w-8 rounded-lg border border-amber-200 bg-amber-50 px-2 text-[11px] font-bold text-amber-700 hover:bg-amber-100 transition-colors"
+                  >
+                    <RotateCcw size={12} className="inline mr-1" />
+                    Re
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="inline-flex h-8 items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-800 whitespace-nowrap">
+                Self Pickup
+              </span>
             )}
             <button
               onClick={(event) => {
@@ -1036,26 +1047,34 @@ const Orders: React.FC = () => {
 
             {/* Modal Actions Footer */}
             <div className="flex justify-end pt-3 gap-2 border-t border-slate-100">
-              {!getDeliveryId(selectedOrder) && (
-                <Button
-                  variant="primary"
-                  size="md"
-                  onClick={() => setIsAssignModalOpen(true)}
-                >
-                  Assign Delivery
-                </Button>
+              {String(selectedOrder.deliveryDetails?.collectionType ?? "").trim().toUpperCase() === "DELIVERY" ? (
+                <>
+                  {!getDeliveryId(selectedOrder) && (
+                    <Button
+                      variant="primary"
+                      size="md"
+                      onClick={() => setIsAssignModalOpen(true)}
+                    >
+                      Assign Delivery
+                    </Button>
+                  )}
+                  {getDeliveryId(selectedOrder) &&
+                    getDeliveryStatus(selectedOrder).toUpperCase() ===
+                    "ASSIGNED" && (
+                      <Button
+                        variant="primary"
+                        size="md"
+                        onClick={() => setIsAssignModalOpen(true)}
+                      >
+                        Reassign Delivery
+                      </Button>
+                    )}
+                </>
+              ) : (
+                <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                  Self Pickup
+                </span>
               )}
-              {getDeliveryId(selectedOrder) &&
-                getDeliveryStatus(selectedOrder).toUpperCase() ===
-                "ASSIGNED" && (
-                  <Button
-                    variant="primary"
-                    size="md"
-                    onClick={() => setIsAssignModalOpen(true)}
-                  >
-                    Reassign Delivery
-                  </Button>
-                )}
               <Button
                 variant="outline"
                 size="md"

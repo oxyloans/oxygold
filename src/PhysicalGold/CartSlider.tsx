@@ -24,6 +24,7 @@ import {
   ShoppingBag,
   Sparkles,
   Trash2,
+  Trophy,
   Wallet,
   X,
   ArrowLeft,
@@ -38,11 +39,13 @@ import {
   Clock,
   Calendar,
   Layers,
+  Package,
   ShoppingCart,
   Heart,
 } from "lucide-react";
 
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
+import { NaturalFireworks } from "./NaturalFireworks";
 import { load } from "@cashfreepayments/cashfree-js";
 import {
   analyzeCampaignCart,
@@ -106,7 +109,16 @@ interface PageState {
   walletBalance: number | null;
   loadingAddresses: boolean;
   loadingCheckout: boolean;
-  orderSuccess: { orderNumber: string } | null;
+  orderSuccess: {
+    orderNumber: string;
+    paymentMethod?: string;
+    entryCode?: string | null;
+    campaignEligibility?: {
+      campaignId?: number;
+      campaignName?: string;
+      drawId?: number | string;
+    } | null;
+  } | null;
   incrementingId: string | null;
   decrementingId: string | null;
   cartError: string;
@@ -174,7 +186,16 @@ interface ConfirmModalProps {
 interface SuccessModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onContinueShopping: () => void;
+  onViewLuckyDraw?: (campaignId: number, drawId?: number | string | null) => void;
   orderNumber: string;
+  paymentMethod?: string;
+  entryCode?: string | null;
+  campaignEligibility?: {
+    campaignId?: number;
+    campaignName?: string;
+    drawId?: number | string;
+  } | null;
 }
 
 const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -239,36 +260,123 @@ const ConfirmModal: React.FC<ConfirmModalProps> = ({
 };
 
 const SuccessModal: React.FC<SuccessModalProps> = (props) => {
+  const reducedMotion = useReducedMotion();
   if (!props.isOpen) return null;
+  const campaignName = props.campaignEligibility?.campaignName?.trim();
+  const headline = campaignName
+    ? /lucky\s*draw/i.test(campaignName)
+      ? `You're in the ${campaignName}!`
+      : `You're in the ${campaignName} lucky draw!`
+    : null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
-      <div className="absolute inset-0 bg-black/30" />
-      <div className="relative w-full max-w-sm rounded-xl border border-[#E8E0D5] bg-white shadow-2xl overflow-hidden">
-        <div className="px-5 py-5">
-          <div className="flex items-start gap-3 mb-3">
-            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
-              <Shield className="h-4 w-4" />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="wallet-order-success-title"
+    >
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-xs" />
+      {!reducedMotion && <NaturalFireworks variant="screen" />}
+      <div className="relative w-full max-w-md overflow-hidden rounded-[28px] border border-[#E8E0D5] bg-white p-6 sm:p-8 shadow-[0_20px_50px_rgba(139,105,20,0.18)] text-center">
+        <div className="pointer-events-none absolute -top-20 -right-20 h-40 w-40 rounded-full bg-[#F5EDD6]/40 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-20 -left-20 h-40 w-40 rounded-full bg-[#8B6914]/10 blur-3xl" />
+
+        <div className="relative space-y-5">
+          <div className="mx-auto relative h-20 w-20">
+            <div className="absolute inset-0 rounded-full bg-emerald-500/15 animate-ping duration-[2000ms]" />
+            <div className="relative flex h-20 w-20 items-center justify-center rounded-3xl bg-emerald-50 border border-emerald-500/20 shadow-sm">
+              <CheckCircle2 className="h-10 w-10 text-emerald-500" strokeWidth={1.6} />
             </div>
-            <h3 className="text-[14px] font-semibold text-[#1A1A1A] leading-snug pt-1">
-              Order Confirmed
+          </div>
+
+          <div className="space-y-2">
+            <h3
+              id="wallet-order-success-title"
+              className="text-2xl font-bold tracking-tight text-[#1A1A1A]"
+            >
+              Payment Successful
             </h3>
+            <p className="text-[14px] text-[#6B6B6B] leading-relaxed">
+              Your order{" "}
+              {props.orderNumber ? (
+                <span className="font-semibold text-[#8B6914]">
+                  #{props.orderNumber}
+                </span>
+              ) : null}{" "}
+              has been successfully placed and is being processed.
+            </p>
           </div>
-          <div className="mb-5 pl-12 text-[13px] text-[#6B6B6B] leading-relaxed">
-            Your order{" "}
-            {props.orderNumber ? (
-              <span className="font-semibold text-[#1A1A1A]">
-                #{props.orderNumber}
-              </span>
-            ) : null}{" "}
-            has been confirmed successfully.
+
+          <div className="rounded-2xl border border-[#F5EDD6] bg-[#FDFCFB] p-4 space-y-2 text-left">
+            <p className="text-[10.5px] font-bold uppercase tracking-[0.15em] text-[#8A8A8A]">
+              Transaction Details
+            </p>
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="text-[#8A8A8A]">Status</span>
+              <span className="font-semibold text-emerald-600">Paid</span>
+            </div>
+            {props.paymentMethod && (
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="text-[#8A8A8A]">Payment Method</span>
+                <span className="font-semibold text-[#1A1A1A]">{props.paymentMethod}</span>
+              </div>
+            )}
           </div>
-          <div className="flex gap-2">
+
+          {headline && (
+            <div className="relative overflow-hidden rounded-2xl border-2 border-[#D4AF37]/85 bg-gradient-to-br from-[#0F0B03] via-[#1C1507] to-[#08241C] px-4 py-4 text-left text-white shadow-[0_12px_28px_rgba(140,95,12,0.28)]">
+              {!reducedMotion && <NaturalFireworks variant="card" />}
+              <div className="relative z-10 flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#FDE047] via-[#F59E0B] to-[#D97706] text-[#1A1200]">
+                  <PartyPopper className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-bold leading-snug text-[#FFFBEB] break-words">
+                    {headline}
+                  </p>
+                  {props.campaignEligibility?.drawId != null && (
+                    <p className="mt-1 inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#86EFAC]">
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                      Your entry is confirmed for Draw ID {props.campaignEligibility.drawId}
+                      {props.entryCode ? ` · Code: ${props.entryCode}` : "."}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="pt-1 space-y-2.5">
+            {props.campaignEligibility?.campaignId && props.onViewLuckyDraw && (
+              <button
+                type="button"
+                onClick={() =>
+                  props.onViewLuckyDraw!(
+                    props.campaignEligibility!.campaignId!,
+                    props.campaignEligibility!.drawId,
+                  )
+                }
+                className="cursor-pointer w-full flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#8B6914] to-[#B8860B] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#8B6914]/25 transition hover:brightness-110 active:scale-[0.98]"
+              >
+                <Trophy className="h-4 w-4" />
+                View Lucky Draw
+              </button>
+            )}
             <button
               type="button"
               onClick={props.onClose}
-              className="cursor-pointer flex-1 rounded-lg bg-[#8B6914] px-4 py-2 text-[12px] font-medium text-white transition hover:bg-[#7A5C10]"
+              className="cursor-pointer w-full flex items-center justify-center gap-2 rounded-2xl bg-[#1A1200] px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-black/10 transition hover:bg-[#2A1E00] active:scale-[0.98]"
             >
-              View Order History
+              <Package className="h-4 w-4" />
+              Track Your Order
+            </button>
+            <button
+              type="button"
+              onClick={props.onContinueShopping}
+              className="cursor-pointer w-full flex items-center justify-center gap-2 rounded-2xl border border-[#E8E0D5] bg-white px-5 py-3.5 text-sm font-semibold text-[#1A1A1A] transition hover:bg-[#FDFCFB] hover:border-[#8B6914]/30"
+            >
+              <ShoppingBag className="h-4 w-4 text-[#8B6914]" />
+              Continue Shopping
             </button>
           </div>
         </div>
@@ -1071,15 +1179,30 @@ const CartPage: React.FC = () => {
 
         if (effectivePaymentMode === "WALLET") {
           // The order response precedes the wallet post-commit eligibility update.
+          let confirmedEntry: Awaited<ReturnType<typeof confirmedCampaign>> | null = null;
           if (campaignsVisible && orderId && res.data.campaignEligibility) {
-            const entry = await confirmedCampaign(orderId, viewOrder);
-            showCampaignEntry(orderId, entry);
+            confirmedEntry = await confirmedCampaign(orderId, viewOrder);
           }
+          const eligibility = res.data.campaignEligibility
+            ? {
+                ...res.data.campaignEligibility,
+                campaignId:
+                  res.data.campaignEligibility.campaignId ?? confirmedEntry?.campaignId,
+                campaignName:
+                  res.data.campaignEligibility.campaignName ?? confirmedEntry?.campaignName,
+                drawId: res.data.campaignEligibility.drawId ?? confirmedEntry?.drawId,
+              }
+            : null;
           clearCart();
           patch({
             loadingCheckout: false,
             successModalOpen: true,
-            orderSuccess: { orderNumber },
+            orderSuccess: {
+              orderNumber,
+              paymentMethod: "OXYGOLD.AI Wallet",
+              entryCode: confirmedEntry?.entryCode ?? null,
+              campaignEligibility: eligibility,
+            },
           });
         } else if (s.paymentMode === "CASHFREE") {
           patch({
@@ -1094,7 +1217,11 @@ const CartPage: React.FC = () => {
           patch({
             loadingCheckout: false,
             successModalOpen: true,
-            orderSuccess: { orderNumber },
+            orderSuccess: {
+              orderNumber,
+              paymentMethod: "OXYGOLD.AI Wallet",
+              campaignEligibility: res.data.campaignEligibility ?? null,
+            },
           });
         }
       }
@@ -1316,10 +1443,25 @@ const CartPage: React.FC = () => {
       <SuccessModal
         isOpen={s.successModalOpen}
         orderNumber={s.orderSuccess?.orderNumber ?? ""}
+        paymentMethod={s.orderSuccess?.paymentMethod}
+        entryCode={s.orderSuccess?.entryCode}
+        campaignEligibility={s.orderSuccess?.campaignEligibility}
+        onViewLuckyDraw={(cid, drawId) => {
+          clearCart();
+          patch({ successModalOpen: false });
+          navigate(
+            `/physical-gold/campaigns/${cid}?view=draw${drawId ? `&drawId=${drawId}` : ""}`,
+          );
+        }}
         onClose={() => {
           clearCart();
           patch({ successModalOpen: false });
           navigate(`/physical-gold/profile?tab=orders`);
+        }}
+        onContinueShopping={() => {
+          clearCart();
+          patch({ successModalOpen: false });
+          navigate("/physical-gold");
         }}
       />
       <ConfirmModal
@@ -2301,6 +2443,31 @@ const CartPage: React.FC = () => {
                         </div>
                       </div>
                     ))}
+                    {appliedCoupon?.couponCode?.trim().toUpperCase() === "LUCKYLENDERS" && (
+                      <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-emerald-200 bg-emerald-50/70">
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div className="h-12 w-12 shrink-0 rounded-lg overflow-hidden bg-white border border-emerald-200 flex items-center justify-center text-emerald-700">
+                            <Coins className="h-6 w-6" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[13px] font-semibold text-[#1A1A1A] truncate">
+                              1g Silver Coin
+                            </p>
+                            <p className="text-[11px] text-emerald-700 font-medium mt-0.5">
+                              999 Silver 1g · Included with main product delivery
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="rounded-md bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-800">
+                            Qty: 1
+                          </span>
+                          <p className="text-[13px] font-bold text-emerald-700 mt-1">
+                            FREE
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   {cartItems.length > 3 && (
                     <button
@@ -2497,113 +2664,110 @@ const CartPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Coupons & Offers Section — Modal Box Trigger */}
-              <div className="mb-4 rounded-2xl border border-[#E8E0D5] bg-[#FAF8F5] p-3.5 shadow-2xs">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="bg-amber-100/70 text-[#8B6914] shrink-0">
-                      <Tag size={14} />
+              {/* Coupons & Offers Section — Checkout Screen Only */}
+              {s.checkoutStep === "checkout" && (
+                <div className="mb-4 rounded-2xl border border-[#E8E0D5] bg-[#FAF8F5] p-3.5 shadow-2xs">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <div className="bg-amber-100/70 text-[#8B6914] shrink-0">
+                        <Tag size={14} />
+                      </div>
+                      <h3 className="text-[14px] font-extrabold tracking-wide text-[#1A1A1A]">
+                        Apply Coupon
+                      </h3>
                     </div>
-                    <h3 className="text-[14px] font-extrabold tracking-wide text-[#1A1A1A]">
-                      Apply Coupon
-                    </h3>
-                  </div>
-                  {availableCoupons.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setIsCouponsModalOpen(true)}
-                      className="text-[12px] font-bold text-[#8B6914] hover:underline flex items-center gap-0.5 cursor-pointer"
-                    >
-                      View All Coupons ({availableCoupons.length}){" "}
-                      <ChevronRight size={13} />
-                    </button>
-                  )}
-                </div>
-
-                {/* Always Visible Coupon Input Box */}
-                <div className="space-y-2.5">
-                  <div className="flex items-center gap-2 bg-white rounded-xl border border-[#E8E0D5] p-1 shadow-2xs">
-                    <input
-                      type="text"
-                      placeholder="Enter coupon code"
-                      value={couponInput}
-                      onChange={(e) => {
-                        setCouponInput(e.target.value.toUpperCase());
-                        setCouponError("");
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          if (
-                            appliedCoupon &&
-                            couponInput === appliedCoupon.couponCode
-                          ) {
-                            removeAppliedCoupon();
-                            setCouponInput("");
-                          } else if (couponInput.trim()) {
-                            handleApplyCoupon(couponInput);
-                          }
-                        }
-                      }}
-                      className="w-full bg-transparent px-3 py-1.5 text-xs font-mono font-extrabold uppercase tracking-wider placeholder:font-sans placeholder:capitalize placeholder:text-[#8A8A8A] placeholder:font-normal focus:outline-none"
-                    />
-                    {appliedCoupon &&
-                    couponInput === appliedCoupon.couponCode ? (
+                    {availableCoupons.length > 0 && (
                       <button
                         type="button"
-                        onClick={() => {
-                          removeAppliedCoupon();
-                          setCouponInput("");
-                          setCouponError("");
-                        }}
-                        className="shrink-0 rounded-lg bg-rose-600 px-4 py-2 text-xs font-black text-white hover:bg-rose-700 transition cursor-pointer shadow-2xs uppercase tracking-wider min-w-[65px] flex items-center justify-center"
+                        onClick={() => setIsCouponsModalOpen(true)}
+                        className="text-[12px] font-bold text-[#8B6914] hover:underline flex items-center gap-0.5 cursor-pointer"
                       >
-                        REMOVE
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={!couponInput.trim() || isApplyingCoupon}
-                        onClick={() => handleApplyCoupon(couponInput)}
-                        className="shrink-0 rounded-lg bg-[#8B6914] px-4 py-2 text-xs font-black text-white transition hover:bg-[#7A5C10] disabled:opacity-40 cursor-pointer shadow-2xs uppercase tracking-wider min-w-[65px] flex items-center justify-center"
-                      >
-                        {isApplyingCoupon ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          "APPLY"
-                        )}
+                        View All Coupons ({availableCoupons.length}){" "}
+                        <ChevronRight size={13} />
                       </button>
                     )}
                   </div>
 
-                  {couponError && (
-                    <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1 pt-0.5">
-                      <AlertTriangle size={12} /> {couponError}
-                    </p>
-                  )}
+                  {/* Always Visible Coupon Input Box */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-2 bg-white rounded-xl border border-[#E8E0D5] p-1 shadow-2xs">
+                      <input
+                        type="text"
+                        placeholder="Enter coupon code"
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value.toUpperCase());
+                          setCouponError("");
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            if (
+                              appliedCoupon &&
+                              couponInput === appliedCoupon.couponCode
+                            ) {
+                              removeAppliedCoupon();
+                              setCouponInput("");
+                            } else if (couponInput.trim()) {
+                              handleApplyCoupon(couponInput);
+                            }
+                          }
+                        }}
+                        className="w-full bg-transparent px-3 py-1.5 text-xs font-mono font-extrabold uppercase tracking-wider placeholder:font-sans placeholder:capitalize placeholder:text-[#8A8A8A] placeholder:font-normal focus:outline-none"
+                      />
+                      {appliedCoupon &&
+                      couponInput === appliedCoupon.couponCode ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            removeAppliedCoupon();
+                            setCouponInput("");
+                            setCouponError("");
+                          }}
+                          className="shrink-0 rounded-lg bg-rose-600 px-4 py-2 text-xs font-black text-white hover:bg-rose-700 transition cursor-pointer shadow-2xs uppercase tracking-wider min-w-[65px] flex items-center justify-center"
+                        >
+                          REMOVE
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!couponInput.trim() || isApplyingCoupon}
+                          onClick={() => handleApplyCoupon(couponInput)}
+                          className="shrink-0 rounded-lg bg-[#8B6914] px-4 py-2 text-xs font-black text-white transition hover:bg-[#7A5C10] disabled:opacity-40 cursor-pointer shadow-2xs uppercase tracking-wider min-w-[65px] flex items-center justify-center"
+                        >
+                          {isApplyingCoupon ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            "APPLY"
+                          )}
+                        </button>
+                      )}
+                    </div>
 
-                  {appliedCoupon && !couponError && (
-                    <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1 pt-0.5">
-                      <CheckCircle2 size={12} /> Coupon applied successfully!
-                      Saved ₹{couponDiscountAmount.toLocaleString("en-IN")}
-                    </p>
-                  )}
+                    {couponError && (
+                      <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1 pt-0.5">
+                        <AlertTriangle size={12} /> {couponError}
+                      </p>
+                    )}
 
-                  {/* {availableCoupons.length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsCouponsModalOpen(true)}
-                                            className="w-full mt-1 p-2.5 rounded-xl border border-dashed border-[#8B6914]/40 bg-[#F5EDD6]/40 hover:bg-[#F5EDD6] text-[#8B6914] text-xs font-bold flex items-center justify-between transition cursor-pointer group shadow-2xs"
-                                        >
-                                            <span className="flex items-center gap-1.5">
-                                                <span>View All Coupons</span>
-                                            </span>
-                                            <span className="flex items-center gap-1 text-[11px] font-extrabold group-hover:translate-x-0.5 transition-transform">
-                                                <ChevronRight size={13} />
-                                            </span>
-                                        </button>
-                                    )} */}
+                    {appliedCoupon && !couponError && (
+                      <div className="space-y-1 pt-0.5">
+                        <p className="text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                          <CheckCircle2 size={12} className="shrink-0" />
+                          <span>
+                            {appliedCoupon.couponCode?.trim().toUpperCase() === "LUCKYLENDERS"
+                              ? `Coupon applied successfully! You will receive a 1g silver coin along with your main product delivery.${
+                                  couponDiscountAmount > 0
+                                    ? ` Saved ₹${couponDiscountAmount.toLocaleString("en-IN")}.`
+                                    : ""
+                                }`
+                              : `Coupon applied successfully! Saved ₹${couponDiscountAmount.toLocaleString("en-IN")}`}
+                          </span>
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Price Breakdown Box */}
               <div
@@ -2845,7 +3009,18 @@ const CartPage: React.FC = () => {
                   </div>
                 )}
 
-                {couponDiscountAmount > 0 && (
+                {appliedCoupon?.couponCode?.trim().toUpperCase() === "LUCKYLENDERS" ? (
+                  <div className="flex justify-between items-center gap-2 text-[12px]">
+                    <span className="text-emerald-800 flex items-center gap-1 font-bold">
+                      Coupon ({appliedCoupon.couponCode})
+                    </span>
+                    <span className="font-extrabold text-emerald-700 text-right">
+                      {couponDiscountAmount > 0
+                        ? `-₹${couponDiscountAmount.toLocaleString("en-IN")} + 1g Silver Coin`
+                        : "1g Silver Coin (with delivery)"}
+                    </span>
+                  </div>
+                ) : couponDiscountAmount > 0 ? (
                   <div className="flex justify-between items-center text-[12px]">
                     <span className="text-emerald-800 flex items-center gap-1 font-bold">
                       Coupon ({appliedCoupon?.couponCode})
@@ -2854,7 +3029,7 @@ const CartPage: React.FC = () => {
                       -₹{couponDiscountAmount.toLocaleString("en-IN")}
                     </span>
                   </div>
-                )}
+                ) : null}
 
                 {s.step !== "CART" && onlinePaymentFee > 0 && (
                   <div className="flex justify-between items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px]">

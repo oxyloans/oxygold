@@ -13,20 +13,39 @@ import {
   Landmark,
   Lightbulb,
   LogIn,
+  Play,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
   Trophy,
   UserCheck,
   UserPlus,
+  Video,
   Wallet,
   X,
   XCircle,
 } from "lucide-react";
 import { CAMPAIGN_FAQS, CAMPAIGN_TERMS } from "./CampaignTermsAndFaq";
 import { isPhysicalGoldUserLoggedIn } from "./CartContext";
+import step1Video from "../assets/step/Telugu_Version/Register & Complete your profile.mp4";
+import step2Video from "../assets/step/Telugu_Version/Explore campaigns &Lucky draws.mp4";
+import step3Video from "../assets/step/Telugu_Version/Choose product &Add to cart.mp4";
+import step4Video from "../assets/step/Telugu_Version/Choose your payment method.mp4";
+import step5Video from "../assets/step/Telugu_Version/Add money to your oxygold.ai wallet.mp4";
+import step6Video from "../assets/step/Telugu_Version/Track your order &rewards.mp4";
+import fullTeluguVideo from "../assets/step/Telugu_Version/Full video in telugu.mp4";
 
 type ModalTab = "steps" | "terms" | "faq";
+type VideoStepKey = 1 | 2 | 3 | 4 | 5 | 6 | "full";
+
+const STEP_VIDEOS: Record<Exclude<VideoStepKey, "full">, string> = {
+  1: step1Video,
+  2: step2Video,
+  3: step3Video,
+  4: step4Video,
+  5: step5Video,
+  6: step6Video,
+};
 
 interface HowToParticipateModalProps {
   open: boolean;
@@ -78,10 +97,14 @@ export default function HowToParticipateModal({
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<ModalTab>(initialTab);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const [activeVideo, setActiveVideo] = useState<VideoStepKey | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setActiveVideo(null);
+      return;
+    }
     setActiveTab(initialTab);
   }, [open, initialTab]);
 
@@ -105,7 +128,48 @@ export default function HowToParticipateModal({
 
   const switchTab = (tab: ModalTab) => {
     setActiveTab(tab);
+    setActiveVideo(null);
     bodyRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const toggleVideo = (key: VideoStepKey) => {
+    setActiveVideo((prev) => (prev === key ? null : key));
+  };
+
+  const renderStepVideoPlayer = (stepKey: Exclude<VideoStepKey, "full">, title: string) => {
+    const isExpanded = activeVideo === stepKey;
+    return (
+      <div className="mt-3 border-t border-[#F2E8CA] pt-2.5">
+        <button
+          type="button"
+          onClick={() => toggleVideo(stepKey)}
+          aria-expanded={isExpanded}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+            isExpanded
+              ? "bg-[#26124A] text-[#FDE047]"
+              : "border border-[#D8C48E] bg-[#FAF3E0] text-[#5C4308] hover:border-[#8B6914] hover:bg-[#F5E8C7]"
+          }`}
+        >
+          {isExpanded ? <ChevronUp size={14} /> : <Play size={13} className="fill-current" />}
+          <span>{isExpanded ? "Hide Step Video" : "Watch Step Video (Telugu)"}</span>
+        </button>
+
+        {isExpanded && (
+          <div className="mt-2.5 overflow-hidden rounded-xl border border-[#E5D3A1] bg-black shadow-sm">
+            <video
+              key={stepKey}
+              src={STEP_VIDEOS[stepKey]}
+              controls
+              autoPlay
+              playsInline
+              preload="metadata"
+              aria-label={`${title} video guide`}
+              className="max-h-[340px] w-full bg-black object-contain"
+            />
+          </div>
+        )}
+      </div>
+    );
   };
 
   const handleNavigate = (path: string) => {
@@ -202,9 +266,56 @@ export default function HowToParticipateModal({
         <div ref={bodyRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
           {activeTab === "steps" && (
             <>
+              {/* Full Walkthrough Video Card (Telugu) */}
+              <div className="rounded-xl border border-[#D4AF37]/60 bg-gradient-to-r from-[#26124A] via-[#341862] to-[#1D0C3A] p-3.5 text-white shadow-sm sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#D4AF37]/20 text-[#FDE047]">
+                      <Video size={18} />
+                    </span>
+                    <div>
+                      <h3 className="text-xs font-extrabold tracking-wide text-[#FDE047] sm:text-sm">
+                        Complete Participation Video Guide (Telugu)
+                      </h3>
+                      <p className="text-[11px] text-white/80 sm:text-xs">
+                        Watch the full end-to-end walkthrough or view individual step videos below.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleVideo("full")}
+                    aria-expanded={activeVideo === "full"}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#D4AF37] to-[#FDE047] px-3.5 py-1.5 text-xs font-extrabold text-[#1A1000] shadow-sm transition hover:brightness-105"
+                  >
+                    {activeVideo === "full" ? (
+                      <ChevronUp size={14} />
+                    ) : (
+                      <Play size={13} className="fill-current" />
+                    )}
+                    <span>{activeVideo === "full" ? "Hide Full Video" : "Watch Full Video"}</span>
+                  </button>
+                </div>
+
+                {activeVideo === "full" && (
+                  <div className="mt-3 overflow-hidden rounded-xl border border-[#D4AF37]/40 bg-black">
+                    <video
+                      src={fullTeluguVideo}
+                      controls
+                      autoPlay
+                      playsInline
+                      preload="metadata"
+                      aria-label="Complete OXYGOLD.AI campaign participation guide in Telugu"
+                      className="max-h-[360px] w-full bg-black object-contain"
+                    />
+                  </div>
+                )}
+              </div>
+
               {/* Steps 1 to 3 */}
               {PARTICIPATION_STEPS.map((step) => {
                 const Icon = step.icon;
+                const stepKey = step.number as 1 | 2 | 3;
                 return (
                   <div
                     key={step.number}
@@ -227,6 +338,7 @@ export default function HowToParticipateModal({
                             </li>
                           ))}
                         </ul>
+                        {renderStepVideoPlayer(stepKey, step.title)}
                       </div>
                     </div>
                   </div>
@@ -279,6 +391,7 @@ export default function HowToParticipateModal({
                         </ul>
                       </div>
                     </div>
+                    {renderStepVideoPlayer(4, "Choose Your Payment Method")}
                   </div>
                 </div>
               </div>
@@ -338,6 +451,7 @@ export default function HowToParticipateModal({
                       Once your wallet is credited, return to your cart and complete your purchase
                       without additional payment fees.
                     </p>
+                    {renderStepVideoPlayer(5, "Add Money to Your OXYGOLD.AI Wallet")}
                   </div>
                 </div>
               </div>
@@ -376,6 +490,7 @@ export default function HowToParticipateModal({
                         </span>
                       </li>
                     </ul>
+                    {renderStepVideoPlayer(6, "Track Your Order & Rewards")}
                   </div>
                 </div>
               </div>

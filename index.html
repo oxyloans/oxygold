@@ -27,22 +27,6 @@
         href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500&family=Sora:wght@300;400;500;600;700;800&display=swap"
       />
     </noscript>
-    <script>
-      (function () {
-        var path = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
-        if (path === "/" || path === "/oxygold" || path === "/landing") {
-          var l = document.createElement("link");
-          l.rel = "preload";
-          l.as = "image";
-          l.fetchPriority = "high";
-          var isDesktop = window.matchMedia && window.matchMedia("(min-width: 768px)").matches;
-          l.href = isDesktop ? "/comingsoon-wide.webp" : "/comingsoon-mobile.webp";
-          l.media = isDesktop ? "(min-width: 768px)" : "(max-width: 767px)";
-          document.head.appendChild(l);
-        }
-      })();
-    </script>
-
     <!-- Google Analytics 4 is initialized dynamically in production via src/analytics/ga4.ts -->
   </head>
   <body>

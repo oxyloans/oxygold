@@ -798,6 +798,7 @@ export interface UserDetailsSection {
 }
 
 export interface DeliveryDetailsSection {
+  collectionType?: string | null;
   delivery?: DeliveryTracking | null;
   flatNo?: string | null;
   address?: string | null;
@@ -1364,6 +1365,7 @@ export interface AdminWalletUtrDetail {
   status?: string;
   approvedBy?: string;
   comments?: string;
+  transactionType?: string | null;
   createdAt?: string;
   updatedAt?: string;
   [key: string]: unknown;
@@ -2018,6 +2020,7 @@ export const exportOrdersPDF = async (filters?: {
 
 export type ApplyTo = "ALL" | "CATEGORY";
 export type DiscountType = "PERCENTAGE" | "FIXED";
+export type CouponVisibility = "PUBLIC" | "HIDDEN";
 
 export interface CouponPayload {
   code: string;
@@ -2034,6 +2037,7 @@ export interface CouponPayload {
   usageLimit: number;
   usageLimitPerUser: number;
   active: boolean;
+  visibility?: CouponVisibility;
 }
 
 export interface CouponData extends CouponPayload {

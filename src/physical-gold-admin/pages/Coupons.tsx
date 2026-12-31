@@ -134,6 +134,7 @@ const Coupons: React.FC = () => {
     usageLimit: "",
     usageLimitPerUser: "",
     active: true,
+    visibility: "PUBLIC",
   });
 
   // Confirm Status Toggle State
@@ -198,6 +199,7 @@ const Coupons: React.FC = () => {
       usageLimit: "",
       usageLimitPerUser: "",
       active: true,
+      visibility: "PUBLIC",
     });
     setIsModalOpen(true);
   };
@@ -205,6 +207,8 @@ const Coupons: React.FC = () => {
   const openEditModal = (coupon: CouponData) => {
     setIsEditing(true);
     setEditingId(coupon.id);
+    const normalizedVisibility =
+      String(coupon.visibility ?? "").trim().toUpperCase() === "HIDDEN" ? "HIDDEN" : "PUBLIC";
     setFormData({
       code: coupon.code,
       name: coupon.name,
@@ -220,6 +224,7 @@ const Coupons: React.FC = () => {
       usageLimit: coupon.usageLimit !== undefined && coupon.usageLimit !== null ? coupon.usageLimit : "",
       usageLimitPerUser: coupon.usageLimitPerUser !== undefined && coupon.usageLimitPerUser !== null ? coupon.usageLimitPerUser : 1,
       active: coupon.active ?? true,
+      visibility: normalizedVisibility,
     });
     setIsModalOpen(true);
   };
@@ -269,6 +274,7 @@ const Coupons: React.FC = () => {
         usageLimit: usageLim,
         usageLimitPerUser: userLim,
         active: formData.active ?? true,
+        visibility: formData.visibility === "HIDDEN" ? "HIDDEN" : "PUBLIC",
       };
 
       if (isEditing && editingId) {
@@ -481,6 +487,28 @@ const Coupons: React.FC = () => {
             {item.updatedAt && (
               <p><span className="text-slate-400 font-normal">Updated:</span> <span className="font-medium text-slate-700">{updated}</span></p>
             )}
+          </div>
+        );
+      },
+    },
+    {
+      header: "Visibility",
+      key: "visibility",
+      width: "110px",
+      align: "center" as const,
+      render: (val: string) => {
+        const isHidden = String(val ?? "").trim().toUpperCase() === "HIDDEN";
+        return (
+          <div className="flex justify-center">
+            <span
+              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                isHidden
+                  ? "bg-slate-100 text-slate-700 border-slate-300"
+                  : "bg-emerald-50 text-emerald-700 border-emerald-200"
+              }`}
+            >
+              {isHidden ? "HIDDEN" : "PUBLIC"}
+            </span>
           </div>
         );
       },
@@ -804,8 +832,22 @@ const Coupons: React.FC = () => {
             />
           </div>
 
-          {/* Row 5: Usage Limit Per User & Description */}
+          {/* Row 5: Visibility, Usage Limit Per User & Description */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+            <Select
+              label="Visibility"
+              options={[
+                { label: "Public (PUBLIC)", value: "PUBLIC" },
+                { label: "Hidden (HIDDEN)", value: "HIDDEN" },
+              ]}
+              value={formData.visibility || "PUBLIC"}
+              onChange={(val) =>
+                setFormData({
+                  ...formData,
+                  visibility: val === "HIDDEN" ? "HIDDEN" : "PUBLIC",
+                })
+              }
+            />
             <Input
               label="Usage Limit Per User"
               type="number"

@@ -131,25 +131,41 @@ export function StagePill({
 export function Countdown({
   target,
   now,
+  urgentLabel,
 }: {
   target?: string | null;
   now: number;
+  urgentLabel?: string;
 }) {
   const t = countdownParts(target, now);
   if (!t) return <div className="og-timer-missing">Schedule not available</div>;
+  const isFinalTen = t.total > 0 && t.total <= 10;
   return (
-    <div className="og-countdown" aria-label="Time remaining">
-      {[
-        { label: "Days", value: t.days },
-        { label: "Hours", value: t.hours },
-        { label: "Minutes", value: t.minutes },
-        { label: "Seconds", value: t.seconds },
-      ].map((item) => (
-        <div key={item.label}>
-          <strong>{String(item.value).padStart(2, "0")}</strong>
-          <span>{item.label}</span>
+    <div className="og-countdown-wrap">
+      <div
+        className={`og-countdown${isFinalTen ? " is-final-ten" : ""}`}
+        aria-label="Time remaining"
+      >
+        {[
+          { label: "Days", value: t.days },
+          { label: "Hours", value: t.hours },
+          { label: "Minutes", value: t.minutes },
+          { label: "Seconds", value: t.seconds },
+        ].map((item) => (
+          <div key={item.label}>
+            <strong key={isFinalTen && item.label === "Seconds" ? t.seconds : undefined}>
+              {String(item.value).padStart(2, "0")}
+            </strong>
+            <span>{item.label}</span>
+          </div>
+        ))}
+      </div>
+      {isFinalTen && (
+        <div className="og-countdown-urgent-pill" role="status" aria-live="polite">
+          <i className="og-countdown-urgent-dot" aria-hidden="true" />
+          <span>{urgentLabel || `Final ${t.total}s — Get ready!`}</span>
         </div>
-      ))}
+      )}
     </div>
   );
 }
@@ -273,6 +289,11 @@ export function CampaignHeroCard({
             <Countdown
               target={stage === "UPCOMING" ? opensAt : closesAt}
               now={now}
+              urgentLabel={
+                stage === "UPCOMING"
+                  ? "Get ready — Purchase opens in moments!"
+                  : "Hurry — Final seconds to enter this draw!"
+              }
             />
           </>
         ) : (

@@ -497,15 +497,21 @@ const ActiveOrders: React.FC = () => {
               <Eye size={12} />
               View Details
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => openAssignModal(item)}
-              className="flex items-center gap-1.5 justify-center text-[11px] py-1 bg-purple-600 hover:bg-purple-700 text-white"
-            >
-              <Bike size={12} />
-              {isAssigned ? "Reassign" : "Assign Boy"}
-            </Button>
+            {String(item.deliveryDetails?.collectionType ?? "").trim().toUpperCase() === "DELIVERY" ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => openAssignModal(item)}
+                className="flex items-center gap-1.5 justify-center text-[11px] py-1 bg-purple-600 hover:bg-purple-700 text-white"
+              >
+                <Bike size={12} />
+                {isAssigned ? "Reassign" : "Assign Boy"}
+              </Button>
+            ) : (
+              <span className="inline-flex items-center justify-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+                Self Pickup
+              </span>
+            )}
           </div>
         );
       },
@@ -1178,20 +1184,26 @@ const ActiveOrders: React.FC = () => {
 
             {/* Modal Footer Actions */}
             <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => {
-                  setIsDetailsModalOpen(false);
-                  setIsAssignModalOpen(true);
-                }}
-                className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white"
-              >
-                <Bike size={14} />
-                {getOrderDeliveryStatus(selectedOrder).toUpperCase() === "ASSIGNED"
-                  ? "Reassign Delivery Partner"
-                  : "Assign Delivery Partner"}
-              </Button>
+              {String(selectedOrder.deliveryDetails?.collectionType ?? "").trim().toUpperCase() === "DELIVERY" ? (
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => {
+                    setIsDetailsModalOpen(false);
+                    setIsAssignModalOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white"
+                >
+                  <Bike size={14} />
+                  {getOrderDeliveryStatus(selectedOrder).toUpperCase() === "ASSIGNED"
+                    ? "Reassign Delivery Partner"
+                    : "Assign Delivery Partner"}
+                </Button>
+              ) : (
+                <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                  Self Pickup
+                </span>
+              )}
               <Button
                 variant="outline"
                 size="md"

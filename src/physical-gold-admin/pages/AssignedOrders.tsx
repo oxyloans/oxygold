@@ -413,18 +413,24 @@ const AssignedOrders: React.FC = () => {
       render: (_: unknown, item: AdminOrder) => {
         return (
           <div className="flex items-center justify-center gap-1.5">
-            <button
-              onClick={(event) => {
-                event.stopPropagation();
-                openDeliveryAction(item);
-              }}
-              title="Reassign delivery person"
-              aria-label="Reassign delivery"
-              className="inline-flex items-center gap-1 h-8 rounded-lg border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-bold text-purple-700 hover:bg-purple-100 transition-colors"
-            >
-              <RotateCcw size={12} />
-              <span>Reassign</span>
-            </button>
+            {String(item.deliveryDetails?.collectionType ?? "").trim().toUpperCase() === "DELIVERY" ? (
+              <button
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openDeliveryAction(item);
+                }}
+                title="Reassign delivery person"
+                aria-label="Reassign delivery"
+                className="inline-flex items-center gap-1 h-8 rounded-lg border border-purple-200 bg-purple-50 px-2.5 text-[11px] font-bold text-purple-700 hover:bg-purple-100 transition-colors"
+              >
+                <RotateCcw size={12} />
+                <span>Reassign</span>
+              </button>
+            ) : (
+              <span className="inline-flex h-8 items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-800 whitespace-nowrap">
+                Self Pickup
+              </span>
+            )}
             <button
               onClick={(event) => {
                 event.stopPropagation();
@@ -1073,18 +1079,24 @@ const AssignedOrders: React.FC = () => {
 
             {/* Modal Actions Footer */}
             <div className="flex justify-end pt-3 gap-2 border-t border-slate-100">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={() => {
-                  setIsModalOpen(false);
-                  setIsAssignModalOpen(true);
-                }}
-                className="flex items-center gap-1.5"
-              >
-                <RotateCcw size={14} />
-                <span>Reassign Delivery</span>
-              </Button>
+              {String(selectedOrder.deliveryDetails?.collectionType ?? "").trim().toUpperCase() === "DELIVERY" ? (
+                <Button
+                  variant="primary"
+                  size="md"
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setIsAssignModalOpen(true);
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <RotateCcw size={14} />
+                  <span>Reassign Delivery</span>
+                </Button>
+              ) : (
+                <span className="inline-flex items-center rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+                  Self Pickup
+                </span>
+              )}
               <Button
                 variant="outline"
                 size="md"

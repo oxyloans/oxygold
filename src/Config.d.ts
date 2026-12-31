@@ -5,3 +5,4 @@ export const CAMPAIGN_VISIBILITY: string;
 export const canViewCampaigns: (isTestUser?: boolean) => boolean;
 export const SHOW_TEST_CAMPAIGNS_TO_ALL: boolean;
 export const shouldIncludeTestCampaigns: (isTestUser?: boolean) => boolean;
+export const SHOW_NEW_YEAR_WISHES: boolean;
