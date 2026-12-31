@@ -290,8 +290,10 @@ export function initGA4(): void {
 
     window.dataLayer = window.dataLayer || [];
     if (typeof window.gtag !== 'function') {
-      window.gtag = function gtag(...args: unknown[]) {
-        window.dataLayer?.push(args);
+      window.gtag = function gtag() {
+        // gtag.js requires the Arguments object, not a rest-parameter Array
+        // eslint-disable-next-line prefer-rest-params
+        window.dataLayer?.push(arguments);
       };
     }
 
