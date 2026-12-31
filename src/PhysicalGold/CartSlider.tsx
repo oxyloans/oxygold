@@ -388,9 +388,11 @@ const SuccessModal: React.FC<SuccessModalProps> = (props) => {
 interface ConsentModalProps {
   isOpen: boolean;
   emailConsent: boolean;
+  mobileConsent: boolean;
   loading: boolean;
   error: string;
   onEmailChange: (checked: boolean) => void;
+  onMobileChange: (checked: boolean) => void;
   onSkip: () => void;
   onConfirm: () => void;
 }
@@ -398,9 +400,11 @@ interface ConsentModalProps {
 const ConsentModal: React.FC<ConsentModalProps> = ({
   isOpen,
   emailConsent,
+  mobileConsent,
   loading,
   error,
   onEmailChange,
+  onMobileChange,
   onSkip,
   onConfirm,
 }) => {
@@ -424,10 +428,22 @@ const ConsentModal: React.FC<ConsentModalProps> = ({
             You can skip this step and continue your order.
           </p>
           <p className="mt-2 rounded-lg border border-[#E8DEC3] bg-[#FDF8EC] px-3 py-2 text-[11.5px] font-medium leading-4.5 text-[#7A5C10]">
-            Note: Only if you check the email address consent are you eligible to participate in the lucky draw.
+            Note: Only if you check mobile number or email address consent are you eligible to participate in the lucky draw.
           </p>
         </div>
         <div className="space-y-3 px-5 py-4">
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
+            <input
+              type="checkbox"
+              checked={mobileConsent}
+              onChange={(event) => onMobileChange(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#8B6914]"
+            />
+            <span>
+              <span className="block text-[13px] font-semibold text-[#1A1A1A]">Mobile number</span>
+              <span className="mt-0.5 block text-[11px] text-[#8A8A8A]">This mobile number will be used for lucky draw notifications and disclosures.</span>
+            </span>
+          </label>
           <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[#E8E0D5] bg-[#FAF8F4] p-3 transition hover:border-[#C9B87A]">
             <input
               type="checkbox"
@@ -614,6 +630,7 @@ const CartPage: React.FC = () => {
   const [testuser, setTestuser] = useState(false);
   const [consentModalOpen, setConsentModalOpen] = useState(false);
   const [consentEmail, setConsentEmail] = useState(false);
+  const [consentMobile, setConsentMobile] = useState(false);
   const [consentLoading, setConsentLoading] = useState(false);
   const [consentError, setConsentError] = useState("");
 
@@ -1078,14 +1095,17 @@ const CartPage: React.FC = () => {
               const cc = await fetchCampaignConsent(campaignCtx.campaignId);
               alreadyConsented = cc?.consented === true;
               setConsentEmail(cc?.emailConsent === true || profile?.emailConsent === true);
+              setConsentMobile(cc?.mobileConsent === true || profile?.mobileConsent === true);
             } catch {
               // If the status check fails, ask anyway (pre-ticked from the profile).
               setConsentEmail(profile?.emailConsent === true);
+              setConsentMobile(profile?.mobileConsent === true);
             }
             needConsent = !alreadyConsented;
           } else {
             const consentTaken = profile?.consentTaken === true || String(profile?.consentTaken).toLowerCase() === "true";
             setConsentEmail(profile?.emailConsent === true);
+            setConsentMobile(profile?.mobileConsent === true);
             needConsent = !consentTaken;
           }
           if (needConsent) {
@@ -1232,8 +1252,8 @@ const CartPage: React.FC = () => {
   };
 
   const handleConsentConfirm = async () => {
-    if (!consentEmail) {
-      setConsentError("Tick the email consent to join the Lucky Draw, or choose Skip & continue.");
+    if (!consentEmail && !consentMobile) {
+      setConsentError("Tick mobile number or email consent to join the Lucky Draw, or choose Skip & continue.");
       return;
     }
 
@@ -1243,13 +1263,13 @@ const CartPage: React.FC = () => {
       if (campaignCtx) {
         // Record consent for THIS campaign (keeps the per-user profile in sync too).
         await saveCampaignConsent(campaignCtx.campaignId, {
-          mobileConsent: false,
+          mobileConsent: consentMobile,
           emailConsent: consentEmail,
           noticeVersion: "v1",
         });
       } else {
         await saveUserConsent({
-          mobileConsent: false,
+          mobileConsent: consentMobile,
           emailConsent: consentEmail,
         });
       }
@@ -1402,10 +1422,15 @@ const CartPage: React.FC = () => {
       <ConsentModal
         isOpen={consentModalOpen}
         emailConsent={consentEmail}
+        mobileConsent={consentMobile}
         loading={consentLoading}
         error={consentError}
         onEmailChange={(checked) => {
           setConsentEmail(checked);
+          setConsentError("");
+        }}
+        onMobileChange={(checked) => {
+          setConsentMobile(checked);
           setConsentError("");
         }}
         onSkip={() => void handleConsentSkip()}

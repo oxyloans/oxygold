@@ -2044,6 +2044,8 @@ export interface PublishedWinner {
   winnerName?: string | null;
   maskedWinnerName: string;
   address?: string | null;
+  mobileNumber?: string | null;
+  email?: string | null;
   rewardProductName: string;
   rewardMetal: string;
   rewardPurity: string;

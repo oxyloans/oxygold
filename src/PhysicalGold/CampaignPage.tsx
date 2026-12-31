@@ -27,6 +27,7 @@ import {
   Gift,
   Info,
   Loader2,
+  Mail,
   MapPin,
   Package,
   Phone,
@@ -80,7 +81,7 @@ import { setCampaignCheckoutContext } from "./campaignCheckoutContext";
 import { firstProductImageUrl, resolveS3ImageUrl } from "./physicalGoldData";
 import Toast, { type ToastType } from "./components/Toast";
 import CampaignTermsAndFaq from "./CampaignTermsAndFaq";
-import { CAMPAIGN_FILTERS, STAGE_PRESENTATION, campaignCustomerStage, selectedDrawStage, countdownParts, publishedWinners, winnerDisplayName, createClaimIdempotencyKey, type CustomerStage } from "./campaignCustomerUi";
+import { CAMPAIGN_FILTERS, STAGE_PRESENTATION, campaignCustomerStage, selectedDrawStage, countdownParts, publishedWinners, winnerDisplayName, formatMaskedEmail, formatMaskedMobile, createClaimIdempotencyKey, type CustomerStage } from "./campaignCustomerUi";
 import { formatEligibilityMode, formatEligibilityStatus, isQualificationComplete } from "../campaignQualification";
 import { CampaignArtwork, CampaignHeroCard, Countdown, SafeImage, StagePill, useServerClock } from "./CampaignHeroCard";
 import { LuckyDrawWheel } from "./LuckyDrawWheel";
@@ -2495,6 +2496,8 @@ function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSel
       <div className="og-winner-list" style={{ position: "relative", zIndex: 1 }}>
         {winners.map((w, idx) => {
           const r = rewards.find(item => item.rank === w.rank);
+          const maskedEmail = formatMaskedEmail(w.email);
+          const maskedMobile = formatMaskedMobile(w.mobileNumber);
           const prizeSummary = [
             w.rewardProductName,
             w.rewardUnitWeightGrams != null ? `${w.rewardUnitWeightGrams}g × ${w.rewardQuantity}` : null,
@@ -2519,6 +2522,16 @@ function WinnerPanel({winners, rewards, drawAt, result, celebrate = false, onSel
                 {w.address && (
                   <p style={{ display: "flex", alignItems: "center", gap: 4 }}>
                     <MapPin size={12} /> {w.address}
+                  </p>
+                )}
+                {maskedEmail && (
+                  <p style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <Mail size={12} /> {maskedEmail}
+                  </p>
+                )}
+                {maskedMobile && (
+                  <p style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    <Phone size={12} /> {maskedMobile}
                   </p>
                 )}
                 {prizeSummary && (

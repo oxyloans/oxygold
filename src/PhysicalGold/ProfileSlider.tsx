@@ -2195,11 +2195,20 @@ const ProfilePage: React.FC = () => {
                                                 {getAnnouncementConsentLabel(s.announcementConsent)}
                                             </span>
                                         </div>
-                                        <div className="mt-3 text-[12px]">
+                                        <div className="mt-3 space-y-2 text-[12px]">
+                                            <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-2.5">
+                                                <div>
+                                                    <span className="block font-medium text-[#1A1A1A]">Mobile number</span>
+                                                    <span className="block text-[11px] text-[#8A8A8A]">Used for lucky draw notifications and disclosures.</span>
+                                                </div>
+                                                <span className={`shrink-0 font-semibold ${s.announcementConsent.mobileConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
+                                                    {s.announcementConsent.mobileConsent ? "Included" : "Not included"}
+                                                </span>
+                                            </div>
                                             <div className="flex items-center justify-between gap-3 rounded-lg border border-[#E8E0D5] bg-white px-3 py-2.5">
                                                 <div>
                                                     <span className="block font-medium text-[#1A1A1A]">Email address</span>
-                                                    <span className="block text-[11px] text-[#8A8A8A]">Used for lucky draw notifications and disclosures. Only users who enable email consent are eligible for the draw.</span>
+                                                    <span className="block text-[11px] text-[#8A8A8A]">Used for lucky draw notifications and disclosures.</span>
                                                 </div>
                                                 <span className={`shrink-0 font-semibold ${s.announcementConsent.emailConsent ? "text-emerald-700" : "text-[#8A8A8A]"}`}>
                                                     {s.announcementConsent.emailConsent ? "Included" : "Not included"}

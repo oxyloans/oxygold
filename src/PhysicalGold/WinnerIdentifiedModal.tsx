@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, Calendar, CheckCircle2, Clock, Crown, Gift, Lock, MapPin, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
+import { ArrowRight, Calendar, CheckCircle2, Clock, Crown, Gift, Lock, Mail, MapPin, Phone, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
 import { SafeImage } from "./CampaignHeroCard";
 import { LuckyDrawWheel } from "./LuckyDrawWheel";
 import { NaturalFireworks } from "./NaturalFireworks";
+import { formatMaskedEmail, formatMaskedMobile } from "./campaignCustomerUi";
 import type { PublicParticipant, PublishedWinner, RankReward } from "./physicalGoldService";
 
 export interface IdentifiedWinnerInfo {
@@ -12,6 +13,8 @@ export interface IdentifiedWinnerInfo {
   entryLabel: string;
   publishedAt?: string | null;
   address?: string | null;
+  email?: string | null;
+  mobileNumber?: string | null;
   rewardName?: string | null;
   rewardMeta?: string | null;
   rewardImageUrl?: string | null;
@@ -88,6 +91,8 @@ export function buildIdentifiedWinner(
         : "Verified Entry",
     publishedAt: winner?.publishedAt ?? null,
     address: winner?.address ?? null,
+    email: formatMaskedEmail(winner?.email),
+    mobileNumber: formatMaskedMobile(winner?.mobileNumber),
     rewardName: winner?.rewardProductName || matchedReward?.productName || null,
     rewardMeta: rewardMeta || null,
     rewardImageUrl: getRewardImage(matchedReward),
@@ -172,7 +177,7 @@ export function WinnerIdentifiedModal({
             </div>
           )}
 
-          {(winner.publishedAt || winner.address) && (
+          {(winner.publishedAt || winner.address || winner.email || winner.mobileNumber) && (
             <dl className="og-winner-modal-meta">
               {winner.publishedAt && (
                 <div>
@@ -184,6 +189,18 @@ export function WinnerIdentifiedModal({
                 <div>
                   <dt><MapPin size={13} /> Location</dt>
                   <dd>{winner.address}</dd>
+                </div>
+              )}
+              {winner.email && (
+                <div>
+                  <dt><Mail size={13} /> Email</dt>
+                  <dd>{winner.email}</dd>
+                </div>
+              )}
+              {winner.mobileNumber && (
+                <div>
+                  <dt><Phone size={13} /> Mobile</dt>
+                  <dd>{winner.mobileNumber}</dd>
                 </div>
               )}
             </dl>
@@ -578,6 +595,28 @@ export function LiveDrawRevealModal({
                 <p className="og-winner-modal-entry">
                   {isCurrentUserWinner ? `Rank #${info.rank} · ${info.entryLabel}` : info.entryLabel}
                 </p>
+                {(info.email || info.mobileNumber || info.address) && (
+                  <dl className="og-winner-modal-meta w-full text-left" style={{ marginTop: 4 }}>
+                    {info.address && (
+                      <div>
+                        <dt><MapPin size={13} /> Location</dt>
+                        <dd>{info.address}</dd>
+                      </div>
+                    )}
+                    {info.email && (
+                      <div>
+                        <dt><Mail size={13} /> Email</dt>
+                        <dd>{info.email}</dd>
+                      </div>
+                    )}
+                    {info.mobileNumber && (
+                      <div>
+                        <dt><Phone size={13} /> Mobile</dt>
+                        <dd>{info.mobileNumber}</dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
                 {info.rewardName && (
                   <div className="og-live-modal-winner-prize">
                     <div className="og-winner-modal-prize-img">

@@ -10,6 +10,8 @@ import {
   Crown,
   Gift,
   HelpCircle,
+  Mail,
+  Phone,
   Search,
   Ticket,
   Trophy,
@@ -38,6 +40,8 @@ import { useCampaignVisibility } from "./useCampaignVisibility";
 import {
   campaignCustomerStage,
   countdownParts,
+  formatMaskedEmail,
+  formatMaskedMobile,
   publishedWinners,
   selectedDrawStage,
   winnerDisplayName,
@@ -482,6 +486,8 @@ export const CampaignDashboardHero: React.FC<{
           String(w.rank).includes(q) ||
           winnerDisplayName(w).toLowerCase().includes(q) ||
           String(w.publicWinnerId).toLowerCase().includes(q) ||
+          (formatMaskedEmail(w.email) || "").toLowerCase().includes(q) ||
+          (formatMaskedMobile(w.mobileNumber) || "").toLowerCase().includes(q) ||
           (w.rewardProductName || "").toLowerCase().includes(q)
         );
       })
@@ -1263,6 +1269,8 @@ export const CampaignDashboardHero: React.FC<{
             >
               {filteredWinners.map((w, idx) => {
                 const isMyRank = Boolean(myWin && myWin.winningRank === w.rank);
+                const maskedEmail = formatMaskedEmail(w.email);
+                const maskedMobile = formatMaskedMobile(w.mobileNumber);
                 return (
                 <article
                   key={`${w.rank}:${w.publicWinnerId}`}
@@ -1290,6 +1298,20 @@ export const CampaignDashboardHero: React.FC<{
                   <p className="og-hub-winner-prize" title={w.rewardProductName}>
                     <Gift size={11} /> {w.rewardProductName}
                   </p>
+                  {(maskedEmail || maskedMobile) && (
+                    <div className="flex flex-col gap-0.5 text-[11px] text-[#6b5830]">
+                      {maskedEmail && (
+                        <span className="inline-flex items-center gap-1 truncate" title={maskedEmail}>
+                          <Mail size={10} className="shrink-0" /> <span className="truncate">{maskedEmail}</span>
+                        </span>
+                      )}
+                      {maskedMobile && (
+                        <span className="inline-flex items-center gap-1 truncate" title={maskedMobile}>
+                          <Phone size={10} className="shrink-0" /> <span className="truncate">{maskedMobile}</span>
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="og-hub-winner-card-actions">
                     <button
                       type="button"

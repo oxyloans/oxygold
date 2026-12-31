@@ -57,6 +57,36 @@ export function winnerDisplayName(
   return winner?.winnerName?.trim() || winner?.maskedWinnerName?.trim() || "";
 }
 
+/** Preserve backend-masked email (containing `*`), or mask local part if unmasked. */
+export function formatMaskedEmail(email?: string | null): string | null {
+  const trimmed = email?.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes("*")) return trimmed;
+  const atIdx = trimmed.indexOf("@");
+  if (atIdx > 0) {
+    const local = trimmed.slice(0, atIdx);
+    const domain = trimmed.slice(atIdx);
+    return `${local.slice(0, 1)}***${domain}`;
+  }
+  if (trimmed.length <= 2) return "***";
+  return `${trimmed.slice(0, 1)}***${trimmed.slice(-1)}`;
+}
+
+/** Preserve backend-masked mobile number (containing `*`), or mask middle digits if unmasked. */
+export function formatMaskedMobile(mobile?: string | null): string | null {
+  const trimmed = mobile?.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes("*")) return trimmed;
+  const prefixLen = trimmed.startsWith("+") ? 3 : 2;
+  const suffixLen = 2;
+  if (trimmed.length <= prefixLen + suffixLen) {
+    if (trimmed.length <= 2) return "*".repeat(trimmed.length);
+    return `${trimmed.slice(0, 1)}${"*".repeat(trimmed.length - 2)}${trimmed.slice(-1)}`;
+  }
+  const middle = trimmed.slice(prefixLen, -suffixLen).replace(/\S/g, "*");
+  return `${trimmed.slice(0, prefixLen)}${middle}${trimmed.slice(-suffixLen)}`;
+}
+
 export function publishedWinners(result: PublicLuckyDrawResults | null, campaignId: number, drawId: number | null): PublishedWinner[] {
   if (!result || result.campaignId !== campaignId || result.luckyDrawId !== drawId || !Array.isArray(result.winners)) return [];
   return result.winners.filter(w => w.rank > 0 && Boolean(w.publicWinnerId) && Boolean(winnerDisplayName(w)) && Boolean(w.publishedAt)).sort((a, b) => a.rank - b.rank);
