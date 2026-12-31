@@ -101,6 +101,30 @@ const NewYearWishesModal: React.FC<NewYearWishesModalProps> = ({
     null
   );
   const [phase, setPhase] = useState<number>(0);
+  const [secondsLeft, setSecondsLeft] = useState<number>(10);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Auto-close after 10 seconds with live countdown
+  useEffect(() => {
+    if (!isOpen) {
+      setSecondsLeft(10);
+      return;
+    }
+
+    setSecondsLeft(10);
+    const closeTimer = window.setTimeout(() => {
+      onCloseRef.current();
+    }, 10000);
+    const tickTimer = window.setInterval(() => {
+      setSecondsLeft((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => {
+      window.clearTimeout(closeTimer);
+      window.clearInterval(tickTimer);
+    };
+  }, [isOpen]);
 
   // Close on Escape key & lock background scroll while open
   useEffect(() => {
@@ -650,6 +674,20 @@ const NewYearWishesModal: React.FC<NewYearWishesModalProps> = ({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full"
         />
+
+        {/* Skip button with auto-close countdown */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClose();
+          }}
+          aria-label="Skip New Year greeting"
+          className="absolute left-4 top-4 z-30 inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D4AF37]/50 bg-black/75 px-3 text-[11px] font-semibold tracking-wide text-[#FDE047] transition hover:border-[#FDE047] hover:bg-black"
+        >
+          <span>Skip</span>
+          <span className="text-[#FAF6EC]/75">({secondsLeft}s)</span>
+        </button>
 
         {/* Close button */}
         <button
