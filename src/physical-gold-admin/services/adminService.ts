@@ -1364,6 +1364,7 @@ export interface AdminWalletUtrDetail {
   status?: string;
   approvedBy?: string;
   comments?: string;
+  transactionType?: string | null;
   createdAt?: string;
   updatedAt?: string;
   [key: string]: unknown;

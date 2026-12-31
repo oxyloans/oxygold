@@ -997,21 +997,26 @@ export default function CampaignPage() {
     setListError("");
     try {
       const includeTestCampaigns = shouldIncludeTestCampaigns(isTestUser);
+      const requestedMode = isTestUser ? "test" : includeTestCampaigns ? undefined : "live";
       const sort = filter === "upcoming" ? ["purchaseStartsAt,asc"] : ["purchaseEndsAt,desc"];
       const res = await fetchCampaigns(
         pageToLoad,
         12,
         filter,
         sort,
-        includeTestCampaigns ? undefined : "live",
+        requestedMode,
       );
       if (request !== listRequest.current) return;
       const rawItems = res?.content ?? [];
-      const items = includeTestCampaigns
-        ? rawItems
-        : rawItems.filter(
-            (item) => !item.campaignMode || String(item.campaignMode).trim().toUpperCase() === "LIVE",
-          );
+      const items = isTestUser
+        ? rawItems.filter(
+            (item) => String(item.campaignMode ?? "").trim().toUpperCase() === "TEST",
+          )
+        : includeTestCampaigns
+          ? rawItems
+          : rawItems.filter(
+              (item) => !item.campaignMode || String(item.campaignMode).trim().toUpperCase() === "LIVE",
+            );
       setCampaigns(prev => append ? [...prev, ...items.filter(item => !prev.some(old => old.campaignId === item.campaignId))] : items);
       setCampaignPage(res?.number ?? pageToLoad);
       setCampaignsTotal(res?.totalElements ?? items.length);
