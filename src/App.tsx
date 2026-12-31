@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useEffect, useLayoutEffect, useState, Suspense, lazy as reactLazy } from 'react';
+import { useEffect, useState, Suspense, lazy as reactLazy } from 'react';
 import ProtectedRoute from './components/ProtectedRoute';
 import { GoldPriceProvider } from './context/GoldPriceContext';
 import { PurchaseProvider } from './context/PurchaseContext';
@@ -110,20 +110,6 @@ const CampaignRouteGuard = ({ children }: { children: JSX.Element }) => {
   if (!campaignsVisible) return <Navigate to="/physical-gold" replace />;
   return children;
 };
-
-// Scroll to the top of the viewport on route changes unless navigating to an in-page hash anchor.
-function ScrollToTop() {
-  const { pathname, hash } = useLocation();
-
-  useLayoutEffect(() => {
-    if (hash) return;
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  }, [pathname, hash]);
-
-  return null;
-}
 
 // Global loading fallback
 function PageLoader() {
@@ -446,7 +432,6 @@ function App() {
           <BrowserRouter>
             <CartProvider>
               <WishlistProvider>
-                <ScrollToTop />
                 <AnalyticsProvider />
                 <AppContent />
               </WishlistProvider>

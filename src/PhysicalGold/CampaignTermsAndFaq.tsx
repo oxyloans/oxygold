@@ -1,17 +1,17 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Building2, ChevronDown, ChevronUp, HelpCircle, ShieldCheck, X } from "lucide-react";
 
-export interface CampaignTerm {
+interface CampaignTerm {
   title: string;
   body: string;
 }
 
-export interface CampaignFaq {
+interface CampaignFaq {
   question: string;
   answer: string;
 }
 
-export const CAMPAIGN_TERMS: CampaignTerm[] = [
+const CAMPAIGN_TERMS: CampaignTerm[] = [
   {
     title: "Who can enter.",
     body: "Registered OXYGOLD customers aged 18+. Entrants outside India may enter only if they take delivery within India and hold a valid Indian identity document (PAN or Aadhaar). Payment in INR only.",
@@ -25,8 +25,8 @@ export const CAMPAIGN_TERMS: CampaignTerm[] = [
     body: "The lucky draw runs once per day at the time shown on the campaign page. Each draw covers the purchase window ending at that draw — from the previous draw up to this draw’s time. If you buy after a draw has already happened, your entry counts for the next draw. Earlier windows do not carry forward.",
   },
   {
-  title: "One Entry Per Draw.",
-  body: "Each customer is eligible for only one entry per lucky draw, regardless of the number or quantity of eligible products purchased during the campaign period.",
+    title: "One entry per draw.",
+    body: "Multiple or larger purchases in the same draw window still count as one entry in that draw.",
   },
   {
     title: "Winner selection.",
@@ -70,7 +70,7 @@ export const CAMPAIGN_TERMS: CampaignTerm[] = [
   },
 ];
 
-export const CAMPAIGN_FAQS: CampaignFaq[] = [
+const CAMPAIGN_FAQS: CampaignFaq[] = [
   {
     question: "How do I enter?",
     answer:
@@ -91,9 +91,9 @@ export const CAMPAIGN_FAQS: CampaignFaq[] = [
     answer: "No, one entry per customer per draw window.",
   },
   {
-  question: "Which products are eligible for the lucky draw?",
-  answer:
-    "To participate, you must purchase an eligible product listed in the campaign. Only purchases of the specified eligible products will qualify for the lucky draw. Please check the campaign details before making a purchase.",
+    question: "Do two smaller purchases add up?",
+    answer:
+      "If the campaign adds up purchases in a window, yes — for example, two 0.5 gram buys in the same window count as 1 gram. If not, each purchase must meet the minimum on its own. The campaign page tells you which applies.",
   },
   {
     question: "Can I win more than once?",

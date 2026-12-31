@@ -7,7 +7,7 @@ import {
 } from "../services/adminService";
 import { resolveS3ImageUrl } from "../../PhysicalGold/physicalGoldData";
 
-type StatusFilter = "PENDING" | "APPROVED" | "REJECTED" | "CREDIT" | "DEBIT" | "ALL";
+type StatusFilter = "ALL" | "PENDING" | "APPROVED" | "REJECTED";
 type ActionStatus = "APPROVED" | "REJECTED";
 
 const getStatus = (record: AdminWalletUtrDetail): string => {
@@ -17,11 +17,6 @@ const getStatus = (record: AdminWalletUtrDetail): string => {
 
 const getUtr = (record: AdminWalletUtrDetail): string =>
   String(record.utrNumber ?? record.utr ?? "").trim();
-
-const getTxType = (record: AdminWalletUtrDetail): "credit" | "debit" | "" => {
-  const t = String(record.transactionType ?? "").trim().toLowerCase();
-  return t === "credit" ? "credit" : t === "debit" ? "debit" : "";
-};
 
 const formatAmount = (value: unknown): string => {
   const amount = Number(value);
@@ -54,7 +49,7 @@ const statusClasses = (status: string) => {
 
 const WalletUtrVerification: React.FC = () => {
   const [records, setRecords] = useState<AdminWalletUtrDetail[]>([]);
-  const [filter, setFilter] = useState<StatusFilter>("PENDING");
+  const [filter, setFilter] = useState<StatusFilter>("ALL");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -93,42 +88,26 @@ const WalletUtrVerification: React.FC = () => {
       pending: records.filter((record) => getStatus(record) === "PENDING").length,
       approved: records.filter((record) => getStatus(record) === "APPROVED").length,
       rejected: records.filter((record) => getStatus(record) === "REJECTED").length,
-      credit: records.filter((record) => getTxType(record) === "credit").length,
-      debit: records.filter((record) => getTxType(record) === "debit").length,
     }),
     [records],
   );
 
   const visibleRecords = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return records
-      .filter((record) => {
-        const status = getStatus(record);
-        const txType = getTxType(record);
-        const matchesStatus =
-          filter === "ALL" ||
-          (filter === "CREDIT"
-            ? txType === "credit"
-            : filter === "DEBIT"
-              ? txType === "debit"
-              : status === filter);
-        const searchable = [
-          record.userName,
-          record.userEmail,
-          record.mobileNumber,
-          record.userId,
-          getUtr(record),
-          record.transactionAmount,
-          record.comments,
-          txType,
-        ].map((value) => String(value ?? "").toLowerCase());
-        return matchesStatus && (!term || searchable.some((value) => value.includes(term)));
-      })
-      .sort((a, b) => {
-        const aPending = getStatus(a) === "PENDING" ? 0 : 1;
-        const bPending = getStatus(b) === "PENDING" ? 0 : 1;
-        return aPending - bPending;
-      });
+    return records.filter((record) => {
+      const status = getStatus(record);
+      const matchesStatus = filter === "ALL" || status === filter;
+      const searchable = [
+        record.userName,
+        record.userEmail,
+        record.mobileNumber,
+        record.userId,
+        getUtr(record),
+        record.transactionAmount,
+        record.comments,
+      ].map((value) => String(value ?? "").toLowerCase());
+      return matchesStatus && (!term || searchable.some((value) => value.includes(term)));
+    });
   }, [records, filter, search]);
 
   const startAction = (record: AdminWalletUtrDetail, status: ActionStatus) => {
@@ -184,12 +163,10 @@ const WalletUtrVerification: React.FC = () => {
   };
 
   const filterOptions: Array<{ value: StatusFilter; label: string; count: number }> = [
+    { value: "ALL", label: "All", count: counts.all },
     { value: "PENDING", label: "Pending", count: counts.pending },
     { value: "APPROVED", label: "Approved", count: counts.approved },
     { value: "REJECTED", label: "Rejected", count: counts.rejected },
-    { value: "CREDIT", label: "Credits", count: counts.credit },
-    { value: "DEBIT", label: "Debits", count: counts.debit },
-    { value: "ALL", label: "All", count: counts.all },
   ];
 
   return (
@@ -267,35 +244,21 @@ const WalletUtrVerification: React.FC = () => {
           <div className="divide-y divide-slate-100">
             {visibleRecords.map((record, index) => {
               const status = getStatus(record);
-              const txType = getTxType(record);
               const isPending = status === "PENDING";
-              const isDebit = txType === "debit";
-              const isCredit = txType === "credit";
-              const utrText = getUtr(record);
               const documentUrl = resolveS3ImageUrl(String(record.transactionSlipUrl ?? record.documentUrl ?? record.documentPath ?? record.filePath ?? record.userDocumentPath ?? "").trim());
               const isSelected = selected === record;
               return (
-                <article key={record.id ?? `${utrText}-${record.userId ?? index}`} className="p-4 transition hover:bg-slate-50/70 sm:p-5">
+                <article key={record.id ?? `${getUtr(record)}-${record.userId ?? index}`} className="p-4 transition hover:bg-slate-50/70 sm:p-5">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="text-sm font-bold text-slate-900">{record.userName || `User #${record.userId ?? "—"}`}</h2>
                         {record.userId != null && <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">User #{record.userId}</span>}
-                        {isCredit && (
-                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                            Credit
-                          </span>
-                        )}
-                        {isDebit && (
-                          <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-rose-700">
-                            Debit
-                          </span>
-                        )}
                         <span className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusClasses(status)}`}>{status}</span>
                       </div>
                       <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                        <div><p className="text-slate-400">{isDebit ? "Reference" : "UTR number"}</p><p className="mt-0.5 break-all font-semibold text-slate-800">{utrText || (isDebit ? "Order Payment" : "—")}</p></div>
-                        <div><p className="text-slate-400">Amount</p><p className={`mt-0.5 font-bold ${isDebit ? "text-rose-600" : isCredit ? "text-emerald-700" : "text-slate-800"}`}>{isDebit ? `- ${formatAmount(record.transactionAmount ?? record.amount)}` : isCredit ? `+ ${formatAmount(record.transactionAmount ?? record.amount)}` : formatAmount(record.transactionAmount ?? record.amount)}</p></div>
+                        <div><p className="text-slate-400">UTR number</p><p className="mt-0.5 break-all font-semibold text-slate-800">{getUtr(record) || "—"}</p></div>
+                        <div><p className="text-slate-400">Amount</p><p className="mt-0.5 font-semibold text-slate-800">{formatAmount(record.transactionAmount ?? record.amount)}</p></div>
                         <div><p className="text-slate-400">Transaction date</p><p className="mt-0.5 font-semibold text-slate-800">{formatDate(record.transactionDate ?? record.createdAt)}</p></div>
                         <div><p className="text-slate-400">Contact</p><p className="mt-0.5 break-words font-semibold text-slate-800">{record.mobileNumber || record.userEmail || "—"}</p></div>
                       </div>

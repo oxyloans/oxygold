@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { API_BASE_URL } from '../Config';
 
 import { registrationSource, clearRegistrationSource } from '../utils/registrationSource';
@@ -9,8 +9,6 @@ const API_ROLE = `${API_BASE_URL}/oxygold-api/auth/createRole`;
 
 const Register = () => {
   const navigate = useNavigate();
-  const location = useLocation();
-  const returnState = (location.state as { from?: string; redirectTo?: string } | null) ?? undefined;
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phone, setPhone] = useState('');
   const selectedRole = 'DIGITALGOld';
@@ -104,7 +102,7 @@ const Register = () => {
       const regUserId = data?.userId ?? data?.data?.userId ?? data?.id ?? data?.data?.id ?? null;
       analytics.trackSignUpSuccess('otp', 'user', regUserId);
       setShowSuccess(true);
-      setTimeout(() => { navigate('/login', returnState ? { state: returnState } : undefined); }, 3000);
+      setTimeout(() => { navigate('/login'); }, 3000);
     } catch (err: any) {
       analytics.trackSignUpFailure('otp', err.message || 'otp_verify_failed', 'user');
       setError(err.message || 'Verification failed. Please try again.');
@@ -480,7 +478,7 @@ const Register = () => {
                 </div>
                 <div className="lg-footer">
                   Already have an account?{' '}
-                  <button className="lg-link" onClick={() => navigate('/login', returnState ? { state: returnState } : undefined)}>Sign in</button>
+                  <button className="lg-link" onClick={() => navigate('/login')}>Sign in</button>
                 </div>
                 <button className="lg-back" onClick={() => navigate('/')}>← Back to home</button>
               </div>

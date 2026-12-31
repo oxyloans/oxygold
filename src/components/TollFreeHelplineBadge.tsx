@@ -42,7 +42,7 @@ const TollFreeHelplineBadge: React.FC<TollFreeHelplineBadgeProps> = ({
     <aside
       ref={containerRef}
       aria-label="Toll Free Helpline"
-      className={`pointer-events-none fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-[9990] flex flex-col items-end ${className}`}
+      className={`fixed bottom-4 right-3 sm:bottom-6 sm:right-6 z-[9999] flex flex-col items-end ${className}`}
     >
       {/* Expanded Floating Toll-Free Call Pill */}
       <div
@@ -91,7 +91,7 @@ const TollFreeHelplineBadge: React.FC<TollFreeHelplineBadgeProps> = ({
         aria-controls="toll-free-helpline-popover"
         aria-label={isOpen ? 'Close toll free helpline menu' : 'Open 24/7 toll free helpline'}
         title={isOpen ? 'Close' : '24/7 Toll Free Helpline'}
-        className="pointer-events-auto group relative flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border border-amber-300/60 shadow-[0_8px_28px_rgba(15,3,38,0.65),0_0_20px_rgba(212,175,55,0.35)] hover:shadow-[0_10px_32px_rgba(212,175,55,0.5)] transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+        className="group relative flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full border border-amber-300/60 shadow-[0_8px_28px_rgba(15,3,38,0.65),0_0_20px_rgba(212,175,55,0.35)] hover:shadow-[0_10px_32px_rgba(212,175,55,0.5)] transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
         style={{
           background: 'linear-gradient(135deg, #F5D36C 0%, #D4AF37 50%, #B8962E 100%)',
         }}

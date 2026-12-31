@@ -38,7 +38,7 @@ const Register = () => {
         registrationType: 'mobile',
         userType: 'Register',
         userRole: 'user',
-        whatsappNumber: ''
+        whatsappNumber: '',
       });
       setSessionId(
         data?.mobileOtpSessionId ||
@@ -70,8 +70,7 @@ const Register = () => {
         mobileOtpSessionId: sessionId,
         mobileOtpValue: otpValue,
         userRole: "user",
-        whatsappNumber: '',
-        cameFrom:'WEB'
+        whatsappNumber: ''
       });
 
       const token =

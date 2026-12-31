@@ -997,26 +997,21 @@ export default function CampaignPage() {
     setListError("");
     try {
       const includeTestCampaigns = shouldIncludeTestCampaigns(isTestUser);
-      const requestedMode = isTestUser ? "test" : includeTestCampaigns ? undefined : "live";
       const sort = filter === "upcoming" ? ["purchaseStartsAt,asc"] : ["purchaseEndsAt,desc"];
       const res = await fetchCampaigns(
         pageToLoad,
         12,
         filter,
         sort,
-        requestedMode,
+        includeTestCampaigns ? undefined : "live",
       );
       if (request !== listRequest.current) return;
       const rawItems = res?.content ?? [];
-      const items = isTestUser
-        ? rawItems.filter(
-            (item) => String(item.campaignMode ?? "").trim().toUpperCase() === "TEST",
-          )
-        : includeTestCampaigns
-          ? rawItems
-          : rawItems.filter(
-              (item) => !item.campaignMode || String(item.campaignMode).trim().toUpperCase() === "LIVE",
-            );
+      const items = includeTestCampaigns
+        ? rawItems
+        : rawItems.filter(
+            (item) => !item.campaignMode || String(item.campaignMode).trim().toUpperCase() === "LIVE",
+          );
       setCampaigns(prev => append ? [...prev, ...items.filter(item => !prev.some(old => old.campaignId === item.campaignId))] : items);
       setCampaignPage(res?.number ?? pageToLoad);
       setCampaignsTotal(res?.totalElements ?? items.length);
@@ -1518,21 +1513,6 @@ export default function CampaignPage() {
     return () => window.clearTimeout(timer);
   }, [detail, isDrawView, eligibleProducts.length]);
 
-  const prevStageRef = useRef<CustomerStage | null>(null);
-  useEffect(() => {
-    const prev = prevStageRef.current;
-    prevStageRef.current = stage;
-    if (
-      !isDrawView &&
-      (prev === "ACTIVE" || prev === "UPCOMING") &&
-      (stage === "AWAITING_RESULTS" || stage === "COMPLETED")
-    ) {
-      window.setTimeout(() => {
-        document.getElementById("inline-draw-experience")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 120);
-    }
-  }, [stage, isDrawView]);
-
   const changeView = (view: "details" | "draw") => {
     const next = new URLSearchParams(searchParams);
     next.set("view", view);
@@ -1779,36 +1759,9 @@ export default function CampaignPage() {
                   onCtaClick={
                     stage === "ACTIVE" || stage === "UPCOMING"
                       ? shopProducts
-                      : () => {
-                          const el = document.getElementById("inline-draw-experience");
-                          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                          else changeView("draw");
-                        }
+                      : () => changeView("draw")
                   }
                 />
-                {(stage === "AWAITING_RESULTS" || stage === "COMPLETED") && (selectedScheduleRow || selectedDrawId) && (
-                  <div id="inline-draw-experience">
-                    <DrawExperience
-                      key={`inline-${detail.campaignId}:${selectedDrawId}`}
-                      campaign={detail}
-                      row={selectedScheduleRow}
-                      drawId={selectedDrawId}
-                      stage={stage}
-                      now={now}
-                      rewards={rewards}
-                      results={safeResults}
-                      participants={publicParticipants}
-                      participantsTotal={participantsTotal}
-                      resultsError={resultsError}
-                      loading={drawLoading}
-                      onRefresh={() => setDrawRefresh(v => v + 1)}
-                      onIdentifyWinner={(info) => setIdentifiedWinner(info)}
-                      onSelectDraw={selectDraw}
-                      onExploreCampaigns={backToRewards}
-                      onRevealChange={setWinnerRevealed}
-                    />
-                  </div>
-                )}
                 <div className="og-facts">
                   <Fact icon={<Calendar size={21}/>} label={rollingDay && effectiveOpen === opensAt ? "24-hour buying window" : "Purchase Period"}><strong>{fmtDateTime(effectiveOpen)}</strong><small>{rollingDay ? 'until draw at ' : 'to '}{fmtDateTime(rollingDay ? drawAt : closesAt)}</small></Fact>
                   <Fact icon={<ShoppingBag size={21}/>} label="Minimum Purchase"><strong>{detail.minimumWeightGrams} grams</strong><small>{detail.eligibilityMode === "CUMULATIVE" ? "Cumulative" : detail.eligibilityMode === "SINGLE_ORDER" ? "Single order" : detail.eligibilityMode}</small></Fact>
@@ -2768,7 +2721,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
             </> : <>
               {!past ? <>
                 <p>{isFinalMinute ? "The draw is about to begin — stay right here! ✨" : "The draw is scheduled to start in"}</p>
-                <Countdown target={drawAt} now={now} urgentLabel="Draw starting — Good luck!" />
+                <Countdown target={drawAt} now={now}/>
               </> : noEligibleParticipants ? <>
                 <p>
                   {nextOpenDraw
