@@ -25,4 +25,4 @@ export const shouldIncludeTestCampaigns = (isTestUser = false) =>
 
 // Set to true to show New Year wishes on the landing page with the running campaign;
 // change to false to hide it.
-export const SHOW_NEW_YEAR_WISHES = true;
+export const SHOW_NEW_YEAR_WISHES = false;
