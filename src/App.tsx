@@ -64,6 +64,7 @@ const PaymentStatusPage = lazy(() => import('./PhysicalGold/PaymentStatus'));
 const WishlistPage = lazy(() => import('./PhysicalGold/WishlistPage'));
 const ProductDetailsPage = lazy(() => import('./PhysicalGold/ProductDetailsPage'));
 const CampaignPage = lazy(() => import('./PhysicalGold/CampaignPage'));
+const CampaignBoardPage = lazy(() => import('./PhysicalGold/CampaignBoardPage'));
 const PhysicalGoldLayout = lazy(() => import('./PhysicalGold/components/PhysicalGoldLayout'));
 const PrivacyPolicy = lazy(() => import('./PhysicalGold/PrivacyPolicy'));
 const TermsConditionsPhysical = lazy(() => import('./PhysicalGold/TermsConditions'));
@@ -362,6 +363,8 @@ function AppContent() {
               <Route path="/physical-gold/account-deletion" element={<AccountDeletionRequest />} />
               <Route path="/physical-gold/account-delet" element={<AccountDeletionRequest />} />
               <Route path="/physical-gold/campaigns" element={<CampaignRouteGuard><CampaignPage /></CampaignRouteGuard>} />
+              <Route path="/physical-gold/draws" element={<CampaignRouteGuard><CampaignBoardPage /></CampaignRouteGuard>} />
+              <Route path="/physical-gold/draws/:campaignId" element={<CampaignRouteGuard><CampaignBoardPage /></CampaignRouteGuard>} />
             </Route>
 
             {/* Physical Gold protected actions */}

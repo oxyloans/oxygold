@@ -347,6 +347,51 @@ const Users: React.FC = () => {
                 {item.gender || "—"}
               </span>
             </p>
+            <p>
+              <span className="font-bold text-slate-500">Email:</span>{" "}
+              <span className="text-slate-600 break-all">
+                {item.email || "No Email"}
+              </span>
+            </p>
+          </div>
+        ),
+      },
+      {
+        header: "Contact",
+        key: "phoneNumber",
+        width: "200px",
+        align: "left",
+        render: (val: string, item: UserData) => {
+          const altNumber = item.alternativeNumber || item.alternateNumber;
+          return (
+            <div className="space-y-1 text-left text-[12px]">
+              <div className="flex items-center gap-1.5 text-slate-700 font-medium">
+                <Phone size={13} className="text-slate-400 shrink-0" />
+                <span>{val || "—"}</span>
+              </div>
+              {item.whatsappNumber && (
+                <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
+                  <span>WA: {item.whatsappNumber}</span>
+                </div>
+              )}
+              {altNumber && (
+                <div className="text-[11px] text-slate-500 font-semibold flex items-center gap-1">
+                  <span>Alt: {altNumber}</span>
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        header: "Date of Joining",
+        key: "createdAt",
+        width: "150px",
+        align: "left",
+        render: (val: string) => (
+          <div className="flex items-center gap-1.5 text-left text-[12px] text-slate-600 whitespace-nowrap">
+            <Calendar size={13} className="text-slate-400 shrink-0" />
+            <span>{formatDateStr(val)}</span>
           </div>
         ),
       },
@@ -381,49 +426,6 @@ const Users: React.FC = () => {
             </div>
           );
         },
-      },
-      {
-        header: "Email",
-        key: "email",
-        width: "210px",
-        align: "left",
-        render: (val: string) => (
-          <div className="flex items-center gap-1.5 text-left text-[12px] text-slate-600">
-            <Mail size={13} className="text-slate-400 shrink-0" />
-            <span className="break-all">{val || "No Email"}</span>
-          </div>
-        ),
-      },
-      {
-        header: "Phone / Whatsapp",
-        key: "phoneNumber",
-        width: "190px",
-        align: "left",
-        render: (val: string, item: UserData) => (
-          <div className="space-y-1 text-left text-[12px]">
-            <div className="flex items-center gap-1.5 text-slate-700 font-medium">
-              <Phone size={13} className="text-slate-400 shrink-0" />
-              <span>{val || "—"}</span>
-            </div>
-            {item.whatsappNumber && (
-              <div className="text-[11px] text-emerald-600 font-semibold flex items-center gap-1">
-                <span>WA: {item.whatsappNumber}</span>
-              </div>
-            )}
-          </div>
-        ),
-      },
-      {
-        header: "Date of Joining",
-        key: "createdAt",
-        width: "150px",
-        align: "left",
-        render: (val: string) => (
-          <div className="flex items-center gap-1.5 text-left text-[12px] text-slate-600 whitespace-nowrap">
-            <Calendar size={13} className="text-slate-400 shrink-0" />
-            <span>{formatDateStr(val)}</span>
-          </div>
-        ),
       },
       {
         header: "Action",

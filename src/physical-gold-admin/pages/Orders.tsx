@@ -282,16 +282,56 @@ const Orders: React.FC = () => {
       dataIndex: "orderNumber",
       width: 100,
       key: "orderNumber",
-      render: (_: string, item: AdminOrder) => (
-        <div className="min-w-[140px] space-y-1 text-left text-[12px]">
-          <p>
-            <b>Order:</b> {item.orderNumber}
-          </p>
-          <p>
-            <b>Order ID:</b> #{item.orderId}
-          </p>
-        </div>
-      ),
+      render: (_: string, item: AdminOrder) => {
+        const paymentMode =
+          item.paymentDetails?.paymentMode || item.paymentMode || "";
+        const paymentMethod =
+          item.paymentDetails?.paymentMethod || item.paymentMethod || "";
+        const modeUpper = paymentMode.toUpperCase();
+        const modeBadgeClass = !paymentMode
+          ? "bg-slate-100 text-slate-500 border-slate-200"
+          : modeUpper === "WALLET"
+            ? "bg-violet-50 text-violet-700 border-violet-200"
+            : modeUpper === "COD"
+              ? "bg-amber-50 text-amber-700 border-amber-200"
+              : "bg-emerald-50 text-emerald-700 border-emerald-200";
+        const methodBadgeClass = paymentMethod
+          ? "bg-sky-50 text-sky-700 border-sky-200"
+          : "bg-slate-100 text-slate-500 border-slate-200";
+
+        return (
+          <div className="min-w-[160px] space-y-1.5 text-left text-[12px]">
+            <p>
+              <b>Order:</b> {item.orderNumber}
+            </p>
+            <p>
+              <b>Order ID:</b> #{item.orderId}
+            </p>
+            <p className="flex items-center gap-1.5">
+              <b> Mode:</b>
+              <span
+                className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${modeBadgeClass}`}
+              >
+                {paymentMode || "—"}
+              </span>
+            </p>
+            <p className="flex items-center gap-1.5">
+              <b> Method:</b>
+              <span
+                className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${methodBadgeClass}`}
+              >
+                {paymentMethod || "—"}
+              </span>
+            </p>
+            <p className="font-bold text-emerald-600">
+              <b className="text-slate-700">Total Amount:</b>{" "}
+              {formatCurrency(
+                item.pricingDetails?.totalAmount ?? item.totalAmount
+              )}
+            </p>
+          </div>
+        );
+      },
     },
     {
       title: "Customer Details",
@@ -347,12 +387,7 @@ const Orders: React.FC = () => {
                 {product.variant || "Standard variant"}
               </p>
               <p className="mt-1">
-                Qty: {product.quantity} · {formatCurrency(product.price)} ·{" "}
-                <b>
-                  {formatCurrency(
-                    product.subtotal ?? product.price * product.quantity,
-                  )}
-                </b>
+                Qty: {product.quantity}
               </p>
             </div>
           ))}
@@ -541,6 +576,7 @@ const Orders: React.FC = () => {
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
         <Table
+          bordered
           columns={columns}
           dataSource={filteredOrders}
           rowKey={(record) => record.orderId || record.id || record.orderNumber}
@@ -549,9 +585,8 @@ const Orders: React.FC = () => {
           scroll={{ x: true }}
           locale={{ emptyText: "No orders found for today" }}
           className="orders-antd-table"
-          onRow={(record) => ({
-            onClick: () => handleRowClick(record),
-            className: "cursor-pointer hover:bg-slate-50 transition-colors",
+          onRow={() => ({
+            className: "hover:bg-slate-50 transition-colors",
           })}
         />
         <Pagination
@@ -825,223 +860,209 @@ const Orders: React.FC = () => {
               </div>
             </div>
 
-            {/* Payment & Pricing Details Tables */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-              {/* Payment Details Table */}
-              <div className="space-y-2 flex flex-col">
-                <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-1.5">
-                  <CreditCard size={15} className="text-emerald-600" />
-                  Payment Details
-                </h3>
-                <div className="bg-white border border-slate-100 rounded-xl overflow-hidden shadow-sm flex-1">
-                  <table className="w-full text-left text-[14px]">
-                    <tbody className="divide-y divide-slate-100">
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Payment Status
-                        </td>
-                        <td className="px-4 py-2 font-bold text-[14px] text-right">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${getStatusColor(
-                              selectedOrder.paymentDetails?.paymentStatus ||
+            {/* Payment Details Table */}
+            <div className="space-y-2">
+              <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-1.5">
+                <CreditCard size={15} className="text-emerald-600" />
+                Payment Details
+              </h3>
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+                <table className="w-full text-[13px] border-collapse">
+                  <tbody className="divide-y divide-slate-200">
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200 w-3/5">
+                        Payment Status
+                      </td>
+                      <td className="px-4 py-2.5 font-bold text-right">
+                        <span
+                          className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold uppercase border ${getStatusColor(
+                            selectedOrder.paymentDetails?.paymentStatus ||
                               selectedOrder.paymentStatus
-                            )}`}
-                          >
-                            {selectedOrder.paymentDetails?.paymentStatus ||
-                              selectedOrder.paymentStatus ||
-                              "—"}
-                          </span>
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Payment Mode
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-slate-800 uppercase text-[14px] text-right">
-                          {selectedOrder.paymentDetails?.paymentMode ||
-                            selectedOrder.paymentMode ||
-                            "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Payment Mode Display
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-slate-800 uppercase text-[14px] text-right">
-                          {selectedOrder.paymentDetails?.paymentModeDisplay ||
-                            selectedOrder.paymentModeDisplay ||
-                            "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Payment Method
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-slate-800 uppercase text-[14px] text-right">
-                          {selectedOrder.paymentDetails?.paymentMethod ||
-                            selectedOrder.paymentMethod ||
-                            "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Transaction ID
-                        </td>
-                        <td className="px-4 py-2 font-mono text-slate-700 text-[14px] text-right">
-                          {selectedOrder.paymentDetails?.txnId ||
-                            selectedOrder.txnId ||
-                            "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Payment Session ID
-                        </td>
-                        <td
-                          className="px-4 py-2 font-mono text-slate-700 truncate max-w-[200px] text-[14px] text-right ml-auto"
-                          title={
-                            selectedOrder.paymentDetails?.paymentSessionId ||
-                            selectedOrder.paymentSessionId ||
-                            undefined
-                          }
+                          )}`}
                         >
-                          {selectedOrder.paymentDetails?.paymentSessionId ||
-                            selectedOrder.paymentSessionId ||
+                          {selectedOrder.paymentDetails?.paymentStatus ||
+                            selectedOrder.paymentStatus ||
                             "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Payment Expiry
-                        </td>
-                        <td className="px-4 py-2 text-slate-700 text-[14px] text-right">
-                          {selectedOrder.paymentDetails?.paymentExpiry ||
-                            selectedOrder.paymentExpiry
-                            ? formatDateTime(
-                              selectedOrder.paymentDetails?.paymentExpiry ||
-                              selectedOrder.paymentExpiry
-                            )
-                            : "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Gateway Environment
-                        </td>
-                        <td className="px-4 py-2 text-slate-700 uppercase text-[14px] text-right">
-                          {selectedOrder.paymentDetails?.gatewayEnvironment ||
-                            selectedOrder.gatewayEnvironment ||
-                            "—"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Payment Mode
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-slate-800 uppercase text-right">
+                        {selectedOrder.paymentDetails?.paymentMode ||
+                          selectedOrder.paymentMode ||
+                          "—"}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Payment Mode Display
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-slate-800 uppercase text-right">
+                        {selectedOrder.paymentDetails?.paymentModeDisplay ||
+                          selectedOrder.paymentModeDisplay ||
+                          "—"}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Payment Method
+                      </td>
+                      <td className="px-4 py-2.5 font-semibold text-slate-800 uppercase text-right">
+                        {selectedOrder.paymentDetails?.paymentMethod ||
+                          selectedOrder.paymentMethod ||
+                          "—"}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
+            </div>
 
-              {/* Pricing Details Table */}
-              <div className="space-y-2 flex flex-col">
-                <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-1.5">
-                  <Banknote size={15} className="text-emerald-600" />
-                  Pricing Details
-                </h3>
-                <div className="bg-white border border-slate-100 rounded-xl overflow-hidden shadow-sm flex-1">
-                  <table className="w-full text-left text-[14px]">
-                    <tbody className="divide-y divide-slate-100">
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Total Amount
-                        </td>
-                        <td className="px-4 py-2 font-bold text-emerald-600 text-[15px] tabular-nums text-right">
-                          {formatCurrency(
-                            selectedOrder.pricingDetails?.totalAmount ??
-                            selectedOrder.totalAmount
-                          )}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Total Discount Amount
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-emerald-600 tabular-nums text-[14px] text-right">
-                          {(selectedOrder.pricingDetails?.totalDiscountAmount ??
-                            selectedOrder.totalDiscountAmount)
-                            ? `-${formatCurrency(
-                              selectedOrder.pricingDetails?.totalDiscountAmount ??
-                              selectedOrder.totalDiscountAmount
+            {/* Pricing Details Table */}
+            <div className="space-y-2">
+              <h3 className="text-[14px] font-bold text-slate-800 flex items-center gap-1.5">
+                <Banknote size={15} className="text-emerald-600" />
+                Pricing Details
+              </h3>
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden shadow-sm">
+                <table className="w-full text-[13px] border-collapse">
+                  <tbody className="divide-y divide-slate-200">
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200 w-3/5">
+                        Sub Total
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.items?.reduce(
+                            (sum, it) =>
+                              sum + (it.subtotal ?? it.price * it.quantity),
+                            0
+                          ) ??
+                            selectedOrder.pricingDetails
+                              ?.totalAmountWithoutGst ??
+                            selectedOrder.totalAmountWithoutGst ??
+                            0
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Making Charges
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.pricingDetails?.totalMakingCharges ??
+                            selectedOrder.totalMakingCharges ??
+                            0
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Handling Charges
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.pricingDetails?.totalHandlingCharges ??
+                            selectedOrder.totalHandlingCharges ??
+                            0
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        GST Amount
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.pricingDetails?.totalGstAmount ??
+                            selectedOrder.totalGstAmount ??
+                            0
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Total Discount Amount
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {(selectedOrder.pricingDetails?.totalDiscountAmount ??
+                          selectedOrder.totalDiscountAmount ??
+                          0) > 0
+                          ? `-${formatCurrency(
+                              selectedOrder.pricingDetails
+                                ?.totalDiscountAmount ??
+                                selectedOrder.totalDiscountAmount
                             )}`
-                            : "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Delivery Fee
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-slate-700 tabular-nums text-[14px] text-right">
-                          {selectedOrder.pricingDetails?.deliveryFee != null
-                            ? selectedOrder.pricingDetails.deliveryFee === 0
-                              ? "Free"
-                              : formatCurrency(
-                                selectedOrder.pricingDetails.deliveryFee
-                              )
-                            : selectedOrder.deliveryFee != null
-                              ? selectedOrder.deliveryFee === 0
-                                ? "Free"
-                                : formatCurrency(selectedOrder.deliveryFee)
-                              : "Free"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Delivery Distance
-                        </td>
-                        <td className="px-4 py-2 text-slate-700 text-[14px] text-right">
-                          {selectedOrder.pricingDetails?.deliveryDistanceKm != null
-                            ? `${selectedOrder.pricingDetails.deliveryDistanceKm} km`
-                            : selectedOrder.deliveryDistanceKm != null
-                              ? `${selectedOrder.deliveryDistanceKm} km`
-                              : "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Coupon Code
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-slate-800 text-[14px] text-right">
-                          {selectedOrder.pricingDetails?.couponCode ||
-                            selectedOrder.couponCode ||
-                            "None"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Coupon Discount Amount
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-emerald-600 tabular-nums text-[14px] text-right">
-                          {(selectedOrder.pricingDetails?.couponDiscountAmount ??
-                            selectedOrder.couponDiscountAmount)
-                            ? `-${formatCurrency(
-                              selectedOrder.pricingDetails?.couponDiscountAmount ??
-                              selectedOrder.couponDiscountAmount
+                          : formatCurrency(0)}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Delivery Fee
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.pricingDetails?.deliveryFee ??
+                            selectedOrder.deliveryFee ??
+                            0
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Coupon Code
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 text-right">
+                        {selectedOrder.pricingDetails?.couponCode ||
+                          selectedOrder.couponCode ||
+                          "—"}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Coupon Discount Amount
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {(selectedOrder.pricingDetails?.couponDiscountAmount ??
+                          selectedOrder.couponDiscountAmount ??
+                          0) > 0
+                          ? `-${formatCurrency(
+                              selectedOrder.pricingDetails
+                                ?.couponDiscountAmount ??
+                                selectedOrder.couponDiscountAmount
                             )}`
-                            : "—"}
-                        </td>
-                      </tr>
-                      <tr className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-4 py-2 text-slate-500 font-medium text-[14px] whitespace-nowrap text-left">
-                          Coupon Eligible Amount
-                        </td>
-                        <td className="px-4 py-2 font-semibold text-slate-700 tabular-nums text-[14px] text-right">
-                          {formatCurrency(
-                            selectedOrder.pricingDetails?.couponEligibleAmount ??
+                          : formatCurrency(0)}
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2.5 text-slate-700 font-medium text-left border-r border-slate-200">
+                        Coupon Eligible Amount
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.pricingDetails?.couponEligibleAmount ??
                             selectedOrder.couponEligibleAmount ??
                             0
-                          )}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                        )}
+                      </td>
+                    </tr>
+                    <tr className="bg-slate-50">
+                      <td className="px-4 py-2.5 text-slate-900 font-bold text-left border-r border-slate-200">
+                        Total Amount
+                      </td>
+                      <td className="px-4 py-2.5 font-bold text-slate-900 text-[14px] tabular-nums text-right">
+                        {formatCurrency(
+                          selectedOrder.pricingDetails?.totalAmount ??
+                            selectedOrder.totalAmount
+                        )}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 

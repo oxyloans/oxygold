@@ -1169,7 +1169,20 @@ export default function CampaignPage() {
         const prior = lastCurrentDrawId;
         const current = d.currentDrawId ?? null;
         const schedule = d.luckyDrawSchedule ?? [];
-        const priorDate = schedule.find(row => row.drawId === prior)?.businessDate;
+        const isDrawTerminal = (row?: DrawScheduleItem) => {
+          if (!row) return true;
+          const st = String(row.drawStatus ?? "").toUpperCase();
+          const ph = String(row.drawPhase ?? "").toUpperCase();
+          return (
+            st === "COMPLETED" ||
+            st === "CANCELLED" ||
+            st === "BLOCKED" ||
+            ph === "COMPLETED" ||
+            ph === "RESULTS_PUBLISHED"
+          );
+        };
+        const priorRow = schedule.find(row => row.drawId === prior);
+        const priorDate = priorRow?.businessDate;
         const query = new URLSearchParams(window.location.search);
         // A delayed draw does not extend the buying window. PostgreSQL's
         // inclusive cutoff can parse as one millisecond short of a full day.
@@ -1178,14 +1191,29 @@ export default function CampaignPage() {
           return duration === 86_400_000 || duration === 86_399_999;
         };
         const followInterval = priorDate && current && current !== prior &&
+          isDrawTerminal(priorRow) &&
           schedule.some(row => row.drawId === current && (row.businessDate === priorDate ||
             isDailyWindow(row.purchaseOpensAt, row.purchaseClosesAt))) &&
           !query.has("drawId") && query.get("view") !== "draw";
+        const nowRefMs = d.serverTime ? Date.parse(d.serverTime) : Date.now();
+        const currentRow = schedule.find(row => row.drawId === current);
+        const pendingPrior = currentRow
+          ? schedule
+              .filter(row => {
+                if (row.drawId === currentRow.drawId) return false;
+                const closesMs = Date.parse(row.purchaseClosesAt);
+                const isBefore =
+                  row.sequenceNumber < currentRow.sequenceNumber ||
+                  (Number.isFinite(closesMs) && closesMs <= Date.parse(currentRow.purchaseOpensAt));
+                return isBefore && Number.isFinite(closesMs) && closesMs <= nowRefMs && !isDrawTerminal(row);
+              })
+              .sort((a, b) => a.sequenceNumber - b.sequenceNumber)[0]
+          : undefined;
         if (current) lastCurrentDrawId = current;
         setSelectedDrawId(previous => followInterval && previous === prior ? current
           : d.luckyDrawSchedule?.some(row => row.drawId === previous)
           ? previous : d.luckyDrawSchedule?.some(row => row.drawId === requestedDraw)
-            ? requestedDraw : d.currentDrawId ?? d.luckyDrawSchedule?.[0]?.drawId ?? null);
+            ? requestedDraw : pendingPrior?.drawId ?? d.currentDrawId ?? d.luckyDrawSchedule?.[0]?.drawId ?? null);
       }
     });
     const refresh = () => { void watcher.refresh(); };
@@ -1442,6 +1470,13 @@ export default function CampaignPage() {
   // Fixed Campaign Buy Flow: validate -> AddItemToCart -> refreshCart -> set explicit campaign checkout context -> open cart
   async function handleCampaignBuy(product: EligibleProduct) {
     if (!detail) return;
+    if (pendingPriorDraw) {
+      setToast({
+        message: `Draw #${pendingPriorDraw.sequenceNumber} has not completed yet — purchases open once its winner is announced.`,
+        type: "error",
+      });
+      return;
+    }
     if (!availabilityConfirmed || !product.purchasable || product.campaignEligible === false || detail.participationAvailability !== "OPEN" || selectedDrawId !== detail.currentDrawId) {
       setToast({
         message: "This item isn't part of this draw right now.",
@@ -1500,8 +1535,33 @@ export default function CampaignPage() {
   const now = useServerClock(
     detail?.serverTime ?? (campaigns.length === 1 ? campaigns[0].serverTime : undefined),
   );
+  const pendingPriorDraw = useMemo(() => {
+    const schedule = detail?.luckyDrawSchedule ?? [];
+    if (!selectedScheduleRow || schedule.length === 0) return null;
+    return (
+      schedule
+        .filter((row) => {
+          if (row.drawId === selectedScheduleRow.drawId) return false;
+          const st = String(row.drawStatus ?? "").toUpperCase();
+          const ph = String(row.drawPhase ?? "").toUpperCase();
+          const terminal =
+            st === "COMPLETED" ||
+            st === "CANCELLED" ||
+            st === "BLOCKED" ||
+            ph === "COMPLETED" ||
+            ph === "RESULTS_PUBLISHED";
+          if (terminal) return false;
+          const closesMs = Date.parse(row.purchaseClosesAt);
+          const isBefore =
+            row.sequenceNumber < selectedScheduleRow.sequenceNumber ||
+            (Number.isFinite(closesMs) && closesMs <= Date.parse(selectedScheduleRow.purchaseOpensAt));
+          return isBefore && Number.isFinite(closesMs) && closesMs <= now;
+        })
+        .sort((a, b) => a.sequenceNumber - b.sequenceNumber)[0] ?? null
+    );
+  }, [detail?.luckyDrawSchedule, selectedScheduleRow, now]);
   const stage = detail ? selectedDrawStage(detail, selectedScheduleRow, now) : "UPCOMING";
-  const isOpen = !!detail && availabilityConfirmed && stage === "ACTIVE"
+  const isOpen = !!detail && availabilityConfirmed && !pendingPriorDraw && stage === "ACTIVE"
     && detail.participationAvailability === "OPEN" && selectedDrawId === detail.currentDrawId;
   const routeView = requestedView;
   const isDrawView = routeView === "draw" || (routeView !== "details" && (stage === "AWAITING_RESULTS" || stage === "COMPLETED"));
@@ -1626,7 +1686,7 @@ export default function CampaignPage() {
     );
   };
 
-  const participantsPanel = <section className="og-panel og-participant-panel" aria-label="Public verified participants">
+  const participantsPanel = <section id="verified-participants-panel" className="og-panel og-participant-panel" aria-label="Public verified participants">
     <div className="og-section-head">
       <h2><Users size={20} /> Verified Participants{!participantsError && !drawLoading ? ` (${participantsTotal})` : ""}</h2>
     </div>
@@ -1751,6 +1811,12 @@ export default function CampaignPage() {
                   stage={stage}
                   opensAt={effectiveOpen}
                   closesAt={closesAt}
+                  drawAt={drawAt}
+                  drawLabel={
+                    selectedScheduleRow?.sequenceNumber
+                      ? `Draw #${selectedScheduleRow.sequenceNumber} Starts In`
+                      : "Draw Starts In"
+                  }
                   now={now}
                   chips={[
                     ...(String(detail.campaignMode ?? "").trim().toUpperCase() === "LIVE"
@@ -1763,30 +1829,114 @@ export default function CampaignPage() {
                       ? [`${selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount} ${(selectedScheduleRow?.configuredWinnerCount ?? detail.configuredWinnerCount) === 1 ? "Winner" : "Winners"}`]
                       : []),
                     ...(detail.prizeCollectionMethods?.selfPickup ? ["Bonus Pickup Gift"] : []),
+                    ...(participantsTotal > 0
+                      ? [`${participantsTotal} ${participantsTotal === 1 ? "Participant" : "Participants"}`]
+                      : []),
                   ]}
-                  ctaLabel={
-                    stage === "UPCOMING"
-                      ? "Purchases Not Open"
-                      : stage === "ACTIVE"
-                        ? isOpen
-                          ? "Shop Eligible Products"
-                          : "Verifying Purchase Availability"
-                        : stage === "COMPLETED"
-                          ? "View Winners"
-                          : "View Draw Details"
+                  onChipClick={() =>
+                    document.getElementById("verified-participants-panel")?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
                   }
-                  ctaDisabled={(stage === "ACTIVE" || stage === "UPCOMING") && !isOpen}
-                  showCtaArrow={stage === "ACTIVE" ? isOpen : stage !== "UPCOMING"}
+                  ctaLabel={
+                    pendingPriorDraw
+                      ? `View Draw #${pendingPriorDraw.sequenceNumber} & Winner`
+                      : stage === "UPCOMING"
+                        ? "Purchases Not Open"
+                        : stage === "ACTIVE"
+                          ? isOpen
+                            ? "Shop Eligible Products"
+                            : "Verifying Purchase Availability"
+                          : stage === "COMPLETED"
+                            ? "View Winners"
+                            : "View Draw Details"
+                  }
+                  ctaDisabled={!pendingPriorDraw && (stage === "ACTIVE" || stage === "UPCOMING") && !isOpen}
+                  showCtaArrow={pendingPriorDraw ? true : stage === "ACTIVE" ? isOpen : stage !== "UPCOMING"}
                   onCtaClick={
-                    stage === "ACTIVE" || stage === "UPCOMING"
-                      ? shopProducts
-                      : () => {
-                          const el = document.getElementById("inline-draw-experience");
-                          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-                          else changeView("draw");
-                        }
+                    pendingPriorDraw
+                      ? () => selectDraw(pendingPriorDraw.drawId, "draw")
+                      : stage === "ACTIVE" || stage === "UPCOMING"
+                        ? shopProducts
+                        : () => {
+                            const el = document.getElementById("inline-draw-experience");
+                            if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+                            else changeView("draw");
+                          }
                   }
                 />
+                {pendingPriorDraw && (
+                  <div className="og-notice flex flex-wrap items-center justify-between gap-3 border-amber-400 bg-amber-50 text-amber-950" role="alert">
+                    <div className="flex items-center gap-2">
+                      <Clock size={18} className="shrink-0 text-amber-700" />
+                      <span>
+                        <strong>Draw #{pendingPriorDraw.sequenceNumber} is still in progress:</strong>{" "}
+                        Purchases for Draw #{selectedScheduleRow?.sequenceNumber ?? ""} are paused until Draw #{pendingPriorDraw.sequenceNumber} completes and announces its winner.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#26124A] px-3 py-1.5 text-xs font-bold text-[#FDE047] transition hover:bg-[#341862] cursor-pointer"
+                      onClick={() => selectDraw(pendingPriorDraw.drawId, "draw")}
+                    >
+                      Open Draw #{pendingPriorDraw.sequenceNumber} Wheel <ArrowRight size={13} />
+                    </button>
+                  </div>
+                )}
+                {/* Draw Process & Time strip */}
+                <section className="og-panel mb-3" aria-label="Draw process and schedule">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h2 className="flex items-center gap-2 text-sm font-extrabold text-[#1F1709]">
+                      <Clock size={16} className="text-[#8B6914]" />
+                      Draw #{selectedScheduleRow?.sequenceNumber ?? 1} Process &amp; Time
+                    </h2>
+                    {drawAt && Number.isFinite(Date.parse(drawAt)) && Date.parse(drawAt) > now && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37] bg-gradient-to-r from-[#26124A] to-[#3B1B70] px-3 py-1 text-xs font-bold text-[#FDE047]">
+                        <Clock size={12} />
+                        {(() => {
+                          const t = countdownParts(drawAt, now);
+                          if (!t) return null;
+                          const pad = (n: number) => String(n).padStart(2, "0");
+                          return `Draw Starts In ${t.days > 0 ? `${t.days}d ` : ""}${pad(t.hours)}h ${pad(t.minutes)}m ${pad(t.seconds)}s`;
+                        })()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                    <div className={`rounded-xl border p-3 ${stage === "ACTIVE" && isOpen ? "border-emerald-300 bg-emerald-50/70" : "border-[#E6D4A1] bg-[#FFFDF7]"}`}>
+                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#7A6538]">
+                        <span>1. Purchase Window</span>
+                        <span>{stage === "UPCOMING" ? "Upcoming" : stage === "ACTIVE" ? (isOpen ? "Open" : "Paused") : "Closed"}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-bold text-[#1F1709]">
+                        {fmtDateTime(effectiveOpen)} → {fmtDateTime(closesAt)}
+                      </p>
+                    </div>
+                    <div className={`rounded-xl border p-3 ${stage === "AWAITING_RESULTS" ? "border-[#D4AF37] bg-[#FEF8E6]" : "border-[#E6D4A1] bg-[#FFFDF7]"}`}>
+                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#7A6538]">
+                        <span>2. Lucky Draw Time</span>
+                        <span>{stage === "AWAITING_RESULTS" ? "Drawing Now" : stage === "COMPLETED" ? "Done" : "Scheduled"}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-bold text-[#1F1709]">
+                        {fmtDateTime(drawAt)} (IST)
+                      </p>
+                    </div>
+                    <div className={`rounded-xl border p-3 ${stage === "COMPLETED" ? "border-emerald-300 bg-emerald-50/70" : "border-[#E6D4A1] bg-[#FFFDF7]"}`}>
+                      <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[#7A6538]">
+                        <span>3. Wheel &amp; Winner</span>
+                        <span>{stage === "COMPLETED" ? "Announced" : stage === "AWAITING_RESULTS" ? "Awaiting" : "Pending"}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => changeView("draw")}
+                        className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#6B4C00] underline-offset-2 hover:underline cursor-pointer"
+                      >
+                        View Draw &amp; Wheel <ArrowRight size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </section>
                 {(stage === "AWAITING_RESULTS" || stage === "COMPLETED") && (selectedScheduleRow || selectedDrawId) && (
                   <div id="inline-draw-experience">
                     <DrawExperience
@@ -1859,6 +2009,7 @@ export default function CampaignPage() {
                     <MyPurchasesPanel purchases={myPurchases} loading={myPurchasesLoading} error={myPurchasesError} />
                   </>
                 )}
+                {participantsPanel}
               </>
             )}
           </div>
@@ -2627,8 +2778,8 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
       return () => window.clearTimeout(quickTimer);
     }
 
-    const slowTimer = window.setTimeout(() => setRevealPhase("slow"), 3500);
-    const lockTimer = window.setTimeout(() => setRevealPhase("lock"), 8200);
+    const slowTimer = window.setTimeout(() => setRevealPhase("slow"), 10000);
+    const lockTimer = window.setTimeout(() => setRevealPhase("lock"), 28500);
     const endTimer = window.setTimeout(() => {
       markSeen();
       setRevealed(signature);
@@ -2638,7 +2789,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
         announcedModalSigRef.current = signature;
         onIdentifyWinner(buildIdentifiedWinner(winners[0], undefined, rewards));
       }
-    }, 10000);
+    }, 30000);
 
     return () => {
       window.clearTimeout(slowTimer);
@@ -2776,6 +2927,7 @@ function DrawExperience({campaign, row, drawId, stage, now, rewards, results, pa
                 winner={winners[0]}
                 locked={revealPhase === "lock"}
                 reduced={Boolean(reduced)}
+                spinDurationSec={30}
               />
               <span className="og-draw-lock"><Lock size={14}/> Official backend-confirmed result</span>
             </> : <>

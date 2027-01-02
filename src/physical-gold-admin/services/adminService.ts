@@ -833,6 +833,10 @@ export interface PaymentDetailsSection {
 
 export interface PricingDetailsSection {
   totalAmount: number;
+  totalMakingCharges?: number;
+  totalHandlingCharges?: number;
+  totalAmountWithoutGst?: number;
+  totalGstAmount?: number;
   totalDiscountAmount?: number;
   deliveryFee?: number | null;
   deliveryDistanceKm?: number | null;
@@ -856,6 +860,10 @@ export interface AdminOrder {
   paymentMethod?: string | null;
   paymentModeDisplay?: string | null;
   paymentSessionId?: string | null;
+  totalMakingCharges?: number;
+  totalHandlingCharges?: number;
+  totalAmountWithoutGst?: number;
+  totalGstAmount?: number;
   totalDiscountAmount?: number;
   deliveryFee?: number;
   deliveryDistanceKm?: number;
@@ -990,6 +998,18 @@ export const normalizeAdminOrder = (raw: any): AdminOrder => {
     pd.gatewayEnvironment ?? raw.gatewayEnvironment ?? null;
 
   const totalAmount = Number(prd.totalAmount ?? raw.totalAmount ?? 0);
+  const totalMakingCharges = Number(
+    prd.totalMakingCharges ?? raw.totalMakingCharges ?? 0,
+  );
+  const totalHandlingCharges = Number(
+    prd.totalHandlingCharges ?? raw.totalHandlingCharges ?? 0,
+  );
+  const totalAmountWithoutGst = Number(
+    prd.totalAmountWithoutGst ?? raw.totalAmountWithoutGst ?? 0,
+  );
+  const totalGstAmount = Number(
+    prd.totalGstAmount ?? raw.totalGstAmount ?? 0,
+  );
   const totalDiscountAmount = Number(
     prd.totalDiscountAmount ?? raw.totalDiscountAmount ?? 0,
   );
@@ -1065,6 +1085,10 @@ export const normalizeAdminOrder = (raw: any): AdminOrder => {
     },
     pricingDetails: {
       totalAmount,
+      totalMakingCharges,
+      totalHandlingCharges,
+      totalAmountWithoutGst,
+      totalGstAmount,
       totalDiscountAmount,
       deliveryFee,
       deliveryDistanceKm,
@@ -1111,6 +1135,10 @@ export const normalizeAdminOrder = (raw: any): AdminOrder => {
     paymentExpiry,
     gatewayEnvironment,
     totalAmount,
+    totalMakingCharges,
+    totalHandlingCharges,
+    totalAmountWithoutGst,
+    totalGstAmount,
     totalDiscountAmount,
     deliveryFee,
     deliveryDistanceKm,
@@ -1163,9 +1191,18 @@ export const fetchTodayOrders = async (
 export const fetchActiveOrders = async (
   page = 0,
   size = 10,
+  fromDate?: string,
+  toDate?: string,
 ): Promise<PaginatedOrders> => {
+  const params = new URLSearchParams({
+    page: String(page),
+    size: String(size),
+  });
+  if (fromDate?.trim()) params.append("fromDate", fromDate.trim());
+  if (toDate?.trim()) params.append("toDate", toDate.trim());
+
   const response = await adminAuthenticatedFetch(
-    `${BASE_URL}/order/active-orders?page=${page}&size=${size}`,
+    `${BASE_URL}/order/active-orders?${params.toString()}`,
     {
       headers: {
         Accept: "*/*",
@@ -1175,8 +1212,6 @@ export const fetchActiveOrders = async (
   if (!response.ok) throw new Error("Failed to fetch active orders");
   const activeOrderJson = await response.json();
   return normalizePaginatedOrders(activeOrderJson);
-
-  return response.json();
 };
 
 export const fetchAssignedOrders = async (

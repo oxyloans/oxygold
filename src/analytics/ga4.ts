@@ -16,6 +16,7 @@ export interface EcommerceItem {
   item_name: string;
   item_category?: string;
   item_category2?: string;
+  item_category3?: string;
   item_variant?: string;
   price?: number;
   quantity?: number;
@@ -78,8 +79,9 @@ const recentEvents = new Map<string, number>();
 
 export function isAnalyticsEnabled(): boolean {
   if (typeof window === 'undefined') return false;
-  if (!MEASUREMENT_ID) return false;
+  if (!/^G-[A-Z0-9]+$/i.test(MEASUREMENT_ID)) return false;
   if (!IS_PROD && !IS_DEBUG) return false;
+  if (/^\/(admin|physical-gold-admin|campaign-admin|partner-admin|partner|delivery-boy)(\/|$)/i.test(location.pathname)) return false;
   return hasAnalyticsConsent();
 }
 
@@ -92,23 +94,28 @@ export function hasAnalyticsConsent(): boolean {
     if (stored === 'denied' || stored === 'false') {
       return false;
     }
-    return true;
+    return stored === 'granted';
   } catch {
-    return true;
+    return false;
   }
 }
 
 export function setAnalyticsConsent(granted: boolean): void {
   try {
     localStorage.setItem(CONSENT_STORAGE_KEY, granted ? 'granted' : 'denied');
+    (window as any)['ga-disable-' + MEASUREMENT_ID] = !granted || navigator.doNotTrack === '1';
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
       window.gtag('consent', 'update', {
-        analytics_storage: granted ? 'granted' : 'denied',
+        analytics_storage: granted && navigator.doNotTrack !== '1' ? 'granted' : 'denied',
       });
     }
-    if (granted && !isInitialized) {
-      initGA4();
+    if (granted && !isInitialized) initGA4();
+    if (!granted) {
+      sessionStorage.removeItem(UTM_SESSION_KEY);
+      sessionStorage.removeItem(ENTRY_PAGE_SESSION_KEY);
     }
+    resetLastPagePath();
+    window.dispatchEvent(new Event('oxygoldAnalyticsConsentChanged'));
   } catch {
     // Ignore storage/analytics errors
   }
@@ -131,14 +138,23 @@ export function sanitizeParams(
 
   for (const [key, rawVal] of Object.entries(params)) {
     if (rawVal === undefined || rawVal === null || rawVal === '') continue;
-    if (SENSITIVE_KEY_PATTERN.test(key)) continue;
+    // Product/catalogue metadata is not a customer's name. Other name/contact fields remain blocked.
+    const catalogueKeys = /^(item_name|item_list_name|promotion_name|page_name|campaign_name|modal_name|form_name|field_name|tab_name|dropdown_name|shipping)$/;
+    if (!catalogueKeys.test(key) && SENSITIVE_KEY_PATTERN.test(key)) continue;
+    if (/^(error_message|reason|description|error_source|file_name|selected_value|link_text|button_label|menu_item|tab_name)$/.test(key)) {
+      // Never forward arbitrary customer-entered text, filenames, errors or account labels.
+      continue;
+    }
 
+    if (key === 'search_term' && rawVal !== 'catalogue_search') continue;
     if (typeof rawVal === 'string') {
-      cleaned[key] = sanitizeString(rawVal);
+      cleaned[key] = /^(transaction_id|item_id|variant_id|campaign_id|promotion_id)$/.test(key)
+        ? (/^[A-Za-z0-9_-]{1,100}$/.test(rawVal) ? rawVal : undefined)
+        : sanitizeString(rawVal);
     } else if (typeof rawVal === 'number' || typeof rawVal === 'boolean') {
-      cleaned[key] = rawVal;
+      if (typeof rawVal !== 'number' || Number.isFinite(rawVal)) cleaned[key] = rawVal;
     } else if (Array.isArray(rawVal)) {
-      cleaned[key] = rawVal.slice(0, 20).map((item) => {
+      cleaned[key] = rawVal.slice(0, 200).map((item) => {
         if (item && typeof item === 'object') {
           return sanitizeParams(item as AnalyticsParams, depth + 1);
         }
@@ -155,11 +171,20 @@ export function sanitizeParams(
 export function sanitizePath(rawPath: string): string {
   try {
     const url = new URL(rawPath, window.location.origin);
-    const sensitiveParams = ['token', 'access_token', 'otp', 'phone', 'mobile', 'email', 'password'];
-    sensitiveParams.forEach((p) => url.searchParams.delete(p));
-    return `${url.pathname}${url.search}`;
+    // Only approved attribution and fixed navigation values; never include payment or profile query data.
+    const safe = new URLSearchParams();
+    for (const key of UTM_KEYS) {
+      const value = url.searchParams.get(key);
+      if (value && /^[a-zA-Z0-9_.~-]{1,100}$/.test(value)) safe.set(key, value);
+    }
+    const tab = url.searchParams.get('tab');
+    if (tab && ['info','orders','address','wallet','support','rewards'].includes(tab)) safe.set('tab', tab);
+    const view = url.searchParams.get('view');
+    if (view === 'details' || view === 'draw') safe.set('view', view);
+    const path = url.pathname.replace(/\/(?:[a-f0-9-]{24,}|[^/]*%40[^/]*|[0-9]{9,})(?=\/|$)/gi, '/:id');
+    return path + (safe.size ? '?' + safe.toString() : '');
   } catch {
-    return sanitizeString(rawPath);
+    return '/unknown';
   }
 }
 
@@ -215,11 +240,12 @@ export function getTrafficSource(): string {
 
 export function captureUtmParams(searchStr?: string): { params: UtmParams; isNewCapture: boolean } {
   try {
+    if (!hasAnalyticsConsent()) return { params: {}, isNewCapture: false };
     const query = new URLSearchParams(searchStr ?? window.location.search);
     const incoming: UtmParams = {};
     for (const key of UTM_KEYS) {
       const val = query.get(key)?.trim();
-      if (val) {
+      if (val && /^[a-zA-Z0-9_.~-]{1,100}$/.test(val)) {
         incoming[key] = sanitizeString(val);
       }
     }
@@ -290,8 +316,10 @@ export function initGA4(): void {
 
     window.dataLayer = window.dataLayer || [];
     if (typeof window.gtag !== 'function') {
-      window.gtag = function gtag(...args: unknown[]) {
-        window.dataLayer?.push(args);
+      window.gtag = function gtag() {
+        // gtag.js requires the Arguments object, not a rest-parameter Array
+        // eslint-disable-next-line prefer-rest-params
+        window.dataLayer?.push(arguments);
       };
     }
 
@@ -307,9 +335,19 @@ export function initGA4(): void {
       send_page_view: false,
       anonymize_ip: true,
       debug_mode: IS_DEBUG || undefined,
-      user_id: getAnonymousUserId(),
+      user_id: null,
+      page_location: window.location.origin + sanitizePath(window.location.pathname + window.location.search),
+      page_referrer: document.referrer ? new URL(document.referrer).origin : '',
+      allow_google_signals: false,
+      allow_ad_personalization_signals: false,
     });
 
+    // Restore internal account identity on a full reload, never phone/email.
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || 'null');
+      const userId = user?.data?.userId ?? user?.userId;
+      if (userId != null) setAnalyticsUserId(userId);
+    } catch { /* no valid stored session */ }
     // Defer external script fetch until first user interaction or browser idle
     const triggerLoad = () => loadGtagScript();
     ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => {
@@ -331,10 +369,11 @@ export function initGA4(): void {
 export function setAnalyticsUserId(rawUserId: string | number | null): void {
   try {
     if (!isAnalyticsEnabled() || typeof window.gtag !== 'function') return;
-    const anonId = rawUserId ? hashUserId(rawUserId) : getAnonymousUserId();
+    const anonId = rawUserId != null && /^(?:[0-9]{1,8}|[a-f0-9-]{36})$/i.test(String(rawUserId)) ? hashUserId(rawUserId) : null;
     window.gtag('config', MEASUREMENT_ID, {
       send_page_view: false,
       user_id: anonId,
+      page_location: window.location.origin + sanitizePath(window.location.pathname + window.location.search),
     });
   } catch {
     // Ignore
@@ -362,23 +401,34 @@ function isDuplicateEvent(eventName: string, signature: string): boolean {
 /**
  * Core event tracking method with PII scrubbing and deduplication
  */
-export function trackEvent(eventName: string, params?: AnalyticsParams): void {
+export function trackEvent(eventName: string, params?: AnalyticsParams): boolean {
   try {
-    if (!isAnalyticsEnabled()) return;
+    if (!isAnalyticsEnabled()) return false;
     if (!isInitialized) initGA4();
-    if (typeof window.gtag !== 'function') return;
+    if (typeof window.gtag !== 'function') return false;
 
+    if (params?.user_role && params.user_role !== 'user') return false;
     const cleanParams = sanitizeParams(params);
+    if (cleanParams.link_url) cleanParams.link_url = sanitizePath(String(cleanParams.link_url));
+    if (cleanParams.destination) cleanParams.destination = sanitizePath(String(cleanParams.destination));
+    if (location.pathname.startsWith('/physical-gold') && !cleanParams.flow_type) cleanParams.flow_type = 'physical_gold';
     const sig = JSON.stringify(cleanParams);
-    if (isDuplicateEvent(eventName, sig)) return;
+    if (eventName !== 'purchase' && isDuplicateEvent(eventName, sig)) return false;
 
     if (IS_DEBUG) {
       cleanParams.debug_mode = true;
     }
 
-    window.gtag('event', eventName, cleanParams);
+    if (eventName === 'purchase') loadGtagScript();
+    window.gtag('event', eventName, {
+      ...cleanParams,
+      page_location: window.location.origin + sanitizePath(window.location.pathname + window.location.search),
+      page_referrer: document.referrer ? new URL(document.referrer).origin : '',
+    });
+    return true;
   } catch {
     // Never break application
+    return false;
   }
 }
 
@@ -393,6 +443,7 @@ export function trackPageView(details: {
   loadTimeMs?: number;
 }): void {
   try {
+    if (!isAnalyticsEnabled()) return;
     const cleanPath = sanitizePath(details.pagePath);
     if (cleanPath === lastPagePath) return;
     lastPagePath = cleanPath;
@@ -402,9 +453,9 @@ export function trackPageView(details: {
     trackEvent('page_view', {
       page_path: cleanPath,
       page_location: `${window.location.origin}${cleanPath}`,
-      page_title: sanitizeString(details.pageTitle),
+      page_title: sanitizeString(details.pageName),
       page_name: details.pageName,
-      navigation_source: sanitizeString(details.navigationSource),
+      navigation_source: details.navigationSource.startsWith('/') ? sanitizePath(details.navigationSource) : 'external_or_direct',
       entry_page: entryPage,
       page_load_time_ms: details.loadTimeMs,
       device_category: getDeviceCategory(),

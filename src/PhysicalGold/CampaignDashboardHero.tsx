@@ -58,6 +58,14 @@ import "./campaignCustomer.css";
 
 type HubTab = "upcoming" | "live" | "active" |  "winners";
 
+type DrawWinnerGroup = {
+  drawId: number;
+  sequenceNumber: number;
+  businessDate?: string | null;
+  scheduledDrawAt?: string | null;
+  winners: PublishedWinner[];
+};
+
 const TAB_LABELS: Record<HubTab, string> = {
   upcoming: "Upcoming",
   live: "Live Draw",
@@ -135,11 +143,17 @@ export const CampaignDashboardHero: React.FC<{
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [results, setResults] = useState<PublicLuckyDrawResults | null>(null);
+  const [pastDrawGroups, setPastDrawGroups] = useState<DrawWinnerGroup[]>([]);
+  const [selectedWinnerDrawId, setSelectedWinnerDrawId] = useState<number | null>(null);
   const [participants, setParticipants] = useState<PublicParticipant[]>([]);
   const [participantsTotal, setParticipantsTotal] = useState(0);
+  const [participantsPage, setParticipantsPage] = useState(0);
+  const [participantsLast, setParticipantsLast] = useState(true);
+  const [loadingMoreParticipants, setLoadingMoreParticipants] = useState(false);
+  const [participantSearch, setParticipantSearch] = useState("");
   const [myPrizes, setMyPrizes] = useState<MyPrize[]>([]);
   const [rankSearch, setRankSearch] = useState("");
-  const [openDrawer, setOpenDrawer] = useState<"none" | "prizes" | "winners">("none");
+  const [openDrawer, setOpenDrawer] = useState<"none" | "prizes" | "winners" | "participants">("none");
   const [showHowToModal, setShowHowToModal] = useState(false);
   const [pendingTargetUrl, setPendingTargetUrl] = useState<string | null>(null);
   const [heroInView, setHeroInView] = useState(true);
@@ -181,8 +195,12 @@ export const CampaignDashboardHero: React.FC<{
       setCampaigns([]);
       setDetail(null);
       setResults(null);
+      setPastDrawGroups([]);
+      setSelectedWinnerDrawId(null);
       setParticipants([]);
       setParticipantsTotal(0);
+      setParticipantsPage(0);
+      setParticipantsLast(true);
       setMyPrizes([]);
       hydratedDrawRef.current = null;
       syncPrizes();
@@ -288,8 +306,13 @@ export const CampaignDashboardHero: React.FC<{
   useEffect(() => {
     setDetail(null);
     setResults(null);
+    setPastDrawGroups([]);
+    setSelectedWinnerDrawId(null);
     setParticipants([]);
     setParticipantsTotal(0);
+    setParticipantsPage(0);
+    setParticipantsLast(true);
+    setParticipantSearch("");
     setRankSearch("");
     setSpotlightIndex(0);
     setOpenDrawer("none");
@@ -318,10 +341,31 @@ export const CampaignDashboardHero: React.FC<{
 
   const currentDraw = useMemo(() => {
     if (!detail) return undefined;
-    return (
-      detail.luckyDrawSchedule?.find((d) => d.drawId === detail.currentDrawId) ??
-      detail.luckyDrawSchedule?.[0]
-    );
+    const schedule = detail.luckyDrawSchedule ?? [];
+    const backendCurrent =
+      schedule.find((d) => d.drawId === detail.currentDrawId) ?? schedule[0];
+    if (!backendCurrent) return undefined;
+    const nowRefMs = detail.serverTime ? Date.parse(detail.serverTime) : Date.now();
+    const pendingPrior = schedule
+      .filter((d) => {
+        if (d.drawId === backendCurrent.drawId) return false;
+        const st = String(d.drawStatus ?? "").toUpperCase();
+        const ph = String(d.drawPhase ?? "").toUpperCase();
+        const terminal =
+          st === "COMPLETED" ||
+          st === "CANCELLED" ||
+          st === "BLOCKED" ||
+          ph === "COMPLETED" ||
+          ph === "RESULTS_PUBLISHED";
+        if (terminal) return false;
+        const closesMs = Date.parse(d.purchaseClosesAt);
+        const isBefore =
+          d.sequenceNumber < backendCurrent.sequenceNumber ||
+          (Number.isFinite(closesMs) && closesMs <= Date.parse(backendCurrent.purchaseOpensAt));
+        return isBefore && Number.isFinite(closesMs) && closesMs <= nowRefMs;
+      })
+      .sort((a, b) => a.sequenceNumber - b.sequenceNumber)[0];
+    return pendingPrior ?? backendCurrent;
   }, [detail]);
   const currentDrawId =
     currentDraw?.drawId ??
@@ -390,6 +434,8 @@ export const CampaignDashboardHero: React.FC<{
 
       if (pub) {
         setParticipants(pub.content ?? []);
+        setParticipantsPage(pub.number ?? 0);
+        setParticipantsLast(pub.last ?? true);
       }
       if (res && typeof res.totalParticipants === "number") {
         setParticipantsTotal(res.totalParticipants);
@@ -433,12 +479,109 @@ export const CampaignDashboardHero: React.FC<{
     };
   }, [activeCampaignId, currentDrawId, activeTab, currentDraw?.drawStatus, currentDraw?.scheduledDrawAt, detail?.currentScheduledDrawAt]);
 
+  // Also fetch published winners draw-wise from completed/past draws in multi-draw (e.g. daily) campaigns
+  useEffect(() => {
+    if (!activeCampaignId || !detail?.luckyDrawSchedule?.length) {
+      setPastDrawGroups([]);
+      return;
+    }
+    const nowMs = Date.now();
+    const completedDraws = detail.luckyDrawSchedule
+      .filter((d) => {
+        if (d.drawId === currentDrawId) return false;
+        const st = String(d.drawStatus ?? "").toUpperCase();
+        const ph = String(d.drawPhase ?? "").toUpperCase();
+        const drawMs = d.scheduledDrawAt ? Date.parse(d.scheduledDrawAt) : NaN;
+        return (
+          st === "COMPLETED" ||
+          ph === "COMPLETED" ||
+          ph === "RESULTS_PUBLISHED" ||
+          (Number.isFinite(drawMs) && drawMs < nowMs)
+        );
+      })
+      .sort((a, b) => {
+        const aMs = a.scheduledDrawAt ? Date.parse(a.scheduledDrawAt) : 0;
+        const bMs = b.scheduledDrawAt ? Date.parse(b.scheduledDrawAt) : 0;
+        return bMs - aMs || (b.sequenceNumber ?? 0) - (a.sequenceNumber ?? 0);
+      })
+      .slice(0, 10);
+
+    if (completedDraws.length === 0) {
+      setPastDrawGroups([]);
+      return;
+    }
+
+    let active = true;
+    const controller = new AbortController();
+    Promise.all(
+      completedDraws.map((d) =>
+        fetchLuckyDrawResults(activeCampaignId, d.drawId, controller.signal)
+          .then((res) => ({
+            drawId: d.drawId,
+            sequenceNumber: d.sequenceNumber,
+            businessDate: d.businessDate,
+            scheduledDrawAt: d.scheduledDrawAt,
+            winners: publishedWinners(res, activeCampaignId, d.drawId).sort((a, b) => a.rank - b.rank),
+          }))
+          .catch(() => null),
+      ),
+    ).then((groups) => {
+      if (!active || controller.signal.aborted) return;
+      setPastDrawGroups(
+        groups.filter((g): g is DrawWinnerGroup => Boolean(g && g.winners.length > 0)),
+      );
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [activeCampaignId, currentDrawId, detail?.luckyDrawSchedule]);
+
   const activeSubject = detail ?? activeSummary;
   const now = useServerClock(activeSubject?.serverTime);
 
-  const winners = activeCampaignId
+  const currentDrawWinners = activeCampaignId
     ? publishedWinners(results, activeCampaignId, currentDrawId).sort((a, b) => a.rank - b.rank)
     : [];
+  const drawWinnerGroups = useMemo<DrawWinnerGroup[]>(() => {
+    const groups: DrawWinnerGroup[] = [];
+    if (currentDrawId && currentDrawWinners.length > 0) {
+      groups.push({
+        drawId: currentDrawId,
+        sequenceNumber: currentDraw?.sequenceNumber ?? 1,
+        businessDate: currentDraw?.businessDate ?? detail?.currentDrawBusinessDate,
+        scheduledDrawAt: currentDraw?.scheduledDrawAt ?? detail?.currentScheduledDrawAt,
+        winners: currentDrawWinners,
+      });
+    }
+    for (const g of pastDrawGroups) {
+      if (!groups.some((existing) => existing.drawId === g.drawId)) {
+        groups.push(g);
+      }
+    }
+    return groups;
+  }, [
+    currentDrawId,
+    currentDrawWinners,
+    currentDraw?.sequenceNumber,
+    currentDraw?.businessDate,
+    currentDraw?.scheduledDrawAt,
+    detail?.currentDrawBusinessDate,
+    detail?.currentScheduledDrawAt,
+    pastDrawGroups,
+  ]);
+  const activeWinnerGroup =
+    drawWinnerGroups.find((g) => g.drawId === selectedWinnerDrawId) ?? drawWinnerGroups[0] ?? null;
+  const winners = activeWinnerGroup?.winners ?? [];
+  const totalWinnersCount = drawWinnerGroups.reduce((sum, g) => sum + g.winners.length, 0);
+  const allWinnerEntries = useMemo(
+    () =>
+      drawWinnerGroups.flatMap((g) =>
+        g.winners.map((w) => ({ group: g, winner: w })),
+      ),
+    [drawWinnerGroups],
+  );
   const currentStage = detail
     ? selectedDrawStage(detail, currentDraw, now)
     : activeSummary
@@ -556,9 +699,9 @@ export const CampaignDashboardHero: React.FC<{
     return `${t.days > 0 ? `${t.days}d ` : ""}${pad(t.hours)}h ${pad(t.minutes)}m ${pad(t.seconds)}s`;
   }, [nextUpcomingDraw, now]);
 
-  const footerFlipCount = winners.length + (nextDrawCountdownStr ? 1 : 0);
+  const footerFlipCount = allWinnerEntries.length;
 
-  // Cycle the slim single-line winner / next-draw badge inside the footer bar (zero vertical push!)
+  // Cycle the slim single-line winner badge inside the footer bar across all draw winners
   useEffect(() => {
     if (footerFlipCount < 2 || heroPaused) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -811,6 +954,37 @@ export const CampaignDashboardHero: React.FC<{
     setSpotlightIndex((prev) => (prev + dir + filteredWinners.length) % filteredWinners.length);
   };
 
+  const loadMoreParticipants = async () => {
+    if (!activeCampaignId || !currentDrawId || loadingMoreParticipants || participantsLast) return;
+    setLoadingMoreParticipants(true);
+    try {
+      const nextPage = participantsPage + 1;
+      const pub = await fetchPublicParticipants(activeCampaignId, currentDrawId, nextPage, 20);
+      const items = pub?.content ?? [];
+      setParticipants((prev) => [
+        ...prev,
+        ...items.filter((item) => !prev.some((row) => row.publicParticipantId === item.publicParticipantId)),
+      ]);
+      setParticipantsPage(pub?.number ?? nextPage);
+      if (typeof pub?.totalElements === "number") setParticipantsTotal(pub.totalElements);
+      setParticipantsLast(pub?.last ?? true);
+    } catch {
+      // silent fallback
+    } finally {
+      setLoadingMoreParticipants(false);
+    }
+  };
+
+  const filteredParticipants = participantSearch.trim()
+    ? participants.filter((p) => {
+        const q = participantSearch.trim().toLowerCase();
+        return (
+          (p.maskedName || "").toLowerCase().includes(q) ||
+          String(p.publicParticipantId).toLowerCase().includes(q)
+        );
+      })
+    : participants;
+
   const canCycle = currentList.length > 1 && !isDrawCriticalWindow;
   const showHubChrome = campaigns.length > 1 || availableTabs.length > 1;
   const showMiniTicker =
@@ -864,6 +1038,13 @@ export const CampaignDashboardHero: React.FC<{
           <button
             type="button"
             className="og-hub-link"
+            onClick={() => navigate(`/physical-gold/draws/${activeSummary.campaignId}`)}
+          >
+            <Trophy size={14} /> Draw Board
+          </button>
+          <button
+            type="button"
+            className="og-hub-link"
             onClick={() => navigateProtected("/physical-gold/campaigns?tab=entries")}
           >
             <Ticket size={14} /> My Participations
@@ -904,6 +1085,42 @@ export const CampaignDashboardHero: React.FC<{
         </div>
       )}
 
+      {!isPhysicalGoldUserLoggedIn() &&
+        (isDrawCriticalWindow ||
+          stage === "AWAITING_RESULTS" ||
+          (Number.isFinite(scheduledDrawMs) &&
+            scheduledDrawMs - now > 0 &&
+            scheduledDrawMs - now <= 15 * 60 * 1000)) && (
+          <div
+            className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#CA8A04] bg-gradient-to-r from-[#1C1917] to-[#292524] px-4 py-3 text-white shadow-sm"
+            role="status"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#CA8A04]/25 text-[#FDE047]">
+                <Crown size={17} />
+              </span>
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-[13px] font-extrabold text-[#FDE047]">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-[#FDE047]" />
+                  {stage === "AWAITING_RESULTS"
+                    ? "Lucky Draw Is Happening Now!"
+                    : "Lucky Draw Is About to Start!"}
+                </p>
+                <p className="text-[11.5px] text-white/85">
+                  Sign in now to watch the live wheel and see who the winner is.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#CA8A04] px-4 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#A16207] cursor-pointer"
+              onClick={() => navigate("/login", { state: { from: window.location.pathname } })}
+            >
+              Sign In to See Winner <ArrowRight size={13} />
+            </button>
+          </div>
+        )}
+
       {isTestUser && activeMode === "LIVE" && (
         <div
           className="mb-3 flex items-center gap-2.5 rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-[12.5px] font-semibold text-amber-900 shadow-sm"
@@ -924,10 +1141,17 @@ export const CampaignDashboardHero: React.FC<{
           stage={stage}
           opensAt={opensAt}
           closesAt={closesAt}
+          drawAt={nextUpcomingDraw?.scheduledDrawAt ?? scheduledDrawAt}
+          drawLabel={
+            nextUpcomingDraw?.drawNumber
+              ? `Draw #${nextUpcomingDraw.drawNumber} Starts In`
+              : "Draw Starts In"
+          }
           now={now}
           chips={chips}
+          onChipClick={() => setOpenDrawer("participants")}
           ctaLabel={ctaLabel}
-          customCta={heroWinnerFlip}
+          customCta={isFinishedWinnersView || stage === "AWAITING_RESULTS" ? heroWinnerFlip : undefined}
           onCtaClick={handlePrimaryCta}
           onBannerClick={handlePrimaryCta}
           className="og-hub-hero-compact"
@@ -970,12 +1194,7 @@ export const CampaignDashboardHero: React.FC<{
             )}
 
             {(() => {
-              const activeIdx = footerFlipCount > 0 ? inlineWinnerIdx % footerFlipCount : 0;
-              const showingNextDraw =
-                Boolean(nextDrawCountdownStr) &&
-                (winners.length === 0 || activeIdx === winners.length);
-
-              if (stage === "AWAITING_RESULTS" && winners.length === 0) {
+              if (stage === "AWAITING_RESULTS" && currentDrawWinners.length === 0) {
                 return (
                   <span className="og-hub-awaiting-pill">
                     <i className="og-hub-await-dot" aria-hidden="true" />
@@ -984,43 +1203,59 @@ export const CampaignDashboardHero: React.FC<{
                 );
               }
 
-              if (showingNextDraw && nextDrawCountdownStr) {
-                const drawLabel = nextUpcomingDraw?.drawNumber
-                  ? `Draw #${nextUpcomingDraw.drawNumber} Starts In`
-                  : "Draw Starts In";
-                return (
-                  <span
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/45 bg-[#FAF3E0] px-3 py-1 text-[11.5px] font-semibold text-[#5C4308]"
-                    aria-live="off"
-                  >
-                    <Clock size={12} className="shrink-0 text-[#8B6914]" />
-                    <span>{drawLabel}</span>
-                    <strong className="font-mono font-extrabold text-[#26124A]">
-                      {nextDrawCountdownStr}
-                    </strong>
-                  </span>
-                );
-              }
+              const activeWinnerEntry =
+                allWinnerEntries.length > 0
+                  ? allWinnerEntries[inlineWinnerIdx % allWinnerEntries.length]
+                  : null;
+              const drawLabel = nextUpcomingDraw?.drawNumber
+                ? `Draw #${nextUpcomingDraw.drawNumber} Starts In`
+                : "Draw Starts In";
 
-              if (winners.length > 0) {
-                const w = winners[activeIdx % winners.length];
-                return (
-                  <button
-                    type="button"
-                    className="og-hub-inline-winner"
-                    onClick={() => setOpenDrawer("winners")}
-                    aria-label="Open all winners"
-                  >
-                    <Crown size={12} />
-                    <strong>
-                      #{w.rank} {winnerDisplayName(w)}
-                    </strong>
-                    <span>won {w.rewardProductName}</span>
-                  </button>
-                );
-              }
-
-              return null;
+              return (
+                <>
+                  {nextDrawCountdownStr && (
+                    <span
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37] bg-gradient-to-r from-[#26124A] to-[#3B1B70] px-3 py-1 text-[11.5px] font-semibold text-white shadow-sm"
+                      aria-live="off"
+                    >
+                      <Clock size={12} className="shrink-0 text-[#FDE047]" />
+                      <span className="text-[#FDE047]/95">{drawLabel}</span>
+                      <strong className="font-mono font-extrabold text-[#FDE047]">
+                        {nextDrawCountdownStr}
+                      </strong>
+                    </span>
+                  )}
+                  {activeWinnerEntry && (
+                    <button
+                      type="button"
+                      className="og-hub-inline-winner"
+                      onClick={() => {
+                        setSelectedWinnerDrawId(activeWinnerEntry.group.drawId);
+                        setOpenDrawer("winners");
+                      }}
+                      aria-label="Open draw-wise winners"
+                    >
+                      <AnimatePresence mode="wait">
+                        <motion.span
+                          key={`${activeWinnerEntry.group.drawId}:${activeWinnerEntry.winner.rank}:${activeWinnerEntry.winner.publicWinnerId}`}
+                          className="inline-flex items-center gap-1.5"
+                          initial={reduced ? false : { rotateX: -75, opacity: 0, y: 4 }}
+                          animate={{ rotateX: 0, opacity: 1, y: 0 }}
+                          exit={reduced ? undefined : { rotateX: 75, opacity: 0, y: -4 }}
+                          transition={{ duration: reduced ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          <Crown size={12} className="shrink-0" />
+                          <strong>
+                            Draw #{activeWinnerEntry.group.sequenceNumber} Winner:{" "}
+                            {winnerDisplayName(activeWinnerEntry.winner)}
+                          </strong>
+                          <span>· {activeWinnerEntry.winner.rewardProductName}</span>
+                        </motion.span>
+                      </AnimatePresence>
+                    </button>
+                  )}
+                </>
+              );
             })()}
           </div>
 
@@ -1030,24 +1265,35 @@ export const CampaignDashboardHero: React.FC<{
                 type="button"
                 className={`og-hub-toggle-chip ${openDrawer === "prizes" ? "is-open" : ""}`}
                 aria-expanded={openDrawer === "prizes"}
+                aria-label={`View Prizes (${rewards.length})`}
+                title={`Prizes (${rewards.length})`}
                 onClick={() => setOpenDrawer((d) => (d === "prizes" ? "none" : "prizes"))}
               >
-                <Trophy size={12} /> Prizes ({rewards.length})
+                <Trophy size={13} /> {rewards.length}
               </button>
             )}
-            {winners.length > 0 && (
+            {totalWinnersCount > 0 && (
               <button
                 type="button"
                 className={`og-hub-toggle-chip is-gold ${openDrawer === "winners" ? "is-open" : ""}`}
                 aria-expanded={openDrawer === "winners"}
+                aria-label={`View Winners (${totalWinnersCount})`}
+                title={`Winners (${totalWinnersCount})`}
                 onClick={() => setOpenDrawer((d) => (d === "winners" ? "none" : "winners"))}
               >
-                <Crown size={12} /> Winners ({winners.length})
+                <Crown size={13} /> {totalWinnersCount}
               </button>
             )}
-            <span className="og-hub-meta-count" title="Verified participants in current draw">
+            <button
+              type="button"
+              className={`og-hub-toggle-chip ${openDrawer === "participants" ? "is-open" : ""}`}
+              aria-expanded={openDrawer === "participants"}
+              aria-label={`View Verified Participants (${visibleParticipantsCount ?? 0})`}
+              title={`Verified Participants (${visibleParticipantsCount ?? 0})`}
+              onClick={() => setOpenDrawer((d) => (d === "participants" ? "none" : "participants"))}
+            >
               <Users size={13} /> {visibleParticipantsCount ?? 0}
-            </span>
+            </button>
             <button
               type="button"
               className={`og-hub-toggle-chip is-howto ${showHowToModal ? "is-open" : ""}`}
@@ -1109,8 +1355,6 @@ export const CampaignDashboardHero: React.FC<{
                 aria-label="Campaign prize ranks"
               >
                 {rewards.map((r) => {
-                  const win = winnerByRank.get(r.rank);
-                  const isMyRank = Boolean(myWin && myWin.winningRank === r.rank);
                   const metaParts = getRewardMetaParts(r);
                   const prizeName = r.productName || r.productNameSnapshot || "Lucky Draw Prize";
                   const rankColors =
@@ -1127,14 +1371,9 @@ export const CampaignDashboardHero: React.FC<{
                       type="button"
                       onClick={() => {
                         setOpenDrawer("none");
-                        if (isMyRank) navigate("/physical-gold/campaigns?tab=prizes");
-                        else openRankAction(r.rank);
+                        navigateProtected(detailsUrl);
                       }}
-                      className={`group flex w-full items-center gap-3.5 rounded-2xl border p-3.5 text-left transition cursor-pointer hover:-translate-y-0.5 hover:shadow-md ${
-                        isMyRank
-                          ? "border-emerald-400 bg-emerald-50/70"
-                          : "border-[#E6D4A1] bg-gradient-to-br from-white to-[#FAF3E0]/70 hover:border-[#C59B27]"
-                      }`}
+                      className="group flex w-full items-center gap-3.5 rounded-2xl border border-[#E6D4A1] bg-gradient-to-br from-white to-[#FAF3E0]/70 p-3.5 text-left transition cursor-pointer hover:-translate-y-0.5 hover:border-[#C59B27] hover:shadow-md"
                     >
                       <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-[#E6D4A1] bg-white p-1 shadow-xs">
                         <SafeImage
@@ -1155,11 +1394,6 @@ export const CampaignDashboardHero: React.FC<{
                           >
                             Rank #{r.rank}
                           </span>
-                          {isMyRank && (
-                            <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                              YOU WON
-                            </span>
-                          )}
                         </div>
                         <p className="mt-1 text-[13.5px] font-bold leading-snug text-[#1F1709] group-hover:text-[#6B4C00]">
                           {prizeName}
@@ -1176,11 +1410,6 @@ export const CampaignDashboardHero: React.FC<{
                             ))}
                           </div>
                         )}
-                        {win && (
-                          <p className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                            <Crown size={11} /> Won by {winnerDisplayName(win)}
-                          </p>
-                        )}
                       </div>
 
                       <ArrowRight
@@ -1196,19 +1425,186 @@ export const CampaignDashboardHero: React.FC<{
           document.body,
         )}
 
-      {/* Overlay Modal for Published Winners (1-N Horizontal Spotlight Deck) — zero vertical push! */}
-      {openDrawer === "winners" && winners.length > 0 && (
-        <div
-          className="og-hub-overlay-mask"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Published winners"
-          onClick={() => setOpenDrawer("none")}
-        >
+      {/* Overlay Modal for Verified Participants */}
+      {openDrawer === "participants" &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/65 p-3 backdrop-blur-sm sm:p-5"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Verified participants"
+            onClick={() => setOpenDrawer("none")}
+          >
+            <div
+              className="flex max-h-[86vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#D4AF37]/60 bg-[#FFFDF7] text-[#1F1709] shadow-[0_26px_64px_rgba(15,10,0,0.4)]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[#EFE3C2] bg-gradient-to-r from-[#26124A] via-[#341862] to-[#1D0C3A] px-5 py-4 text-white">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-[#FDE047]">
+                    <Users size={11} /> {activeSummary.name}
+                  </span>
+                  <h3 className="mt-1.5 text-lg font-extrabold tracking-tight text-white">
+                    Verified Participants ({visibleParticipantsCount ?? participants.length})
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close participants modal"
+                  onClick={() => setOpenDrawer("none")}
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white transition hover:bg-white/20 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto p-4 sm:p-5">
+                {!isPhysicalGoldUserLoggedIn() ? (
+                  <div className="flex flex-col items-center gap-3 py-6 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#FEF8E6] text-[#8B6914]">
+                      <Users size={22} />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-[#1F1709]">
+                        Sign in to view verified participants
+                      </p>
+                      <p className="mt-1 text-xs text-[#6B5830]">
+                        {visibleParticipantsCount
+                          ? `${visibleParticipantsCount} verified ${visibleParticipantsCount === 1 ? "participant has" : "participants have"} joined this draw.`
+                          : "Participant details are visible to signed-in members."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B6914] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#76570F] cursor-pointer"
+                      onClick={() => {
+                        setOpenDrawer("none");
+                        navigate("/login", { state: { from: window.location.pathname } });
+                      }}
+                    >
+                      Sign In <ArrowRight size={14} />
+                    </button>
+                  </div>
+                ) : participants.length === 0 ? (
+                  <div className="flex flex-col items-center gap-3 py-6 text-center">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#FEF8E6] text-[#8B6914]">
+                      <Users size={22} />
+                    </div>
+                    <p className="text-sm font-semibold text-[#5C4A22]">
+                      No verified participants in this draw yet.
+                    </p>
+                    {stage === "ACTIVE" && (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#8B6914] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#76570F] cursor-pointer"
+                        onClick={() => {
+                          setOpenDrawer("none");
+                          handlePrimaryCta();
+                        }}
+                      >
+                        Shop Eligible Products <ArrowRight size={14} />
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <>
+                    {participants.length > 6 && (
+                      <label className="mb-3 flex items-center gap-2 rounded-xl border border-[#E6D4A1] bg-white px-3 py-2 text-xs text-[#1F1709]">
+                        <Search size={14} className="shrink-0 text-[#8B6914]" />
+                        <input
+                          type="text"
+                          value={participantSearch}
+                          onChange={(e) => setParticipantSearch(e.target.value)}
+                          placeholder="Search participant name or entry #…"
+                          aria-label="Search participants"
+                          className="w-full bg-transparent outline-none placeholder:text-[#9A8862]"
+                        />
+                      </label>
+                    )}
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {filteredParticipants.map((p) => {
+                        const initials =
+                          (p.maskedName || "P")
+                            .split(/\s+/)
+                            .filter(Boolean)
+                            .slice(0, 2)
+                            .map((s) => s[0])
+                            .join("")
+                            .toUpperCase() || "P";
+                        const statusUpper = String(p.participationStatus || "").toUpperCase();
+                        const isWinnerStatus = statusUpper === "WINNER" && currentDrawWinners.length > 0;
+                        const displayStatus =
+                          statusUpper === "WINNER" && currentDrawWinners.length === 0
+                            ? "QUALIFIED"
+                            : statusUpper || "QUALIFIED";
+                        return (
+                          <div
+                            key={p.publicParticipantId}
+                            className={`flex items-center gap-3 rounded-xl border p-3 ${
+                              isWinnerStatus
+                                ? "border-[#D4AF37] bg-[#FEF8E6]/80"
+                                : "border-[#E6D4A1] bg-white"
+                            }`}
+                          >
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#26124A] to-[#43207C] text-xs font-extrabold text-[#FDE047]">
+                              {initials}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-[13px] font-bold text-[#1F1709]">
+                                {p.maskedName}
+                              </p>
+                              <p className="text-[11px] font-medium text-[#7A6538]">
+                                Entry #{p.publicParticipantId}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                isWinnerStatus
+                                  ? "bg-[#8B6914] text-white"
+                                  : "border border-emerald-300 bg-emerald-50 text-emerald-700"
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {!participantsLast && participants.length < participantsTotal && (
+                      <div className="mt-4 flex justify-center">
+                        <button
+                          type="button"
+                          disabled={loadingMoreParticipants}
+                          onClick={() => void loadMoreParticipants()}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37] bg-white px-4 py-1.5 text-xs font-bold text-[#6B4C00] transition hover:bg-[#FAF3E0] disabled:opacity-50 cursor-pointer"
+                        >
+                          {loadingMoreParticipants ? "Loading…" : "Load More Participants"}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Overlay Modal for Published Winners (Draw-Wise Horizontal Spotlight Deck) */}
+      {openDrawer === "winners" &&
+        drawWinnerGroups.length > 0 &&
+        createPortal(
+          <div
+            className="og-hub-overlay-mask"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Published winners"
+            onClick={() => setOpenDrawer("none")}
+          >
           <div className={`og-hub-overlay-card og-hub-winners-strip ${filteredWinners.length === 1 ? "is-single" : ""}`} onClick={(e) => e.stopPropagation()}>
             <div className="og-hub-winners-head">
               <span>
-                <Crown size={14} /> Published Winners ({winners.length})
+                <Crown size={14} /> Published Winners ({totalWinnersCount})
                 {filteredWinners.length > 1 && (
                   <em className="og-hub-spotlight-count" aria-live="off">
                     {Math.min(spotlightIndex + 1, filteredWinners.length)} / {filteredWinners.length}
@@ -1256,6 +1652,50 @@ export const CampaignDashboardHero: React.FC<{
                 </button>
               </div>
             </div>
+            {drawWinnerGroups.length > 0 && (
+              <div
+                className="mb-3 flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label="Select draw to view winners"
+              >
+                {drawWinnerGroups.map((g) => {
+                  const isActiveDraw = activeWinnerGroup?.drawId === g.drawId;
+                  const dateLabel = g.businessDate
+                    ? g.businessDate
+                    : g.scheduledDrawAt
+                      ? new Date(g.scheduledDrawAt).toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })
+                      : "";
+                  return (
+                    <button
+                      key={g.drawId}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActiveDraw}
+                      onClick={() => {
+                        setSelectedWinnerDrawId(g.drawId);
+                        setSpotlightIndex(0);
+                        setRankSearch("");
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-bold transition cursor-pointer ${
+                        isActiveDraw
+                          ? "border-[#8B6914] bg-[#26124A] text-[#FDE047] shadow-xs"
+                          : "border-[#E1D5BD] bg-white text-[#4F4637] hover:border-[#D4AF37]"
+                      }`}
+                    >
+                      <span>Draw #{g.sequenceNumber}</span>
+                      {dateLabel && <span className="opacity-80">· {dateLabel}</span>}
+                      <span className="rounded-full bg-black/15 px-1.5 py-0.2 text-[10px]">
+                        {g.winners.length}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div
               ref={winnersScrollRef}
               className="og-hub-winners-hscroll"
@@ -1330,8 +1770,9 @@ export const CampaignDashboardHero: React.FC<{
               })}
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
 
       {/* Honest waiting room -> 12s Countdown -> 2s Preparing -> Wheel Spin + Fireworks -> Winner -> Auto-close (never auto-close for logged-in winner!) */}
       {liveModalState.open && (
@@ -1345,7 +1786,7 @@ export const CampaignDashboardHero: React.FC<{
           serverNow={now}
           countdownSec={liveModalState.countdownSec}
           prepSec={2}
-          spinDurationSec={8.2}
+          spinDurationSec={30}
           autoCloseSec={4}
           isCurrentUserWinner={Boolean(
             myWin && (!liveModalState.winner || liveModalState.winner.rank === myWin.winningRank),

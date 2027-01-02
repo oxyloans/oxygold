@@ -71,7 +71,7 @@ const SOCIAL_LINKS: SocialItem[] = [
     ),
   },
   {
-    name: 'Android App',
+    name: 'Google Play',
     label: 'Download OXYGOLD.AI Android App on Google Play',
     href: 'https://play.google.com/store/apps/details?id=com.oxygold.ai&hl=en_IN',
     bgStyle: {
@@ -84,7 +84,7 @@ const SOCIAL_LINKS: SocialItem[] = [
         className="h-4 w-4 sm:h-5 sm:w-5 text-white"
         aria-hidden="true"
       >
-        <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.81 10.81 0 0 0 1 18h22a10.81 10.81 0 0 0-5.4-8.52M7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5m10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z" />
+        <path d="M3.609 1.814L13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.33V3.144c0-.504.22-.975.609-1.33zm10.89 10.893l2.302 2.302-10.937 6.333 8.635-8.635zm3.199-3.198l2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491zM5.864 2.658L16.8 8.99l-2.302 2.302-8.634-8.634z" />
       </svg>
     ),
   },
@@ -112,7 +112,7 @@ const FloatingSocialLinks: React.FC = () => {
   return (
     <nav
       aria-label="Social Media Links"
-      className="hidden lg:flex fixed left-0 top-1/2 -translate-y-1/2 z-[9990] flex-col items-start shadow-[0_6px_22px_rgba(0,0,0,0.35)]"
+      className="hidden lg:flex fixed left-0 top-1/2 -translate-y-1/2 z-[9990] flex-col items-start"
     >
       {SOCIAL_LINKS.map((item) => (
         <a

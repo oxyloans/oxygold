@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Calendar, CheckCircle2, Clock, Crown, Gift, Lock, Mail, MapPin, Phone, ShieldCheck, Sparkles, Trophy, X } from "lucide-react";
 import { SafeImage } from "./CampaignHeroCard";
@@ -122,7 +123,7 @@ export function WinnerIdentifiedModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  return (
+  return createPortal(
     <div
       className="og-winner-modal-mask"
       onClick={onClose}
@@ -226,7 +227,8 @@ export function WinnerIdentifiedModal({
           )}
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -260,7 +262,7 @@ export function LiveDrawRevealModal({
   serverNow,
   countdownSec = 12,
   prepSec = 2,
-  spinDurationSec = 8.2,
+  spinDurationSec = 30,
   autoCloseSec = 4,
   isCurrentUserWinner = false,
   claimAvailable = false,
@@ -397,7 +399,7 @@ export function LiveDrawRevealModal({
   const elapsedMs = isPastDrawTime ? Math.max(0, effectiveNow - drawAtMs) : 0;
   const prePct = Math.max(0, Math.min(100, (preSecLeft / 10) * 100));
 
-  return (
+  return createPortal(
     <div
       className="og-winner-modal-mask og-live-modal-mask"
       onClick={onClose}
@@ -652,6 +654,7 @@ export function LiveDrawRevealModal({
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }

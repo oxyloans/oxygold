@@ -13,8 +13,6 @@ import {
     User,
     MapPin,
     Box,
-    ChevronLeft,
-    ChevronRight,
     PieChart as PieChartIcon,
     BarChart3,
     Filter,
@@ -65,7 +63,7 @@ const Dashboard: React.FC = () => {
     const [totalElements, setTotalElements] = useState(0);
     const [totalPages, setTotalPages] = useState(0);
     const [currentPage, setCurrentPage] = useState(0);
-    const [pageSize, setPageSize] = useState(5);
+    const pageSize = 5;
 
     const [startDate, setStartDate] = useState(getDaysAgoYMD(30));
     const [endDate, setEndDate] = useState(getTodayYMD());
@@ -106,38 +104,62 @@ const Dashboard: React.FC = () => {
         loadDashboard(0, pageSize);
     };
 
-    const setQuickRange = (days: number) => {
-        const start = getDaysAgoYMD(days);
-        const end = getTodayYMD();
-        setStartDate(start);
-        setEndDate(end);
-        setCurrentPage(0);
-        // Load immediately with new dates
-        setLoading(true);
-        Promise.all([
-            fetchPaymentModeSummary(start, end),
-            fetchActiveOrders(0, pageSize),
-        ])
-            .then(([summaryRes, ordersRes]) => {
-                setSummary(summaryRes);
-                setOrders(ordersRes.content || []);
-                setTotalElements(ordersRes.totalElements || 0);
-                setTotalPages(ordersRes.totalPages || 0);
-            })
-            .catch((err) => console.error(err))
-            .finally(() => setLoading(false));
-    };
+    // Normalize payment modes from allModes (including WALLET, CASHFREE, COD, etc.)
+    const normalizedModes = useMemo(() => {
+        if (!summary) return [];
+        const rawModes =
+            summary.allModes && summary.allModes.length > 0
+                ? summary.allModes
+                : [
+                      ...(summary.cashfreeOrders || summary.cashfreeRevenue
+                          ? [{ paymentMode: 'CASHFREE', totalOrders: summary.cashfreeOrders || 0, totalRevenue: summary.cashfreeRevenue || 0 }]
+                          : []),
+                      ...(summary.codOrders || summary.codRevenue
+                          ? [{ paymentMode: 'COD', totalOrders: summary.codOrders || 0, totalRevenue: summary.codRevenue || 0 }]
+                          : []),
+                  ];
+
+        const palette: Record<string, { label: string; color: string }> = {
+            CASHFREE: { label: 'Cashfree (Online)', color: '#6366F1' },
+            WALLET: { label: 'Wallet', color: '#10B981' },
+            COD: { label: 'Cash on Delivery', color: '#F59E0B' },
+        };
+
+        return rawModes.map((m, idx) => {
+            const key = String(m.paymentMode || 'OTHER').toUpperCase();
+            const fallbackColors = ['#0EA5E9', '#EC4899', '#8B5CF6'];
+            const meta = palette[key] || {
+                label: key,
+                color: fallbackColors[idx % fallbackColors.length],
+            };
+            return {
+                key,
+                name: meta.label,
+                orders: Number(m.totalOrders || 0),
+                revenue: Number(m.totalRevenue || 0),
+                color: meta.color,
+            };
+        });
+    }, [summary]);
 
     // Calculate aggregated stats
     const stats = useMemo(() => {
-        const allOrdersCount = summary?.allModes?.reduce((acc, item) => acc + (item.totalOrders || 0), 0) || 0;
-        const allRevenue = summary?.allModes?.reduce((acc, item) => acc + (item.totalRevenue || 0), 0) || 0;
+        const allOrdersCount = normalizedModes.reduce((acc, item) => acc + item.orders, 0);
+        const allRevenue = normalizedModes.reduce((acc, item) => acc + item.revenue, 0);
         const avgOrderVal = allOrdersCount > 0 ? allRevenue / allOrdersCount : 0;
+
+        const walletMode = normalizedModes.find((m) => m.key === 'WALLET');
+        const cashfreeOrders = summary?.cashfreeOrders ?? normalizedModes.find((m) => m.key === 'CASHFREE')?.orders ?? 0;
+        const cashfreeRevenue = summary?.cashfreeRevenue ?? normalizedModes.find((m) => m.key === 'CASHFREE')?.revenue ?? 0;
+        const cashfreeShare = allOrdersCount > 0 ? ((cashfreeOrders / allOrdersCount) * 100).toFixed(1) : '0.0';
+        const walletOrders = walletMode?.orders ?? 0;
+        const walletRevenue = walletMode?.revenue ?? 0;
+        const walletShare = allOrdersCount > 0 ? ((walletOrders / allOrdersCount) * 100).toFixed(1) : '0.0';
 
         return [
             {
                 label: 'Total Orders',
-                value: `${allOrdersCount}`,
+                value: `${allOrdersCount.toLocaleString('en-IN')}`,
                 subtitle: `${totalElements} active in queue`,
                 icon: <ShoppingBag size={20} />,
                 color: 'bg-blue-50 text-blue-600 border-blue-100',
@@ -145,23 +167,23 @@ const Dashboard: React.FC = () => {
             {
                 label: 'Total Revenue',
                 value: formatCurrency(allRevenue),
-                subtitle: 'Period aggregate sales',
+                subtitle: `${startDate} to ${endDate}`,
                 icon: <Banknote size={20} />,
                 color: 'bg-emerald-50 text-emerald-600 border-emerald-100',
             },
             {
                 label: 'Cashfree Online',
-                value: `${summary?.cashfreeOrders || 0} orders`,
-                subtitle: formatCurrency(summary?.cashfreeRevenue || 0),
+                value: `${cashfreeOrders.toLocaleString('en-IN')} orders`,
+                subtitle: `${formatCurrency(cashfreeRevenue)} (${cashfreeShare}%)`,
                 icon: <CreditCard size={20} />,
-                color: 'bg-violet-50 text-violet-600 border-violet-100',
+                color: 'bg-indigo-50 text-indigo-600 border-indigo-100',
             },
             {
-                label: 'Cash on Delivery',
-                value: `${summary?.codOrders || 0} orders`,
-                subtitle: formatCurrency(summary?.codRevenue || 0),
+                label: 'Wallet Orders',
+                value: `${walletOrders.toLocaleString('en-IN')} orders`,
+                subtitle: `${formatCurrency(walletRevenue)} (${walletShare}%)`,
                 icon: <Wallet size={20} />,
-                color: 'bg-amber-50 text-amber-600 border-amber-100',
+                color: 'bg-violet-50 text-violet-600 border-violet-100',
             },
             {
                 label: 'Avg Order Value',
@@ -171,54 +193,37 @@ const Dashboard: React.FC = () => {
                 color: 'bg-teal-50 text-teal-600 border-teal-100',
             },
         ];
-    }, [summary, totalElements]);
+    }, [normalizedModes, summary, totalElements, startDate, endDate]);
 
     // Data for Payment Mode Bar Chart
     const paymentModeChartData = useMemo(() => {
-        if (!summary) return [];
-        return [
-            {
-                name: 'Cashfree (Online)',
-                orders: summary.cashfreeOrders || 0,
-                revenue: summary.cashfreeRevenue || 0,
-                fill: '#6366F1',
-            },
-            {
-                name: 'COD (Cash on Delivery)',
-                orders: summary.codOrders || 0,
-                revenue: summary.codRevenue || 0,
-                fill: '#F59E0B',
-            },
-        ];
-    }, [summary]);
+        return normalizedModes.map((m) => ({
+            name: m.name,
+            orders: m.orders,
+            revenue: m.revenue,
+            fill: m.color,
+        }));
+    }, [normalizedModes]);
 
     // Data for Payment Pie Chart
     const pieChartData = useMemo(() => {
-        if (!summary) return [];
-        const cashfreeCount = summary.cashfreeOrders || 0;
-        const codCount = summary.codOrders || 0;
-        const total = cashfreeCount + codCount;
+        const total = normalizedModes.reduce((acc, m) => acc + m.orders, 0);
         if (total === 0) return [];
+        return normalizedModes
+            .filter((m) => m.orders > 0)
+            .map((m) => ({
+                name: m.name,
+                value: m.orders,
+                revenue: m.revenue,
+                share: (m.orders / total) * 100,
+                color: m.color,
+            }));
+    }, [normalizedModes]);
 
-        return [
-            { name: 'Cashfree Online', value: cashfreeCount, revenue: summary.cashfreeRevenue || 0, color: '#6366F1' },
-            { name: 'Cash on Delivery', value: codCount, revenue: summary.codRevenue || 0, color: '#F59E0B' },
-        ];
-    }, [summary]);
-
-    // Order Status Distribution Chart Data from active orders
-    const orderStatusChartData = useMemo(() => {
-        if (!orders.length) return [];
-        const counts: Record<string, number> = {};
-        orders.forEach((o) => {
-            const st = o.orderStatus || o.paymentStatus || 'OTHER';
-            counts[st] = (counts[st] || 0) + 1;
-        });
-        return Object.keys(counts).map((key) => ({
-            status: key,
-            count: counts[key],
-        }));
-    }, [orders]);
+    const totalModeOrders = useMemo(
+        () => normalizedModes.reduce((acc, m) => acc + m.orders, 0),
+        [normalizedModes]
+    );
 
     const getStatusBadgeClass = (status: string) => {
         const s = (status || '').toLowerCase();
@@ -270,7 +275,6 @@ const Dashboard: React.FC = () => {
 
                 {/* Filter Toolbar */}
                 <div className="flex flex-wrap items-center gap-2">
-
                     <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[12px] font-medium text-slate-600 hover:border-emerald-300 transition-all flex-1 sm:flex-none">
                         <CalendarDays size={14} className="text-emerald-600 shrink-0" />
                         <input
@@ -349,7 +353,7 @@ const Dashboard: React.FC = () => {
                                 <h3 className="text-[14px] font-bold text-slate-800">Payment Modes Analytics</h3>
                             </div>
                             <p className="text-[11px] text-slate-400 mt-0.5">
-                                Compare Revenue &amp; Order volume between Online Cashfree and COD
+                                Compare Revenue &amp; Order volume across all active payment modes
                             </p>
                         </div>
                         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
@@ -441,51 +445,77 @@ const Dashboard: React.FC = () => {
                     <div className="h-[200px] w-full relative">
                         {pieChartData.length === 0 ? (
                             <div className="h-full flex items-center justify-center text-xs text-slate-400 font-medium">
-                                No pie data
+                                No payment distribution data
                             </div>
                         ) : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie
-                                        data={pieChartData}
-                                        cx="50%"
-                                        cy="50%"
-                                        innerRadius={55}
-                                        outerRadius={80}
-                                        paddingAngle={4}
-                                        dataKey="value"
-                                    >
-                                        {pieChartData.map((entry, idx) => (
-                                            <Cell key={`pie-cell-${idx}`} fill={entry.color} />
-                                        ))}
-                                    </Pie>
-                                    <Tooltip
-                                        formatter={(val: any, name: any, item: any) => [
-                                            `${val} orders (${formatCurrency(item.payload.revenue)})`,
-                                            name,
-                                        ]}
-                                        contentStyle={{
-                                            backgroundColor: '#FFFFFF',
-                                            borderRadius: '8px',
-                                            borderColor: '#E2E8F0',
-                                            fontSize: '12px',
-                                            fontWeight: 600,
-                                        }}
-                                    />
-                                </PieChart>
-                            </ResponsiveContainer>
+                            <>
+                                <ResponsiveContainer width="100%" height="100%">
+                                    <PieChart>
+                                        <Pie
+                                            data={pieChartData}
+                                            cx="50%"
+                                            cy="50%"
+                                            innerRadius={58}
+                                            outerRadius={82}
+                                            paddingAngle={4}
+                                            dataKey="value"
+                                        >
+                                            {pieChartData.map((entry, idx) => (
+                                                <Cell key={`pie-cell-${idx}`} fill={entry.color} />
+                                            ))}
+                                        </Pie>
+                                        <Tooltip
+                                            formatter={(val: any, name: any, item: any) => [
+                                                `${val} orders (${formatCurrency(item.payload.revenue)})`,
+                                                name,
+                                            ]}
+                                            contentStyle={{
+                                                backgroundColor: '#FFFFFF',
+                                                borderRadius: '8px',
+                                                borderColor: '#E2E8F0',
+                                                fontSize: '12px',
+                                                fontWeight: 600,
+                                            }}
+                                        />
+                                    </PieChart>
+                                </ResponsiveContainer>
+                                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                                    <span className="text-lg font-extrabold text-slate-800 tabular-nums">
+                                        {totalModeOrders.toLocaleString('en-IN')}
+                                    </span>
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                                        Orders
+                                    </span>
+                                </div>
+                            </>
                         )}
                     </div>
 
-                    {/* Donut Legend */}
-                    <div className="space-y-2 pt-2 border-t border-slate-50">
+                    {/* Donut Legend with Revenue & Share Bar */}
+                    <div className="space-y-2.5 pt-3 border-t border-slate-100">
                         {pieChartData.map((item, idx) => (
-                            <div key={idx} className="flex items-center justify-between text-xs">
-                                <div className="flex items-center gap-2">
-                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
-                                    <span className="font-semibold text-slate-700">{item.name}</span>
+                            <div key={idx} className="space-y-1">
+                                <div className="flex items-center justify-between text-xs">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }}></span>
+                                        <span className="font-semibold text-slate-700">{item.name}</span>
+                                    </div>
+                                    <div className="text-right">
+                                        <span className="font-bold text-slate-800">{item.value.toLocaleString('en-IN')}</span>
+                                        <span className="text-[10px] text-slate-400 ml-1">({item.share.toFixed(1)}%)</span>
+                                    </div>
                                 </div>
-                                <span className="font-bold text-slate-800">{item.value} orders</span>
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="h-1.5 flex-1 rounded-full bg-slate-100 overflow-hidden">
+                                        <div
+                                            className="h-full rounded-full transition-all duration-300"
+                                            style={{ width: `${Math.max(item.share, 2)}%`, backgroundColor: item.color }}
+                                        />
+                                    </div>
+                                    <span className="text-[10px] font-semibold text-slate-500 tabular-nums">
+                                        {formatCurrency(item.revenue)}
+                                    </span>
+                                </div>
                             </div>
                         ))}
                     </div>
@@ -531,14 +561,24 @@ const Dashboard: React.FC = () => {
                                         <th className="px-5 py-3 border-r border-[#E8E0D5]/60 last:border-r-0">Items Summary</th>
                                         <th className="px-5 py-3 text-center border-r border-[#E8E0D5]/60 last:border-r-0">Payment Mode</th>
                                         <th className="px-5 py-3 text-center border-r border-[#E8E0D5]/60 last:border-r-0">Order Status</th>
-                                        <th className="px-5 py-3 text-right border-r border-[#E8E0D5]/60 last:border-r-0">Amount</th>
                                         <th className="px-5 py-3 text-center border-r border-[#E8E0D5]/60 last:border-r-0">Date</th>
                                         <th className="px-5 py-3 text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-slate-100 text-[12px]">
                                     {orders.slice(0, 5).map((order) => {
-                                        const firstItem = order.items?.[0];
+                                        const paymentMode =
+                                            order.paymentDetails?.paymentMode ||
+                                            order.paymentMode ||
+                                            '';
+                                        const modeUpper = paymentMode.toUpperCase();
+                                        const modeBadgeClass = !paymentMode
+                                            ? 'bg-slate-100 text-slate-500 border-slate-200'
+                                            : modeUpper === 'WALLET'
+                                              ? 'bg-violet-50 text-violet-700 border-violet-200'
+                                              : modeUpper === 'COD'
+                                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                                : 'bg-emerald-50 text-emerald-700 border-emerald-200';
                                         return (
                                             <tr key={order.orderId} className="hover:bg-slate-50/70 transition-colors border-b border-slate-100 last:border-b-0">
                                                 <td className="px-5 py-3.5 font-bold text-slate-800 border-r border-slate-100/80 last:border-r-0">
@@ -560,32 +600,44 @@ const Dashboard: React.FC = () => {
                                                         )}
                                                     </div>
                                                 </td>
-                                                <td className="px-5 py-3.5 max-w-[220px] border-r border-slate-100/80 last:border-r-0">
-                                                    {firstItem ? (
-                                                        <div>
-                                                            <p className="font-semibold text-slate-800 line-clamp-1" title={firstItem.productName}>
-                                                                {firstItem.productName}
-                                                            </p>
-                                                            <p className="text-[10px] text-slate-400 mt-0.5">
-                                                                Qty: {firstItem.quantity} {order.items.length > 1 ? `(+${order.items.length - 1} more)` : ''}
-                                                            </p>
+                                                <td className="px-5 py-3.5 min-w-[230px] max-w-[280px] border-r border-slate-100/80 last:border-r-0">
+                                                    {order.items && order.items.length > 0 ? (
+                                                        <div className="space-y-1.5">
+                                                            {order.items.map((product, idx) => (
+                                                                <div
+                                                                    key={product.orderItemId || product.productId || idx}
+                                                                    className="rounded-lg bg-slate-50 p-2 text-[11px]"
+                                                                >
+                                                                    <p className="font-bold text-slate-800">
+                                                                        {product.productName || `Product #${product.productId}`}
+                                                                    </p>
+                                                                    {product.variant && (
+                                                                        <p className="mt-0.5 text-slate-500">
+                                                                            {product.variant}
+                                                                        </p>
+                                                                    )}
+                                                                    <p className="mt-1 text-slate-600">
+                                                                        Qty: {product.quantity} ·{' '}
+                                                                        <b className="text-emerald-700 tabular-nums">
+                                                                            Total Amount: {formatCurrency(order.pricingDetails?.totalAmount ?? order.totalAmount)}
+                                                                        </b>
+                                                                    </p>
+                                                                </div>
+                                                            ))}
                                                         </div>
                                                     ) : (
                                                         <span className="text-slate-400">{order.totalItems} items</span>
                                                     )}
                                                 </td>
                                                 <td className="px-5 py-3.5 text-center border-r border-slate-100/80 last:border-r-0">
-                                                    <span className="inline-flex px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200">
-                                                        {order.paymentMode || 'COD'}
+                                                    <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${modeBadgeClass}`}>
+                                                        {paymentMode || '—'}
                                                     </span>
                                                 </td>
                                                 <td className="px-5 py-3.5 text-center border-r border-slate-100/80 last:border-r-0">
                                                     <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${getStatusBadgeClass(order.orderStatus)}`}>
                                                         {order.orderStatus || order.paymentStatus}
                                                     </span>
-                                                </td>
-                                                <td className="px-5 py-3.5 text-right font-bold text-slate-800 border-r border-slate-100/80 last:border-r-0">
-                                                    {formatCurrency(order.totalAmount)}
                                                 </td>
                                                 <td className="px-5 py-3.5 text-center text-slate-500 whitespace-nowrap text-[11px] border-r border-slate-100/80 last:border-r-0">
                                                     {formatDateStr(order.createdAt)}
@@ -627,9 +679,9 @@ const Dashboard: React.FC = () => {
                                             <span className="text-[11px] text-slate-500">{order.phoneNumber}</span>
                                         </div>
                                         <div>
-                                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Amount</span>
-                                            <span className="font-bold text-emerald-600 block">{formatCurrency(order.totalAmount)}</span>
-                                            <span className="text-[10px] font-bold text-slate-500 uppercase">{order.paymentMode}</span>
+                                            <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Amount</span>
+                                            <span className="font-bold text-emerald-600 block">{formatCurrency(order.pricingDetails?.totalAmount ?? order.totalAmount)}</span>
+                                            <span className="text-[10px] font-bold text-slate-500 uppercase">{order.paymentDetails?.paymentMode || order.paymentMode}</span>
                                         </div>
                                     </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Gift } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { ArrowRight, ChevronLeft, ChevronRight, Clock, Gift } from "lucide-react";
 import type { CampaignBanner, CampaignSummary } from "./physicalGoldService";
 import {
   STAGE_PRESENTATION,
@@ -176,11 +177,14 @@ export interface CampaignHeroCardProps {
   stage: CustomerStage;
   opensAt?: string | null;
   closesAt?: string | null;
+  drawAt?: string | null;
+  drawLabel?: string;
   now: number;
   ctaLabel: string;
   ctaDisabled?: boolean;
   showCtaArrow?: boolean;
   chips?: string[];
+  onChipClick?: (chip: string) => void;
   customCta?: React.ReactNode;
   onCtaClick: () => void;
   onBannerClick?: () => void;
@@ -193,21 +197,47 @@ export function CampaignHeroCard({
   stage,
   opensAt,
   closesAt,
+  drawAt,
+  drawLabel = "Draw Starts In",
   now,
   ctaLabel,
   ctaDisabled = false,
   showCtaArrow = true,
   chips = [],
+  onChipClick,
   customCta,
   onCtaClick,
   onBannerClick,
   className = "",
 }: CampaignHeroCardProps) {
   const [bannerIndex, setBannerIndex] = useState(0);
+  const [showDrawCountdown, setShowDrawCountdown] = useState(false);
+  const reduced = useReducedMotion();
+
+  const canFlipDrawCountdown = useMemo(() => {
+    if (stage !== "ACTIVE" || !drawAt) return false;
+    const drawMs = Date.parse(drawAt);
+    if (!Number.isFinite(drawMs) || drawMs <= now) return false;
+    const closeMs = closesAt ? Date.parse(closesAt) : NaN;
+    return !Number.isFinite(closeMs) || Math.abs(drawMs - closeMs) > 1000;
+  }, [stage, drawAt, closesAt, now]);
 
   useEffect(() => {
     setBannerIndex(0);
+    setShowDrawCountdown(false);
   }, [campaign.campaignId, banners.length]);
+
+  useEffect(() => {
+    if (!canFlipDrawCountdown) {
+      setShowDrawCountdown(false);
+      return;
+    }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setInterval(() => {
+      setShowDrawCountdown((prev) => !prev);
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [canFlipDrawCountdown]);
 
   const safeIndex = banners.length > 0 ? bannerIndex % banners.length : 0;
   const activeBanner = banners[safeIndex] ?? banners[0];
@@ -282,20 +312,63 @@ export function CampaignHeroCard({
         <StagePill stage={stage} label={stageLabel} />
         <h2>{campaign.name}</h2>
         {stage === "ACTIVE" || stage === "UPCOMING" ? (
-          <>
-            <p>
-              {stage === "UPCOMING" ? "Purchase Opens In" : "Purchase Closes In"}
-            </p>
-            <Countdown
-              target={stage === "UPCOMING" ? opensAt : closesAt}
-              now={now}
-              urgentLabel={
-                stage === "UPCOMING"
-                  ? "Get ready — Purchase opens in moments!"
-                  : "Hurry — Final seconds to enter this draw!"
-              }
-            />
-          </>
+          canFlipDrawCountdown ? (
+            <div className="w-full" style={{ perspective: 700 }}>
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={showDrawCountdown ? "draw-time" : "purchase-time"}
+                  className="flex flex-col items-center gap-1.5"
+                  initial={reduced ? false : { rotateX: -75, opacity: 0, y: 4 }}
+                  animate={{ rotateX: 0, opacity: 1, y: 0 }}
+                  exit={reduced ? undefined : { rotateX: 75, opacity: 0, y: -4 }}
+                  transition={{ duration: reduced ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <p
+                    className={
+                      showDrawCountdown
+                        ? "inline-flex items-center gap-1.5 rounded-full border border-[#D4AF37]/70 bg-gradient-to-r from-[#26124A] to-[#3B1B70] px-3 py-0.5 text-[11.5px] font-extrabold tracking-wide text-[#FDE047] shadow-xs"
+                        : "text-[12px] font-semibold text-[#6B5B3E]"
+                    }
+                  >
+                    {showDrawCountdown && <Clock size={12} className="shrink-0 text-[#FDE047]" />}
+                    {showDrawCountdown ? drawLabel : "Purchase Closes In"}
+                  </p>
+                  <div
+                    className={
+                      showDrawCountdown
+                        ? "w-full [&_.og-countdown>div]:border-[#D4AF37]/70 [&_.og-countdown>div]:bg-[#FFF9E6] [&_.og-countdown>div]:shadow-[0_3px_10px_rgba(212,175,55,0.22)] [&_.og-countdown_strong]:text-[#26124A]"
+                        : "w-full"
+                    }
+                  >
+                    <Countdown
+                      target={showDrawCountdown ? drawAt : closesAt}
+                      now={now}
+                      urgentLabel={
+                        showDrawCountdown
+                          ? "Get ready — Lucky Draw begins in moments!"
+                          : "Hurry — Final seconds to enter this draw!"
+                      }
+                    />
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          ) : (
+            <>
+              <p>
+                {stage === "UPCOMING" ? "Purchase Opens In" : "Purchase Closes In"}
+              </p>
+              <Countdown
+                target={stage === "UPCOMING" ? opensAt : closesAt}
+                now={now}
+                urgentLabel={
+                  stage === "UPCOMING"
+                    ? "Get ready — Purchase opens in moments!"
+                    : "Hurry — Final seconds to enter this draw!"
+                }
+              />
+            </>
+          )
         ) : (
           <p>
             {stage === "COMPLETED"
@@ -305,11 +378,24 @@ export function CampaignHeroCard({
         )}
         {chips.length > 0 && (
           <div className="og-hero-chips" aria-label="Campaign highlights">
-            {chips.map((chip) => (
-              <span key={chip} className="og-hero-chip">
-                {chip}
-              </span>
-            ))}
+            {chips.map((chip) => {
+              const isParticipantChip =
+                Boolean(onChipClick) && /\bparticipant/i.test(chip);
+              return isParticipantChip ? (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => onChipClick?.(chip)}
+                  className="og-hero-chip cursor-pointer transition hover:border-[#C59B27] hover:bg-[#FAF3E0]"
+                >
+                  {chip}
+                </button>
+              ) : (
+                <span key={chip} className="og-hero-chip">
+                  {chip}
+                </span>
+              );
+            })}
           </div>
         )}
         {customCta ? (
