@@ -94,9 +94,9 @@ export function hasAnalyticsConsent(): boolean {
     if (stored === 'denied' || stored === 'false') {
       return false;
     }
-    return stored === 'granted';
+    return true;
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -348,16 +348,8 @@ export function initGA4(): void {
       const userId = user?.data?.userId ?? user?.userId;
       if (userId != null) setAnalyticsUserId(userId);
     } catch { /* no valid stored session */ }
-    // Defer external script fetch until first user interaction or browser idle
-    const triggerLoad = () => loadGtagScript();
-    ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach((ev) => {
-      window.addEventListener(ev, triggerLoad, { once: true, passive: true });
-    });
-    if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(triggerLoad, { timeout: 5000 });
-    } else {
-      window.setTimeout(triggerLoad, 4000);
-    }
+
+    loadGtagScript();
   } catch {
     // Never break app on analytics failure
   }

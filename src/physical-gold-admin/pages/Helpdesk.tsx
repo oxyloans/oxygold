@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { HelpCircle, Search, X, Eye, CheckCircle, Paperclip, Upload, ImageIcon, FileText, Loader2 } from 'lucide-react';
+import { HelpCircle, Search, X, Eye, CheckCircle, Paperclip, Upload, ImageIcon, FileText, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import Table from '../components/ui/Table';
 import Pagination from '../components/ui/Pagination';
 import Modal from '../components/ui/Modal';
@@ -59,6 +59,28 @@ const Helpdesk: React.FC = () => {
     // Document Preview Modal State
     const [previewDoc, setPreviewDoc] = useState<PreviewDoc | null>(null);
     const [isFrameLoading, setIsFrameLoading] = useState(true);
+    const [expandedQueries, setExpandedQueries] = useState<Record<string | number, boolean>>({});
+
+    const toggleQueryExpand = (key: string | number, event: React.MouseEvent) => {
+        event.stopPropagation();
+        setExpandedQueries((prev) => ({ ...prev, [key]: !prev[key] }));
+    };
+
+    const formatQueryText = (raw?: string | null): string => {
+        if (!raw) return '—';
+        return raw
+            .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+            .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/^\s*#{1,6}\s*/gm, '')
+            .replace(/\*\*(.*?)\*\*/g, '$1')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+    };
 
     const openDocPreview = (
         doc: {
@@ -308,38 +330,73 @@ const Helpdesk: React.FC = () => {
             ),
         },
         {
-            header: 'User Query', key: 'query', width: '300px',
-            render: (_: string, item: HelpdeskQuery) => (
-                <div className="min-w-[260px] space-y-2 text-left">
-                    <p className="text-[13px] leading-relaxed text-slate-700 whitespace-pre-wrap">{item.query || '—'}</p>
-                    {item.userDocuments?.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                            {item.userDocuments.map((doc) => {
-                                const fileName = doc.fileName || doc.adminUploadedFileName || 'Document';
-                                const filePath = doc.filePath || doc.adminUploadedFilePath || '';
-                                const isImage = /\.(jpg|jpeg|png|gif|webp|svg|bmp|ico|avif)/i.test(fileName || filePath);
-                                return (
-                                    <button
-                                        key={doc.userDocumentId || filePath}
-                                        type="button"
-                                        onClick={(event) => openDocPreview(doc, event)}
-                                        title={`Click to preview: ${fileName}`}
-                                        className="inline-flex max-w-[190px] items-center gap-1.5 rounded-md border border-emerald-200/80 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-800 transition-all hover:bg-emerald-100 hover:border-emerald-300 hover:shadow-xs group cursor-pointer"
-                                    >
-                                        {isImage ? (
-                                            <ImageIcon size={11} className="shrink-0 text-emerald-600 group-hover:scale-110 transition-transform" />
-                                        ) : (
-                                            <Paperclip size={11} className="shrink-0 text-emerald-600 group-hover:scale-110 transition-transform" />
-                                        )}
-                                        <span className="truncate">{fileName}</span>
-                                        <Eye size={10} className="shrink-0 text-emerald-500 opacity-60 group-hover:opacity-100 transition-opacity ml-0.5" />
-                                    </button>
-                                );
-                            })}
+            header: 'User Query', key: 'query', width: '320px',
+            render: (_: string, item: HelpdeskQuery) => {
+                const rowKey = item.ticketId ?? item.id ?? item.randomTicketId ?? '';
+                const cleanQuery = formatQueryText(item.query);
+                const isLong = cleanQuery.length > 180 || cleanQuery.split('\n').length > 3;
+                const isExpanded = !!expandedQueries[rowKey];
+
+                return (
+                    <div className="min-w-[260px] max-w-[380px] space-y-2 text-left">
+                        <div
+                            className={`text-[13px] leading-relaxed text-slate-700 ${isExpanded ? 'max-h-[240px] overflow-y-auto pr-1' : ''
+                                }`}
+                        >
+                            <p className={`whitespace-pre-wrap break-words ${!isExpanded && isLong ? 'line-clamp-4' : ''}`}>
+                                {cleanQuery}
+                            </p>
                         </div>
-                    )}
-                </div>
-            ),
+
+                        {isLong && (
+                            <div>
+                                <button
+                                    type="button"
+                                    onClick={(e) => toggleQueryExpand(rowKey, e)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 hover:text-emerald-700 transition-colors cursor-pointer"
+                                >
+                                    {isExpanded ? (
+                                        <>
+                                            Show less <ChevronUp size={13} />
+                                        </>
+                                    ) : (
+                                        <>
+                                            Read more <ChevronDown size={13} />
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        )}
+
+                        {item.userDocuments?.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                                {item.userDocuments.map((doc) => {
+                                    const fileName = doc.fileName || doc.adminUploadedFileName || 'Document';
+                                    const filePath = doc.filePath || doc.adminUploadedFilePath || '';
+                                    const isImage = /\.(jpg|jpeg|png|gif|webp|svg|bmp|ico|avif)/i.test(fileName || filePath);
+                                    return (
+                                        <button
+                                            key={doc.userDocumentId || filePath}
+                                            type="button"
+                                            onClick={(event) => openDocPreview(doc, event)}
+                                            title={`Click to preview: ${fileName}`}
+                                            className="inline-flex max-w-[190px] items-center gap-1.5 rounded-md border border-emerald-200/80 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-800 transition-all hover:bg-emerald-100 hover:border-emerald-300 hover:shadow-xs group cursor-pointer"
+                                        >
+                                            {isImage ? (
+                                                <ImageIcon size={11} className="shrink-0 text-emerald-600 group-hover:scale-110 transition-transform" />
+                                            ) : (
+                                                <Paperclip size={11} className="shrink-0 text-emerald-600 group-hover:scale-110 transition-transform" />
+                                            )}
+                                            <span className="truncate">{fileName}</span>
+                                            <Eye size={10} className="shrink-0 text-emerald-500 opacity-60 group-hover:opacity-100 transition-opacity ml-0.5" />
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
         },
         {
             header: 'Admin & User Replies', key: 'comments', width: '320px',
@@ -363,11 +420,10 @@ const Helpdesk: React.FC = () => {
                             return (
                                 <div
                                     key={reply.id || `${reply.ticketId || item.id}-${idx}`}
-                                    className={`rounded-lg border p-2 ${
-                                        isAdmin
+                                    className={`rounded-lg border p-2 ${isAdmin
                                             ? 'border-emerald-100 bg-emerald-50/80'
                                             : 'border-blue-100 bg-blue-50/80'
-                                    }`}
+                                        }`}
                                 >
                                     <div className="flex items-center justify-between gap-1 mb-0.5">
                                         <p className={`font-bold ${isAdmin ? 'text-emerald-700' : 'text-blue-700'}`}>
@@ -443,29 +499,28 @@ const Helpdesk: React.FC = () => {
                 </div>
             </div>
 
-            {/* Status Tabs */}
-            <div className="flex gap-1 p-0.5 bg-slate-100 rounded-lg w-fit">
-                {STATUS_TABS.map(tab => (
-                    <button
-                        key={tab}
-                        onClick={() => setStatusFilter(tab)}
-                        className={`px-4 py-1.5 rounded-md text-[13px] font-bold uppercase tracking-wider transition-all ${statusFilter === tab
-                            ? tab === 'COMPLETED'
-                                ? 'bg-white text-emerald-600 shadow-sm'
-                                : tab === 'PENDING'
-                                    ? 'bg-white text-amber-600 shadow-sm'
-                                    : 'bg-white text-rose-600 shadow-sm'
-                            : 'text-slate-500 hover:text-slate-700'
-                            }`}
-                    >
-                        {tab}
-                    </button>
-                ))}
-            </div>
+            {/* Status Tabs & Search */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="flex gap-1 p-0.5 bg-slate-100 rounded-lg w-fit">
+                    {STATUS_TABS.map(tab => (
+                        <button
+                            key={tab}
+                            onClick={() => setStatusFilter(tab)}
+                            className={`px-4 py-1.5 rounded-md text-[13px] font-bold uppercase tracking-wider transition-all ${statusFilter === tab
+                                ? tab === 'COMPLETED'
+                                    ? 'bg-white text-emerald-600 shadow-sm'
+                                    : tab === 'PENDING'
+                                        ? 'bg-white text-amber-600 shadow-sm'
+                                        : 'bg-white text-rose-600 shadow-sm'
+                                : 'text-slate-500 hover:text-slate-700'
+                                }`}
+                        >
+                            {tab}
+                        </button>
+                    ))}
+                </div>
 
-            {/* Search */}
-            <div className="flex w-full flex-col gap-2 sm:flex-row">
-                <div className="relative w-full sm:max-w-md group">
+                <div className="relative w-full sm:w-80 md:w-96 group">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-emerald-500" />
                     <input
                         type="text"
@@ -482,13 +537,13 @@ const Helpdesk: React.FC = () => {
                 </div>
             </div>
 
-            <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+            <div className="bg-white shadow-sm border border-slate-100 overflow-hidden">
                 <Table
                     columns={columns}
                     data={filtered}
                     isLoading={isLoading}
                     emptyMessage="No queries found"
-                    className="[&_th]:!text-left [&_td]:!text-left"
+                    className="!rounded-none [&_th]:!text-left [&_td]:!text-left"
                 />
                 <Pagination
                     currentPage={currentPage}
@@ -562,7 +617,11 @@ const Helpdesk: React.FC = () => {
                         {/* Query Text */}
                         <div>
                             <p className="text-[12px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">User Query</p>
-                            <p className="text-[14px] text-slate-700 bg-slate-50 rounded-lg p-3 leading-relaxed whitespace-pre-wrap">{selectedQuery.query}</p>
+                            <div className="max-h-[240px] overflow-y-auto bg-slate-50 border border-slate-200/70 rounded-lg p-3.5">
+                                <p className="text-[13.5px] text-slate-700 leading-relaxed whitespace-pre-wrap break-words">
+                                    {formatQueryText(selectedQuery.query)}
+                                </p>
+                            </div>
                         </div>
 
                         {/* Responses & Replies Thread */}
@@ -611,16 +670,14 @@ const Helpdesk: React.FC = () => {
                                             return (
                                                 <div
                                                     key={reply.id || `${reply.ticketId || selectedQuery.id}-${idx}`}
-                                                    className={`rounded-lg border p-3 ${
-                                                        isAdmin
+                                                    className={`rounded-lg border p-3 ${isAdmin
                                                             ? 'border-emerald-200 bg-emerald-50/70'
                                                             : 'border-blue-200 bg-blue-50/70'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <div className="flex items-center justify-between mb-1 gap-2">
-                                                        <span className={`text-[11px] font-bold uppercase tracking-wider ${
-                                                            isAdmin ? 'text-emerald-700' : 'text-blue-700'
-                                                        }`}>
+                                                        <span className={`text-[11px] font-bold uppercase tracking-wider ${isAdmin ? 'text-emerald-700' : 'text-blue-700'
+                                                            }`}>
                                                             {isAdmin ? 'Admin Response' : 'User Reply'}
                                                         </span>
                                                         {timestamp && (
@@ -796,7 +853,7 @@ const Helpdesk: React.FC = () => {
                                             {previewDoc.fileExtension.toUpperCase()}
                                         </span> */}
                                     </div>
-                                    
+
                                 </div>
                             </div>
 

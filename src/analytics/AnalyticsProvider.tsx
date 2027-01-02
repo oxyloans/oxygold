@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { initGA4, trackEvent, trackPageView, sanitizePath, captureUtmParams } from './ga4';
+import { initGA4, trackEvent, trackPageView, sanitizePath, captureUtmParams, setAnalyticsConsent, resetLastPagePath, hasAnalyticsConsent } from './ga4';
 import { installApiTracker, installAxiosTracker } from './apiTracker';
 import { analytics } from './appEvents';
 
@@ -61,7 +61,7 @@ const ROUTE_NAME_MAP: Array<{ match: RegExp; name: string }> = [
 
 function resolvePageName(pathname: string): string {
   const found = ROUTE_NAME_MAP.find((entry) => entry.match.test(pathname));
-  return found ? found.name : pathname;
+  return found ? found.name : 'Other page';
 }
 
 function getNavigationLoadTimeMs(): number | undefined {
@@ -79,15 +79,27 @@ function getNavigationLoadTimeMs(): number | undefined {
 function getElementLabel(el: HTMLElement): string {
   const explicit =
     el.getAttribute('data-ga-label') ||
-    el.getAttribute('aria-label') ||
-    el.getAttribute('title') ||
-    el.textContent ||
+    el.tagName.toLowerCase() ||
     '';
   return explicit.replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
 export function AnalyticsProvider() {
   const location = useLocation();
+  const [consent, setConsent] = useState(() => {
+    try { return localStorage.getItem('oxygold_analytics_consent'); } catch { return null; }
+  });
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [initialSearch] = useState(() => location.search);
+  const chooseConsent = (granted: boolean) => {
+    setAnalyticsConsent(granted);
+    setConsent(granted ? 'granted' : 'denied');
+    setPreferencesOpen(false);
+    if (granted) {
+      captureUtmParams(initialSearch);
+      resetLastPagePath();
+    }
+  };
   const prevPathRef = useRef<string>('');
   const pageStartTimeRef = useRef<number>(Date.now());
   const isFirstPageRef = useRef<boolean>(true);
@@ -102,6 +114,7 @@ export function AnalyticsProvider() {
 
   // Track SPA page views, UTM attribution, navigation source, engagement time, and exit page
   useEffect(() => {
+    if (!hasAnalyticsConsent()) return;
     const currentPath = sanitizePath(`${location.pathname}${location.search}`);
     const pageName = resolvePageName(location.pathname);
 
@@ -118,7 +131,7 @@ export function AnalyticsProvider() {
     if (prevPathRef.current && prevPathRef.current !== currentPath) {
       const engagedMs = Date.now() - pageStartTimeRef.current;
       if (engagedMs >= 1000) {
-        trackEvent('user_engagement', {
+        trackEvent('route_engagement', {
           engagement_time_msec: engagedMs,
           page_path: prevPathRef.current,
           page_name: resolvePageName(prevPathRef.current.split('?')[0]),
@@ -152,7 +165,7 @@ export function AnalyticsProvider() {
     }, 50);
 
     return () => window.clearTimeout(timer);
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, consent]);
 
   // Scroll depth (25%, 50%, 75%, 90%)
   useEffect(() => {
@@ -172,7 +185,7 @@ export function AnalyticsProvider() {
         for (const threshold of thresholds) {
           if (percent >= threshold && !scrollMilestonesRef.current.has(threshold)) {
             scrollMilestonesRef.current.add(threshold);
-            trackEvent('scroll', {
+            trackEvent('scroll_depth', {
               percent_scrolled: threshold,
               page_path: sanitizePath(window.location.pathname),
               page_name: resolvePageName(window.location.pathname),
@@ -192,7 +205,7 @@ export function AnalyticsProvider() {
       if (document.visibilityState === 'hidden') {
         const engagedMs = Date.now() - pageStartTimeRef.current;
         const currentPath = sanitizePath(`${window.location.pathname}${window.location.search}`);
-        trackEvent('user_engagement', {
+        trackEvent('route_engagement', {
           engagement_time_msec: Math.max(engagedMs, 0),
           exit_page: currentPath,
           page_name: resolvePageName(window.location.pathname),
@@ -279,12 +292,11 @@ export function AnalyticsProvider() {
           target.name ||
           target.id ||
           'select';
-        const selectedText = target.options[target.selectedIndex]?.text || target.value;
-        analytics.trackDropdownSelect(name, selectedText);
+        if (target.hasAttribute('data-ga-label')) analytics.trackDropdownSelect(name, 'selected');
       } else if (target instanceof HTMLInputElement && target.type === 'file' && target.files?.length) {
         const file = target.files[0];
         analytics.trackFileUpload(
-          file.name,
+          'upload',
           file.type || 'unknown',
           window.location.pathname
         );
@@ -327,5 +339,18 @@ export function AnalyticsProvider() {
     };
   }, []);
 
-  return null;
+  const staffRoute = /^\/(admin|physical-gold-admin|campaign-admin|partner-admin|partner|delivery-boy)(\/|$)/i.test(location.pathname);
+  if (staffRoute || !import.meta.env.VITE_GA_MEASUREMENT_ID) return null;
+  return <>
+    {(!consent || preferencesOpen) ? (
+      <aside role="region" aria-label="Analytics preferences" className="fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-[9999] rounded-xl border border-stone-200 bg-white p-4 text-stone-800 shadow-lg">
+        <p className="text-sm font-semibold">Analytics cookies</p>
+        <p className="mt-1 text-sm">Help improve OxyGold by allowing optional Google Analytics measurement. You can decline and shop normally.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className="rounded-md bg-stone-900 px-3 py-2 text-sm font-semibold text-white" onClick={() => chooseConsent(true)}>Allow analytics</button>
+          <button type="button" className="rounded-md border border-stone-300 px-3 py-2 text-sm font-semibold" onClick={() => chooseConsent(false)}>Decline</button>
+        </div>
+      </aside>
+    ) : null}
+  </>;
 }

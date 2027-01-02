@@ -7,7 +7,7 @@ import React, {
   useRef,
 } from "react";
 import { useLocation } from "react-router-dom";
-import { analytics } from "../analytics";
+import { physicalEvent, physicalItem } from "../analytics/physicalGold";
 import {
   PhysicalGoldProduct,
   ProductVariant,
@@ -178,6 +178,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
                             product: {
                                 id: item.productId.toString(),
                                 productName: item.productName,
+                                categoryName: item.categoryName,
+                                purity: item.purity,
+                                weight: item.weight,
                                 imageUrl: imageUrl || "",
                                 description: "",
                                 priceRange: "",
@@ -377,14 +380,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         });
         const refreshed = await refreshCart();
         if (refreshed) {
-          analytics.trackAddToCart({
-            item_id: String(product.id),
-            item_name: product.productName,
-            item_category: product.categoryName,
-            item_variant: `${variant.purity || ''} ${variant.weight || ''}g`.trim(),
-            price: Number(variant.price || 0),
-            quantity: 1,
-          });
+          physicalEvent('add_to_cart', [physicalItem(product, variant)]);
           setCartNotification({
             message:
               response?.message ||
@@ -430,6 +426,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
           });
           const refreshed = await refreshCart();
           if (refreshed) {
+            physicalEvent("add_to_cart", [physicalItem(item.product, item.variant, 1)]);
             setCartNotification({
               message:
                 response?.message ||
@@ -494,6 +491,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
             const refreshed = await refreshCart();
             if (!refreshed) return;
           }
+          physicalEvent("remove_from_cart", [physicalItem(item.product, item.variant, 1)]);
           setCartNotification({
             message:
               response?.message ||
@@ -514,15 +512,6 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       const userId = GET_USER_ID();
       const item = cartItems.find((i) => i.variant.id === variantId);
       if (!item) return;
-
-      analytics.trackRemoveFromCart({
-        item_id: String(item.product.id),
-        item_name: item.product.productName,
-        item_category: item.product.categoryName,
-        item_variant: `${item.variant.purity || ''} ${item.variant.weight || ''}g`.trim(),
-        price: Number(item.variant.price || 0),
-        quantity: item.quantity,
-      });
 
       const newItems = cartItems.filter((i) => i.variant.id !== variantId);
       applyOptimisticCart(newItems);
@@ -546,6 +535,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         try {
           if (item.cartId) {
             await removeCartItem(item.cartId, userId);
+            physicalEvent("remove_from_cart", [physicalItem(item.product, item.variant, item.quantity)]);
           }
         } catch (err) {
           console.error("Failed to remove item from cart:", err);
@@ -588,7 +578,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       const result = await applyCouponApi(code);
       setAppliedCoupon(result);
       setCouponDiscountAmount(Number(result.discountAmount || 0));
-      analytics.trackButtonClick('apply_coupon', 'cart', { coupon_code: result.couponCode, discount_amount: Number(result.discountAmount || 0) });
+      physicalEvent('coupon_applied', [], { coupon: result.couponCode, discount_amount: Number(result.discountAmount || 0) });
       setCartNotification({
         message:
           result.message ||
@@ -602,7 +592,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const removeAppliedCoupon = useCallback(() => {
-    analytics.trackButtonClick('remove_coupon', 'cart');
+    physicalEvent('coupon_removed');
     setAppliedCoupon(null);
     setCouponDiscountAmount(0);
     setCartNotification({ message: "Coupon removed.", type: "success" });

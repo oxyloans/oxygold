@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
-import { analytics } from "../analytics";
+import { physicalEvent, physicalItem } from "../analytics/physicalGold";
 import {
   Heart,
   ShoppingCart,
@@ -409,14 +409,7 @@ const ProductDetailsPage: React.FC = () => {
         setSelectedPurity(activeVariants[0].purity);
         setSelectedWeight(activeVariants[0].weight.toString());
         setSelectedSize(activeVariants[0].size || "");
-        analytics.trackViewItem({
-          item_id: String(p.id),
-          item_name: p.productName,
-          item_category: p.categoryName,
-          item_variant: `${activeVariants[0].purity || ""} ${activeVariants[0].weight || ""}g`.trim(),
-          price: Number(activeVariants[0].price || 0),
-          quantity: 1,
-        });
+        physicalEvent('view_item', [physicalItem(p, activeVariants[0])]);
 
         loadReviews(0);
 
@@ -673,6 +666,7 @@ const ProductDetailsPage: React.FC = () => {
   }, [isShareMenuOpen]);
 
   const handleShareOption = useCallback(async (platform: string) => {
+    if (product && ['whatsapp','twitter','copy'].includes(platform)) physicalEvent('share', [physicalItem(product, selectedVariant ?? undefined)], { method: platform });
     const shareUrl = window.location.href;
     const shareText = `Check out this ${product?.productName} - ₹${selectedVariant?.price.toLocaleString("en-IN")}`;
 
@@ -695,6 +689,7 @@ const ProductDetailsPage: React.FC = () => {
 
   const handleGenerateAIImage = useCallback(async () => {
     if (!productImages[0]) return;
+    physicalEvent('ai_model_preview_started');
 
     // Open modal immediately
     setShowAIModal(true);
@@ -706,6 +701,7 @@ const ProductDetailsPage: React.FC = () => {
       const imageUrl = productImages[selectedImageIndex] || productImages[0];
       const generatedUrl = await generateModelImage(imageUrl);
       setAiGeneratedImage(generatedUrl);
+      physicalEvent('ai_model_preview_success');
     } catch (err) {
       setAiError(err instanceof Error && err.message ? err.message : "Unable to generate image. Please try again.");
     } finally {
@@ -808,6 +804,7 @@ const ProductDetailsPage: React.FC = () => {
 
   const handleGenerateVirtualTryOn = useCallback(async () => {
     if (!userPhotoFile || !productImages[0]) return;
+    physicalEvent('virtual_try_on_started');
 
     setShowTryOnModal(true);
     setIsGeneratingTryOn(true);
@@ -821,6 +818,7 @@ const ProductDetailsPage: React.FC = () => {
       // Generate virtual try-on with FormData (file + imageUrl)
       const generatedUrl = await generateVirtualTryOn(userPhotoFile, productImageUrl);
       setTryOnGeneratedImage(generatedUrl);
+      physicalEvent('virtual_try_on_success');
     } catch (err: any) {
       setTryOnError(err.message || "Unable to generate virtual try-on. Please try again.");
     } finally {

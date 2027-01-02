@@ -3,6 +3,7 @@ import { trackEvent, setAnalyticsUserId, getStoredUtmParams, type EcommerceItem 
 export type AuthRole = 'user' | 'admin' | 'partner' | 'partner_admin' | 'delivery_boy';
 
 export const analytics = {
+  clearUserId() { setAnalyticsUserId(null); },
   // Authentication Events
   trackOtpRequested(flow: 'login' | 'register' | 'forgot_password', role: AuthRole = 'user') {
     trackEvent('otp_requested', { auth_flow: flow, user_role: role });
@@ -39,7 +40,7 @@ export const analytics = {
   trackViewItemList(listName: string, items: EcommerceItem[]) {
     trackEvent('view_item_list', {
       item_list_name: listName,
-      items: items.slice(0, 20),
+      items: items.slice(0, 200),
     });
   },
 
@@ -78,7 +79,7 @@ export const analytics = {
     trackEvent('view_cart', {
       currency: 'INR',
       value,
-      items: items.slice(0, 20),
+      items: items.slice(0, 200),
     });
   },
 
@@ -104,7 +105,7 @@ export const analytics = {
       value,
       coupon,
       flow_type: flowType,
-      items: items.slice(0, 20),
+      items: items.slice(0, 200),
     });
   },
 
@@ -114,7 +115,7 @@ export const analytics = {
       value,
       payment_type: paymentType,
       flow_type: flowType,
-      items: items.slice(0, 20),
+      items: items.slice(0, 200),
     });
   },
 
@@ -135,7 +136,7 @@ export const analytics = {
       shipping: params.shipping,
       coupon: params.coupon,
       flow_type: params.flowType || 'physical_gold',
-      items: params.items.slice(0, 20),
+      items: params.items.slice(0, 200),
       ...getStoredUtmParams(),
     });
   },

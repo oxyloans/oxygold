@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { analytics } from "../analytics";
+import { physicalEvent, physicalItem } from "../analytics/physicalGold";
 import { PhysicalGoldProduct, firstProductImageUrl } from "./physicalGoldData";
 import { fetchWishlistService, addToWishlistService, removeFromWishlistService, fetchProductImageURLs, fetchProductVariants, fetchMainCategories, isEntityActive } from "./physicalGoldService";
 
@@ -148,11 +148,7 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
       await refreshWishlist();
       const isSuccess = res?.success !== false;
       if (isSuccess) {
-        analytics.trackAddToWishlist({
-          item_id: String(product.id),
-          item_name: product.productName,
-          item_category: product.categoryName,
-        });
+        physicalEvent('add_to_wishlist', [physicalItem(product)]);
       }
       const responseMsg = res?.data?.message || res?.message || (isSuccess ? "Product added to Wishlist" : "Product Already Added to Wishlist");
       return {
@@ -174,17 +170,11 @@ export const WishlistProvider: React.FC<{ children: ReactNode }> = ({ children }
     const wId = (itemToRemove as any)?.wishlistId;
 
     setWishlist((prev) => prev.filter((p) => p.id !== productId));
-    if (itemToRemove) {
-      analytics.trackRemoveFromWishlist({
-        item_id: String(itemToRemove.id),
-        item_name: itemToRemove.productName,
-        item_category: itemToRemove.categoryName,
-      });
-    }
 
     if (wId) {
       try {
         const res = await removeFromWishlistService(wId);
+        if (itemToRemove && res?.success !== false) physicalEvent('remove_from_wishlist', [physicalItem(itemToRemove)]);
         return { success: true, message: res?.message || "Product removed from Wishlist" };
       } catch (error: any) {
         console.error("Failed to remove from wishlist:", error);

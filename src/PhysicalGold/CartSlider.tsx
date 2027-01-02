@@ -9,7 +9,7 @@ import { confirmedCampaign } from "./campaignEntryNotice";
 import { showCampaignEntry } from "./showCampaignEntry";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { analytics } from "../analytics";
+import { readConfirmedPurchase, physicalEvent, physicalItem } from "../analytics/physicalGold";
 import { getCashfreeMode, canViewCampaigns } from "../Config";
 import { useCampaignVisibility } from "./useCampaignVisibility";
 import {
@@ -585,6 +585,7 @@ const CartPage: React.FC = () => {
 
   const {
     cartItems,
+    isLoading: cartLoading,
     incrementQuantity,
     decrementQuantity,
     removeFromCart,
@@ -614,6 +615,13 @@ const CartPage: React.FC = () => {
 
   const { isInWishlist, toggleWishlist } = useWishlist();
   const amountDue = Math.max(0, totalPayableAmount - couponDiscountAmount);
+
+  const cartViewedRef = useRef(false);
+  useEffect(() => {
+    if (!cartViewedRef.current && !cartLoading && cartItems.length) {
+      cartViewedRef.current = physicalEvent('view_cart', cartItems.map(i => physicalItem(i.product, i.variant, i.quantity)));
+    }
+  }, [cartItems, cartLoading]);
 
   const [couponInput, setCouponInput] = useState("");
   const [couponError, setCouponError] = useState("");
@@ -1026,6 +1034,9 @@ const CartPage: React.FC = () => {
       return;
     }
 
+    physicalEvent('begin_checkout', cartItems.map(i => physicalItem(i.product, i.variant, i.quantity)), {
+      coupon: appliedCoupon?.couponCode, campaign_id: campaignCtx?.campaignId, collection_type: s.collectionType
+    });
     if (s.paymentMode === "WALLET") {
       if (s.walletBalance === null) {
         patch({ cartError: "We couldn't read your wallet balance — please refresh and try again." });
@@ -1071,6 +1082,7 @@ const CartPage: React.FC = () => {
         return;
       }
 
+      let isTestCheckout = false;
       try {
         const profileRes = await getUserProfile(userId);
         const profile =
@@ -1079,7 +1091,8 @@ const CartPage: React.FC = () => {
           patch({ profileReminderOpen: true, loadingCheckout: false });
           return;
         }
-        setTestuser(profile?.testUser || false);
+        isTestCheckout = Boolean(profile?.testUser);
+        setTestuser(isTestCheckout);
         const allowCampaignsForUser = canViewCampaigns(Boolean(profile?.testUser));
 
         const hasCampaignEligibleInCart =
@@ -1154,16 +1167,10 @@ const CartPage: React.FC = () => {
         await confirmCampaignAvailability(campaignCtx.campaignId, fetchCampaignDetail);
       }
 
-      const gaItems = cartItems.map((ci) => ({
-        item_id: String(ci.product.id),
-        item_name: ci.product.productName,
-        item_category: ci.product.categoryName,
-        item_variant: `${ci.variant.purity || ""} ${ci.variant.weight || ""}g`.trim(),
-        price: Number(ci.variant.price || 0),
-        quantity: ci.quantity,
-      }));
-      analytics.trackBeginCheckout(totalPayableAmount, gaItems, appliedCoupon?.couponCode, "physical_gold");
-      analytics.trackAddPaymentInfo(totalPayableAmount, String(effectivePaymentMode), gaItems, "physical_gold");
+      const gaItems = cartItems.map(ci => physicalItem(ci.product, ci.variant, ci.quantity));
+      const checkoutMeta = { coupon: appliedCoupon?.couponCode, campaign_id: campaignCtx?.campaignId, collection_type: s.collectionType };
+      physicalEvent('add_shipping_info', gaItems, { ...checkoutMeta, shipping_tier: s.collectionType });
+      physicalEvent('add_payment_info', gaItems, { ...checkoutMeta, payment_type: effectivePaymentMode });
 
       const res = await createOrder({
         userId,
@@ -1183,6 +1190,7 @@ const CartPage: React.FC = () => {
       });
 
       if (res.success) {
+        physicalEvent('order_created', [], { payment_type: effectivePaymentMode, campaign_id: campaignCtx?.campaignId });
         if (campaignCtx) {
           setLastCampaignOrder({
             orderId: String(res.data.id ?? res.data.orderId ?? ""),
@@ -1198,6 +1206,11 @@ const CartPage: React.FC = () => {
         const orderNumber = res.data.orderNumber;
 
         if (effectivePaymentMode === "WALLET") {
+          // Confirm the payment state and sales breakdown via authenticated order details.
+          // Analytics must never block the success UI.
+          if (orderId) void readConfirmedPurchase(viewOrder, orderId, {
+            paymentType: 'WALLET', campaignId: campaignCtx?.campaignId, testUser: isTestCheckout
+          });
           // The order response precedes the wallet post-commit eligibility update.
           let confirmedEntry: Awaited<ReturnType<typeof confirmedCampaign>> | null = null;
           if (campaignsVisible && orderId && res.data.campaignEligibility) {
@@ -1213,6 +1226,7 @@ const CartPage: React.FC = () => {
                 drawId: res.data.campaignEligibility.drawId ?? confirmedEntry?.drawId,
               }
             : null;
+          if (confirmedEntry?.status === 'ELIGIBLE') physicalEvent('campaign_entry_confirmed', [], { campaign_id: confirmedEntry.campaignId, draw_id: confirmedEntry.drawId });
           clearCart();
           patch({
             loadingCheckout: false,
@@ -1220,7 +1234,9 @@ const CartPage: React.FC = () => {
             orderSuccess: {
               orderNumber,
               paymentMethod: "OXYGOLD.AI Wallet",
-              entryCode: confirmedEntry?.entryCode ?? null,
+              entryCode:
+                (confirmedEntry as { entryCode?: string | null } | null)?.entryCode ??
+                null,
               campaignEligibility: eligibility,
             },
           });
@@ -1246,6 +1262,7 @@ const CartPage: React.FC = () => {
         }
       }
     } catch (err: any) {
+      physicalEvent('checkout_error', [], { payment_type: s.paymentMode });
       alert(err.message || "Checkout didn't go through — please try again.");
       patch({ loadingCheckout: false });
     }
@@ -1302,6 +1319,7 @@ const CartPage: React.FC = () => {
         const modeType = getCashfreeMode(Boolean(testuser));
         const cashfree = await load({ mode: modeType });
         const orderNumber = s.orderSuccess?.orderNumber || "";
+        physicalEvent('payment_redirect', [], { payment_type: 'CASHFREE' });
         cashfree.checkout({
           paymentSessionId: s.paymentSessionId,
           redirectTarget: "_self",
@@ -3056,7 +3074,7 @@ const CartPage: React.FC = () => {
                   </div>
                 ) : null}
 
-                {s.step !== "CART" && onlinePaymentFee > 0 && (
+                {s.checkoutStep !== "cart" && onlinePaymentFee > 0 && (
                   <div className="flex justify-between items-center rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px]">
                     <span className="font-semibold text-[#8B6914]">Online payment fee <span className="rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold">2%</span></span>
                     <span className="font-bold text-[#8B6914]">
@@ -3070,7 +3088,7 @@ const CartPage: React.FC = () => {
                     Total To Pay
                   </span>
                   <span className="text-[18px] font-bold text-[#8B6914]">
-                    {formatINRPrecise(s.step === "CART" ? amountDue : checkoutAmountDue)}
+                    {formatINRPrecise(s.checkoutStep === "cart" ? amountDue : checkoutAmountDue)}
                   </span>
                 </div>
               </div>

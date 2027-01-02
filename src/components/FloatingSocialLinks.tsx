@@ -109,27 +109,35 @@ const SOCIAL_LINKS: SocialItem[] = [
 ];
 
 const FloatingSocialLinks: React.FC = () => {
+  const [hoveredName, setHoveredName] = React.useState<string | null>(null);
+
   return (
     <nav
       aria-label="Social Media Links"
       className="hidden lg:flex fixed left-0 top-1/2 -translate-y-1/2 z-[9990] flex-col items-start"
+    
     >
-      {SOCIAL_LINKS.map((item) => (
-        <a
-          key={item.name}
-          href={item.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={item.label}
-          title={item.name}
-          style={item.bgStyle}
-          className="group relative flex h-11 w-11 items-center justify-center rounded-none transition-all duration-200 hover:w-14 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
-        >
-          <span className="transition-transform duration-200 group-hover:scale-110">
-            {item.icon}
-          </span>
-        </a>
-      ))}
+      {SOCIAL_LINKS.map((item) => {
+        const isHovered = hoveredName === item.name;
+        return (
+          <a
+            key={item.name}
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={item.label}
+            title={item.name}
+            style={isHovered ? { background: 'transparent' } : item.bgStyle}
+            onMouseEnter={() => setHoveredName(item.name)}
+            onMouseLeave={() => setHoveredName(null)}
+            className="group relative flex h-11 w-11 items-center justify-center rounded-none transition-all duration-200 hover:w-14 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            <span className="drop-shadow-[0_2px_6px_rgba(0,0,0,0.6)] transition-transform duration-200 group-hover:scale-110">
+              {item.icon}
+            </span>
+          </a>
+        );
+      })}
     </nav>
   );
 };

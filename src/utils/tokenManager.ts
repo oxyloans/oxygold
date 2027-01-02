@@ -239,6 +239,7 @@ class TokenManager {
   }
 
   public clearTokens(silent = false): void {
+    if (silent) analytics.clearUserId();
     console.log('[TokenManager] Clearing tokens for user:', this.userId);
     this.accessToken = null;
     this.refreshToken = null;

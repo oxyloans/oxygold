@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
-import { analytics } from "../analytics";
+import { physicalEvent, physicalItem } from "../analytics/physicalGold";
 import { 
   ChevronLeft,
   ChevronRight, 
@@ -789,6 +789,22 @@ const PhysicalGoldPageNew: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [showProducts, activeBanner]);
 
+  const promotionSeen = useRef(new Set<number>());
+  useEffect(() => {
+    if (!showProducts || promotionSeen.current.has(activeBanner) || !('IntersectionObserver' in window)) return;
+    const container = document.getElementById('physical-gold-hero-promotions');
+    if (!container) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting && e.intersectionRatio >= 0.5) && !promotionSeen.current.has(activeBanner)) {
+        if (physicalEvent('view_promotion', [], { promotion_id: 'banner_' + (activeBanner + 1), promotion_name: PROMOTION_BANNERS[activeBanner].alt, creative_slot: 'physical_gold_hero' })) {
+          promotionSeen.current.add(activeBanner);
+        }
+      }
+    }, { threshold: 0.5 });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [showProducts, activeBanner]);
+
   const updateSubTabArrows = useCallback(() => {
     const el = subTabsRef.current;
     if (!el) return;
@@ -877,6 +893,7 @@ const PhysicalGoldPageNew: React.FC = () => {
   });
 
   const updateFilters = (updates: Partial<typeof filters>) => {
+    physicalEvent('catalogue_filter', [], { filter_type: Object.keys(updates).filter(key => key !== 'q').join(','), sort_by: updates.sortBy });
     setFilters(prev => ({ ...prev, ...updates, page: 0 }));
   };
 
@@ -1000,7 +1017,7 @@ const PhysicalGoldPageNew: React.FC = () => {
         };
         let data: any;
         if (filters.q && filters.q.trim()) {
-          analytics.trackSearch(filters.q.trim(), selectedCategoryId);
+          // Search is measured once results arrive; raw input is never sent.
         }
         if (selectedSubCategoryId || (!subCategories.length && !isAll)) {
           data = await query(selectedSubCategoryId || selectedCategoryId, filters.page);
@@ -1111,6 +1128,13 @@ const PhysicalGoldPageNew: React.FC = () => {
         }));
         if (cancelled) return;
         setProducts(enriched);
+        const listName = filters.q.trim() ? 'search_results' : 'physical_catalogue';
+        physicalEvent('view_item_list', enriched.map((p: DisplayProduct) => physicalItem(p)), {
+          item_list_name: listName, item_list_id: selectedSubCategoryId || selectedCategoryId
+        });
+        if (filters.q.trim()) physicalEvent('search', [], {
+          search_term: 'catalogue_search', search_category: selectedCategoryId, result_count: data.total ?? data.totalElements ?? enriched.length
+        });
         setFacets(data.facets || null);
         setTotalPages(data.totalPages || 0);
         setTotalElements(data.total ?? data.totalElements ?? enriched.length);
@@ -1208,7 +1232,7 @@ const PhysicalGoldPageNew: React.FC = () => {
                 }}
               >
                 <div
-                  className="flex w-full transition-transform duration-300 ease-out"
+                  id="physical-gold-hero-promotions" className="flex w-full transition-transform duration-300 ease-out"
                   style={{ transform: `translateX(-${activeBanner * 100}%)` }}
                 >
                   {PROMOTION_BANNERS.map((banner, idx) => {
@@ -1235,7 +1259,7 @@ const PhysicalGoldPageNew: React.FC = () => {
                             bannerSwipedRef.current = false;
                             return;
                           }
-                          analytics.trackBannerClick(`banner_${idx + 1}`, banner.alt, 'physical_gold_hero');
+                          physicalEvent('select_promotion', [], { promotion_id: `banner_${idx + 1}`, promotion_name: banner.alt, creative_slot: 'physical_gold_hero' });
                           navigate(banner.targetPath!);
                         }}
                         aria-label={banner.alt}
@@ -1480,7 +1504,8 @@ const PhysicalGoldPageNew: React.FC = () => {
                             key={product.id}
                             product={product}
                             horizontal={false}
-                            onClick={() =>
+                            onClick={() => {
+                              physicalEvent('select_item', [physicalItem(product)], { item_list_name: filters.q.trim() ? 'search_results' : 'physical_catalogue' });
                               navigate(`/physical-gold/product/${product.id}`, {
                                 state: {
                                   categoryId: selectedCategoryId,
@@ -1488,8 +1513,8 @@ const PhysicalGoldPageNew: React.FC = () => {
                                   subCategoryId: productSubCategoryId,
                                   subCategoryName: productSubCategoryName,
                                 },
-                              })
-                            }
+                              });
+                            }}
                           />
                         );
                       })}
@@ -1609,6 +1634,7 @@ const PhysicalGoldPageNew: React.FC = () => {
                             type="button"
                             onClick={() => {
                               setSearchModalOpen(false);
+                              physicalEvent("select_item", [physicalItem(product)], { item_list_name: "search_results" });
                               navigate(`/physical-gold/product/${product.id}`, {
                                 state: {
                                   categoryId: selectedCategoryId,

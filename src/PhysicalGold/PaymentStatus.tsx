@@ -2,6 +2,7 @@ import { claimEntryNotice, confirmedCampaign } from "./campaignEntryNotice";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { analytics } from "../analytics";
+import { readConfirmedPurchase, physicalEvent } from "../analytics/physicalGold";
 import { motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, XCircle, Clock, Package, ShoppingBag, ArrowLeft, PartyPopper, Sparkles } from "lucide-react";
 import {
@@ -68,11 +69,9 @@ const PaymentStatusPage: React.FC = () => {
                     setCampaignEligibility(null);
                     clearCampaignCheckoutContext();
                     setStatus("SUCCESS");
-                    analytics.trackPurchase({
-                        transactionId: String(urlOrderNumber || generationId),
-                        value: 0,
-                        items: [{ item_id: String(generationId), item_name: "Physical Gold Order" }],
-                        flowType: "physical_gold",
+                    void readConfirmedPurchase(viewOrder, generationId, {
+                        paymentType: 'CASHFREE',
+                        campaignId: getLastCampaignOrder()?.orderId === String(generationId) ? getLastCampaignOrder()?.campaignId : undefined,
                     });
 
                     if (!campaignsVisible) return;
@@ -80,6 +79,7 @@ const PaymentStatusPage: React.FC = () => {
                     if (cancelled || !entry || entry.status === "ALREADY_ELIGIBLE") return;
                     if (entry.status === "ELIGIBLE") {
                         if (!entry.campaignId || !entry.drawId || !claimEntryNotice(generationId, entry)) return;
+                        physicalEvent('campaign_entry_confirmed', [], { campaign_id: entry.campaignId, draw_id: entry.drawId });
                         const saved = getLastCampaignOrder();
                         setCampaignOrder({
                             campaignId: entry.campaignId,
@@ -93,6 +93,7 @@ const PaymentStatusPage: React.FC = () => {
                 } else if (paymentStatus === "PENDING") {
                     clearCampaignCheckoutContext();
                     setStatus("PENDING");
+                    physicalEvent("payment_pending", [], { payment_type: "CASHFREE" });
                 } else {
                     clearCampaignCheckoutContext();
                     clearLastCampaignOrder();

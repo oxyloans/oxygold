@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { trackEvent, sanitizePath, isAnalyticsEnabled } from './ga4';
+import { trackEvent, isAnalyticsEnabled } from './ga4';
 
 let fetchPatched = false;
 let axiosPatched = false;
@@ -25,7 +25,10 @@ function extractEndpoint(input: RequestInfo | URL): string {
           ? input.toString()
           : input.url;
     const parsed = new URL(raw, window.location.origin);
-    return sanitizePath(`${parsed.pathname}${parsed.search}`);
+    // Only report a stable operation label; never send endpoint parameters, IDs or query strings.
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const safeOperations = /^(?:createOrder|viewOrder|user|auth|login|logout|register|cart|order|orders|payment|products|categories|campaigns|verifyPan|profile|wallet|coupon|coupons|invoice|search)$/i;
+    return '/' + (segments.filter(s => safeOperations.test(s)).join('/') || 'other');
   } catch {
     return 'unknown_endpoint';
   }

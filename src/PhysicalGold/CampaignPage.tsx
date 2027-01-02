@@ -7,6 +7,7 @@
  * approved Terms & Conditions / winner-display consent wording were touched.
  */
 ﻿import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
+import { physicalEvent } from "../analytics/physicalGold";
 import { motion, useReducedMotion } from "framer-motion";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -934,6 +935,9 @@ export default function CampaignPage() {
   // Detail state
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  useEffect(() => {
+    if (detail) physicalEvent('view_promotion', [], { promotion_id: 'campaign_' + detail.campaignId, promotion_name: detail.name, creative_slot: 'campaign_detail' });
+  }, [detail?.campaignId]);
   const [availabilityConfirmed, setAvailabilityConfirmed] = useState(false);
   const [selectedDrawId, setSelectedDrawId] = useState<number | null>(null);
   const [eligibleProducts, setEligibleProducts] = useState<EligibleProduct[]>([]);
@@ -1501,6 +1505,13 @@ export default function CampaignPage() {
         quantity: 1,
       });
       await refreshCart();
+      physicalEvent('add_to_cart', [{
+        item_id: String(product.productId), item_name: product.productName, item_category: 'physical_gold',
+        item_category2: product.metalCode, item_variant: product.purityCode + ' ' + product.weightGrams + 'g',
+        variant_id: String(product.variantId), metal: product.metalCode.toLowerCase(),
+        weight_grams: product.weightGrams, purity: product.purityCode, price: product.price, quantity: 1
+      }], { campaign_id: detail.campaignId });
+      physicalEvent('campaign_checkout_started', [], { campaign_id: detail.campaignId });
 
       const eligibleMetalsByVariant: Record<number, string> = {};
       for (const ep of eligibleProducts) {
@@ -1602,6 +1613,7 @@ export default function CampaignPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const openCampaign = (c: CampaignSummary) => {
+    physicalEvent('select_promotion', [], { promotion_id: 'campaign_' + c.campaignId, promotion_name: c.name, creative_slot: 'campaign_list' });
     const customerStage = campaignCustomerStage(c);
     const targetUrl = `/physical-gold/campaigns/${c.campaignId}?view=${customerStage === "ACTIVE" || customerStage === "UPCOMING" ? "details" : "draw"}`;
     if (!isPhysicalGoldUserLoggedIn()) {
